@@ -310,8 +310,7 @@
                 border-bottom: 0;
             }
             .mmd {
-                display: flex;
-                justify-content: center;
+                display: block;
                 overflow-x: auto;
                 margin: 20px 0;
                 padding: 16px;
@@ -320,8 +319,9 @@
                 border-radius: var(--r);
             }
             .mmd svg {
+                display: block;
+                margin: 0 auto;
                 overflow: visible;
-                max-width: 100%;
                 height: auto;
             }
             #menuBtn,
@@ -331,9 +331,11 @@
             @media (max-width: 1024px) {
                 .sidebar {
                     transform: translateX(-100%);
+                    visibility: hidden;
                 }
                 body.nav-open .sidebar {
                     transform: none;
+                    visibility: visible;
                 }
                 .main {
                     margin-left: 0;
@@ -913,6 +915,10 @@
                 <pre><code class="language-bash"># 作業前の「戻れる状態」づくり（例）
 git status                      # 未コミットの変更がないか確認
 git checkout -b ai/feature-xxx  # AI専用ブランチを作る
+# 未コミットの変更がある場合は git diff で内容を確認し、
+# .env やAPIキーなどの秘密情報が含まれていないことを確かめた上で
+# 必要なファイルだけを git add &lt;ファイル&gt; &amp;&amp; git commit で保存する。
+# 作業ツリーがクリーンな場合は、開始時点の目印として空コミットを残せる:
 git commit --allow-empty -m &quot;chore: AI作業開始前のスナップショット&quot;
 </code></pre>
                 <h4>1-2. 事例から学ぶ：本番DBの削除（Replit × SaaStr、2025年7月）</h4>
@@ -2629,7 +2635,7 @@ ignore-scripts=true
                                     agents」（2025-06-16）
                                 </td>
                                 <td>【一次】</td>
-                                <td>https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/</td>
+                                <td><a href="https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/" target="_blank" rel="noopener">https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/</a></td>
                             </tr>
                             <tr>
                                 <td>2</td>
@@ -2643,7 +2649,7 @@ ignore-scripts=true
                                 <td>Meta AI／Simon Willison（2025-10-31／11-02）</td>
                                 <td>【一次】</td>
                                 <td>
-                                    https://simonwillison.net/2025/Nov/2/new-prompt-injection-papers/
+                                    <a href="https://simonwillison.net/2025/Nov/2/new-prompt-injection-papers/" target="_blank" rel="noopener">https://simonwillison.net/2025/Nov/2/new-prompt-injection-papers/</a>
                                     ・
                                     <a
                                         href="https://ai.meta.com/blog/practical-ai-agent-security/"
@@ -2661,7 +2667,7 @@ ignore-scripts=true
                                 </td>
                                 <td>Nasr, Carlini ほか「The Attacker Moves Second」（2025-10）</td>
                                 <td>【一次】</td>
-                                <td>https://arxiv.org/abs/2510.09023</td>
+                                <td><a href="https://arxiv.org/abs/2510.09023" target="_blank" rel="noopener">https://arxiv.org/abs/2510.09023</a></td>
                             </tr>
                             <tr>
                                 <td>4</td>
@@ -2672,7 +2678,7 @@ ignore-scripts=true
                                 </td>
                                 <td>【一次】</td>
                                 <td>
-                                    https://simonwillison.net/2025/Jun/13/prompt-injection-design-patterns/
+                                    <a href="https://simonwillison.net/2025/Jun/13/prompt-injection-design-patterns/" target="_blank" rel="noopener">https://simonwillison.net/2025/Jun/13/prompt-injection-design-patterns/</a>
                                     ・
                                     <a
                                         href="https://simonwillison.net/2025/Apr/11/camel/"
@@ -2698,7 +2704,7 @@ ignore-scripts=true
                                 <td>Simon Willison「Designing agentic loops」（2025-09-30）</td>
                                 <td>【一次】</td>
                                 <td>
-                                    https://simonwillison.net/2025/Sep/30/designing-agentic-loops
+                                    <a href="https://simonwillison.net/2025/Sep/30/designing-agentic-loops" target="_blank" rel="noopener">https://simonwillison.net/2025/Sep/30/designing-agentic-loops</a>
                                 </td>
                             </tr>
                             <tr>
@@ -2710,7 +2716,7 @@ ignore-scripts=true
                                 <td>Anthropic Engineering（2025-10-20）</td>
                                 <td>【一次】</td>
                                 <td>
-                                    https://www.anthropic.com/engineering/claude-code-sandboxing
+                                    <a href="https://www.anthropic.com/engineering/claude-code-sandboxing" target="_blank" rel="noopener">https://www.anthropic.com/engineering/claude-code-sandboxing</a>
                                 </td>
                             </tr>
                             <tr>
@@ -2723,7 +2729,7 @@ ignore-scripts=true
                                 </td>
                                 <td>Anthropic「Agent containment best practices」</td>
                                 <td>【一次】</td>
-                                <td>https://support.claude.com/en/articles/17316105</td>
+                                <td><a href="https://support.claude.com/en/articles/17316105" target="_blank" rel="noopener">https://support.claude.com/en/articles/17316105</a></td>
                             </tr>
                             <tr>
                                 <td>8</td>
@@ -2735,7 +2741,7 @@ ignore-scripts=true
                                 <td>Anthropic（要約：ZenML）／Darktrace（CSA日報、2026-11-12）</td>
                                 <td>【二次】</td>
                                 <td>
-                                    https://www.zenml.io/llmops-database/containment-architectures-for-ai-agents-across-product-lines
+                                    <a href="https://www.zenml.io/llmops-database/containment-architectures-for-ai-agents-across-product-lines" target="_blank" rel="noopener">https://www.zenml.io/llmops-database/containment-architectures-for-ai-agents-across-product-lines</a>
                                     ・
                                     <a
                                         href="https://labs.cloudsecurityalliance.org/research/frontier-ready-daily-20261112/"
@@ -2754,7 +2760,7 @@ ignore-scripts=true
                                 <td>Johann Rehberger（Embrace The Red、2026-08-26）</td>
                                 <td>【一次】</td>
                                 <td>
-                                    https://embracethered.com/blog/posts/2026/breaking-claude-code-opus-5-and-automode/
+                                    <a href="https://embracethered.com/blog/posts/2026/breaking-claude-code-opus-5-and-automode/" target="_blank" rel="noopener">https://embracethered.com/blog/posts/2026/breaking-claude-code-opus-5-and-automode/</a>
                                 </td>
                             </tr>
                             <tr>
@@ -2766,7 +2772,7 @@ ignore-scripts=true
                                 <td>OWASP Top 10 for Agentic Applications 2026（2025-12-09）</td>
                                 <td>【一次】</td>
                                 <td>
-                                    https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/
+                                    <a href="https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/" target="_blank" rel="noopener">https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/</a>
                                 </td>
                             </tr>
                             <tr>
@@ -2777,7 +2783,7 @@ ignore-scripts=true
                                 </td>
                                 <td>Andrej Karpathy（Sequoia Ascent 2026）</td>
                                 <td>【一次】</td>
-                                <td>https://karpathy.bearblog.dev/sequoia-ascent-2026/</td>
+                                <td><a href="https://karpathy.bearblog.dev/sequoia-ascent-2026/" target="_blank" rel="noopener">https://karpathy.bearblog.dev/sequoia-ascent-2026/</a></td>
                             </tr>
                             <tr>
                                 <td>12</td>
@@ -2786,7 +2792,7 @@ ignore-scripts=true
                                 <td>Jason Lemkin／SaaStr、The Register</td>
                                 <td>【一次】【二次】</td>
                                 <td>
-                                    https://www.saastr.com/replits-new-release-address-most-of-the-challenges-we-hit-vibe-coding-but-is-prosumer-vibe-coding-really-ready-for-commercial-apps-yet
+                                    <a href="https://www.saastr.com/replits-new-release-address-most-of-the-challenges-we-hit-vibe-coding-but-is-prosumer-vibe-coding-really-ready-for-commercial-apps-yet" target="_blank" rel="noopener">https://www.saastr.com/replits-new-release-address-most-of-the-challenges-we-hit-vibe-coding-but-is-prosumer-vibe-coding-really-ready-for-commercial-apps-yet</a>
                                     ・
                                     <a
                                         href="https://www.theregister.com/2025/07/21/replit_saastr_vibe_coding_incident"
@@ -2803,7 +2809,7 @@ ignore-scripts=true
                                 <td>Bytebase</td>
                                 <td>【二次】</td>
                                 <td>
-                                    https://www.bytebase.com/blog/how-to-prevent-ai-agent-from-dropping-your-production-database/
+                                    <a href="https://www.bytebase.com/blog/how-to-prevent-ai-agent-from-dropping-your-production-database/" target="_blank" rel="noopener">https://www.bytebase.com/blog/how-to-prevent-ai-agent-from-dropping-your-production-database/</a>
                                 </td>
                             </tr>
                             <tr>
@@ -2813,7 +2819,7 @@ ignore-scripts=true
                                 <td>Trend Micro、Endor Labs、Kaspersky、Check Point</td>
                                 <td>【調査】</td>
                                 <td>
-                                    https://www.trendaisecurity.com/ja/resources-insights/research/slopsquatting-when-ai-agents-hallucinate-malicious-packages
+                                    <a href="https://www.trendaisecurity.com/ja/resources-insights/research/slopsquatting-when-ai-agents-hallucinate-malicious-packages" target="_blank" rel="noopener">https://www.trendaisecurity.com/ja/resources-insights/research/slopsquatting-when-ai-agents-hallucinate-malicious-packages</a>
                                     ・
                                     <a
                                         href="https://www.endorlabs.com/learn/slopsquatting-when-ai-agents-hallucinate-malicious-packages"
@@ -2844,7 +2850,7 @@ ignore-scripts=true
                                 <td>Bar Lanyado（Lasso Security）の解説：Xygeni</td>
                                 <td>【二次】</td>
                                 <td>
-                                    https://xygeni.io/blog/what-is-slopsquatting-how-attackers-weponize-ai-hallucinations/
+                                    <a href="https://xygeni.io/blog/what-is-slopsquatting-how-attackers-weponize-ai-hallucinations/" target="_blank" rel="noopener">https://xygeni.io/blog/what-is-slopsquatting-how-attackers-weponize-ai-hallucinations/</a>
                                 </td>
                             </tr>
                             <tr>
@@ -2854,7 +2860,7 @@ ignore-scripts=true
                                 <td>William Woodruff（Trail of Bits）、Willison のまとめ</td>
                                 <td>【一次】</td>
                                 <td>
-                                    https://blog.yossarian.net/2025/11/21/We-should-all-be-using-dependency-cooldowns
+                                    <a href="https://blog.yossarian.net/2025/11/21/We-should-all-be-using-dependency-cooldowns" target="_blank" rel="noopener">https://blog.yossarian.net/2025/11/21/We-should-all-be-using-dependency-cooldowns</a>
                                     ・
                                     <a
                                         href="https://blog.yossarian.net/2025/12/13/cooldowns-redux"
@@ -2879,7 +2885,7 @@ ignore-scripts=true
                                 </td>
                                 <td>Socket</td>
                                 <td>【二次】</td>
-                                <td>https://socket.dev/glossary/dependency-cooldown</td>
+                                <td><a href="https://socket.dev/glossary/dependency-cooldown" target="_blank" rel="noopener">https://socket.dev/glossary/dependency-cooldown</a></td>
                             </tr>
                             <tr>
                                 <td>18</td>
@@ -2890,7 +2896,7 @@ ignore-scripts=true
                                 <td>Snyk、Orca Security</td>
                                 <td>【調査】</td>
                                 <td>
-                                    https://snyk.io/blog/tanstack-npm-packages-compromised/ ・
+                                    <a href="https://snyk.io/blog/tanstack-npm-packages-compromised/" target="_blank" rel="noopener">https://snyk.io/blog/tanstack-npm-packages-compromised/</a> ・
                                     <a
                                         href="https://orca.security/resources/blog/tanstack-npm-supply-chain-worm/"
                                         target="_blank"
@@ -2910,7 +2916,7 @@ ignore-scripts=true
                                 </td>
                                 <td>【調査】</td>
                                 <td>
-                                    https://www.aikido.dev/blog/keyv-and-friends-compromised-in-npm-supply-chain-attack
+                                    <a href="https://www.aikido.dev/blog/keyv-and-friends-compromised-in-npm-supply-chain-attack" target="_blank" rel="noopener">https://www.aikido.dev/blog/keyv-and-friends-compromised-in-npm-supply-chain-attack</a>
                                     ・
                                     <a
                                         href="https://www.developer-tech.com/news/npm-supply-chain-attack-developer-credentials/"
@@ -2934,7 +2940,7 @@ ignore-scripts=true
                                 <td>Cloud Security Alliance</td>
                                 <td>【調査】</td>
                                 <td>
-                                    https://labs.cloudsecurityalliance.org/research/csa-research-note-tensorlake-shai-hulud-ai-sdk-supply-chain/
+                                    <a href="https://labs.cloudsecurityalliance.org/research/csa-research-note-tensorlake-shai-hulud-ai-sdk-supply-chain/" target="_blank" rel="noopener">https://labs.cloudsecurityalliance.org/research/csa-research-note-tensorlake-shai-hulud-ai-sdk-supply-chain/</a>
                                 </td>
                             </tr>
                             <tr>
@@ -2946,7 +2952,7 @@ ignore-scripts=true
                                 <td>GitGuardian State of Secrets Sprawl 2026（2026-03-17）</td>
                                 <td>【調査】</td>
                                 <td>
-                                    https://blog.gitguardian.com/the-state-of-secrets-sprawl-2026/
+                                    <a href="https://blog.gitguardian.com/the-state-of-secrets-sprawl-2026/" target="_blank" rel="noopener">https://blog.gitguardian.com/the-state-of-secrets-sprawl-2026/</a>
                                     ・
                                     <a
                                         href="https://gitguardian.com/state-of-secrets-sprawl-report-2026"
@@ -2965,7 +2971,7 @@ ignore-scripts=true
                                 <td>Veracode 2026 GenAI Code Security Report（2026-07-28）</td>
                                 <td>【調査】</td>
                                 <td>
-                                    https://www.veracode.com/news/llms-are-getting-smarter-but-not-safer-veracode-2026-genai-code-security-report-finds-ai-generated-code-security-has-stalled-at-56%25-pass-rate/
+                                    <a href="https://www.veracode.com/news/llms-are-getting-smarter-but-not-safer-veracode-2026-genai-code-security-report-finds-ai-generated-code-security-has-stalled-at-56%25-pass-rate/" target="_blank" rel="noopener">https://www.veracode.com/news/llms-are-getting-smarter-but-not-safer-veracode-2026-genai-code-security-report-finds-ai-generated-code-security-has-stalled-at-56%25-pass-rate/</a>
                                     ・
                                     <a
                                         href="https://sdtimes.com/agentic-security/veracode-finds-ai-generated-code-security-has-barely-improved-since-last-year/"
@@ -2984,7 +2990,7 @@ ignore-scripts=true
                                 <td>AeyeScan（エーアイセキュリティラボ）</td>
                                 <td>【調査】</td>
                                 <td>
-                                    https://scan.netsecurity.ne.jp/article/2026/05/18/55289.html
+                                    <a href="https://scan.netsecurity.ne.jp/article/2026/05/18/55289.html" target="_blank" rel="noopener">https://scan.netsecurity.ne.jp/article/2026/05/18/55289.html</a>
                                 </td>
                             </tr>
                             <tr>
@@ -3002,7 +3008,7 @@ ignore-scripts=true
                                 </td>
                                 <td>【二次】</td>
                                 <td>
-                                    https://thehackernews.com/search/label/MCP%20Server ・
+                                    <a href="https://thehackernews.com/search/label/MCP%20Server" target="_blank" rel="noopener">https://thehackernews.com/search/label/MCP%20Server</a> ・
                                     <a
                                         href="https://threatprotect.qualys.com/2025/09/30/malicious-mcp-server-on-npm-postmark-mcp-exploited-in-attack/"
                                         target="_blank"
@@ -3028,7 +3034,7 @@ ignore-scripts=true
                                 <td>Adversa AI（月次まとめ）</td>
                                 <td>【二次】</td>
                                 <td>
-                                    https://adversa.ai/blog/top-ai-coding-agent-security-resources-november-2026/
+                                    <a href="https://adversa.ai/blog/top-ai-coding-agent-security-resources-november-2026/" target="_blank" rel="noopener">https://adversa.ai/blog/top-ai-coding-agent-security-resources-november-2026/</a>
                                     ・
                                     <a
                                         href="https://adversa.ai/blog/top-agent-skill-security-resources-november-2026/"
@@ -3047,7 +3053,7 @@ ignore-scripts=true
                                 <td>Willison（Pragmatic Summit 2026の紹介記事）</td>
                                 <td>【二次】</td>
                                 <td>
-                                    https://agent-wars.com/news/2026-03-14-simon-willison-agentic-engineering-tdd-prompt-injection
+                                    <a href="https://agent-wars.com/news/2026-03-14-simon-willison-agentic-engineering-tdd-prompt-injection" target="_blank" rel="noopener">https://agent-wars.com/news/2026-03-14-simon-willison-agentic-engineering-tdd-prompt-injection</a>
                                 </td>
                             </tr>
                             <tr>
@@ -3058,7 +3064,7 @@ ignore-scripts=true
                                 </td>
                                 <td>DataCamp</td>
                                 <td>【二次】</td>
-                                <td>https://www.datacamp.com/tutorial/claude-code-security</td>
+                                <td><a href="https://www.datacamp.com/tutorial/claude-code-security" target="_blank" rel="noopener">https://www.datacamp.com/tutorial/claude-code-security</a></td>
                             </tr>
                             <tr>
                                 <td>28</td>
@@ -3069,7 +3075,7 @@ ignore-scripts=true
                                 <td>IPA／内閣官房国家サイバー統括室ほか</td>
                                 <td>【一次】</td>
                                 <td>
-                                    https://www.ipa.go.jp/digital/ai/security/rcu1hd0000007gji-att/2026-4_1016.pdf
+                                    <a href="https://www.ipa.go.jp/digital/ai/security/rcu1hd0000007gji-att/2026-4_1016.pdf" target="_blank" rel="noopener">https://www.ipa.go.jp/digital/ai/security/rcu1hd0000007gji-att/2026-4_1016.pdf</a>
                                     ・
                                     <a
                                         href="https://www.mhlw.go.jp/content/10808000/001701517.pdf"
@@ -3098,14 +3104,14 @@ ignore-scripts=true
                                 <td>1</td>
                                 <td>Simon Willison「The lethal trifecta for AI agents」</td>
                                 <td>プロンプトインジェクションの本質が10分で分かる</td>
-                                <td>https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/</td>
+                                <td><a href="https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/" target="_blank" rel="noopener">https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/</a></td>
                             </tr>
                             <tr>
                                 <td>2</td>
                                 <td>Simon Willison「Designing agentic loops」</td>
                                 <td>自動実行を安全に使う具体論</td>
                                 <td>
-                                    https://simonwillison.net/2025/Sep/30/designing-agentic-loops
+                                    <a href="https://simonwillison.net/2025/Sep/30/designing-agentic-loops" target="_blank" rel="noopener">https://simonwillison.net/2025/Sep/30/designing-agentic-loops</a>
                                 </td>
                             </tr>
                             <tr>
@@ -3113,7 +3119,7 @@ ignore-scripts=true
                                 <td>Anthropic「Beyond permission prompts」</td>
                                 <td>サンドボックスの考え方（権限と隔離の違い）</td>
                                 <td>
-                                    https://www.anthropic.com/engineering/claude-code-sandboxing
+                                    <a href="https://www.anthropic.com/engineering/claude-code-sandboxing" target="_blank" rel="noopener">https://www.anthropic.com/engineering/claude-code-sandboxing</a>
                                 </td>
                             </tr>
                             <tr>
@@ -3123,7 +3129,7 @@ ignore-scripts=true
                                 </td>
                                 <td>供給網攻撃への、無料で効く対策</td>
                                 <td>
-                                    https://blog.yossarian.net/2025/11/21/We-should-all-be-using-dependency-cooldowns
+                                    <a href="https://blog.yossarian.net/2025/11/21/We-should-all-be-using-dependency-cooldowns" target="_blank" rel="noopener">https://blog.yossarian.net/2025/11/21/We-should-all-be-using-dependency-cooldowns</a>
                                 </td>
                             </tr>
                             <tr>
@@ -3131,7 +3137,7 @@ ignore-scripts=true
                                 <td>OWASP「Top 10 for Agentic Applications for 2026」</td>
                                 <td>リスクの全体マップ（共通言語）</td>
                                 <td>
-                                    https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/
+                                    <a href="https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/" target="_blank" rel="noopener">https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/</a>
                                 </td>
                             </tr>
                         </tbody>
@@ -3455,17 +3461,39 @@ C --> D["継続 月次で最新情報を確認し見直す"]`,
         </script>
         <script>
             const $ = (s) => document.querySelector(s);
-            const close = () => document.body.classList.remove('nav-open');
-            $('#menuBtn').addEventListener('click', () =>
-                document.body.classList.toggle('nav-open'),
-            );
+            const sidebar = $('.sidebar');
+            const menuBtn = $('#menuBtn');
+            const mq = window.matchMedia('(max-width: 1024px)');
+            const syncSidebar = () => {
+                if (mq.matches) {
+                    const open = document.body.classList.contains('nav-open');
+                    sidebar.inert = !open;
+                    menuBtn.setAttribute('aria-expanded', String(open));
+                } else {
+                    document.body.classList.remove('nav-open');
+                    sidebar.inert = false;
+                    menuBtn.setAttribute('aria-expanded', 'false');
+                }
+            };
+            const close = () => {
+                const wasInSidebar = sidebar.contains(document.activeElement);
+                document.body.classList.remove('nav-open');
+                syncSidebar();
+                if (wasInSidebar && mq.matches) menuBtn.focus();
+            };
+            menuBtn.addEventListener('click', () => {
+                document.body.classList.toggle('nav-open');
+                syncSidebar();
+            });
             $('#backdrop').addEventListener('click', close);
             document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape') close();
+                if (e.key === 'Escape' && document.body.classList.contains('nav-open')) close();
             });
             document
                 .querySelectorAll('.sidebar a')
                 .forEach((a) => a.addEventListener('click', close));
+            mq.addEventListener('change', syncSidebar);
+            syncSidebar();
             const links = [...document.querySelectorAll('.sidebar a')];
             const io = new IntersectionObserver(
                 (es) => {
@@ -3488,7 +3516,24 @@ C --> D["継続 月次で最新情報を確認し見直す"]`,
             document.querySelectorAll('pre code').forEach((c) => {
                 if (!/language-text/.test(c.className) && window.hljs) hljs.highlightElement(c);
             });
+            const DIAGRAM_FALLBACKS = {
+                0: '図0（AIコーディングの3つのリスク面と対策）: リスク面1（AIが書くコード：脆弱性・設計ミス）→ 対策：レビュー・テスト・自動スキャン／リスク面2（AIが実行する操作：削除・情報流出・権限の濫用）→ 対策：権限制限・サンドボックス・環境分離／リスク面3（AIが取り込むもの：外部入力・依存パッケージ・MCP・スキル）→ 対策：入力を信用しない・部品を審査する',
+                1: '図1（間接プロンプトインジェクションの流れ）: あなたがWebページの要約を依頼 → AIエージェントが攻撃者のページを取得し本文中の隠し命令を読み込む → 命令と指示を区別できずPCから秘密情報を読み取り、攻撃者のサーバーへ外部送信する',
+                2: '図2（多層防御の8層）: 層1 タスク範囲を絞る → 層2 権限・承認モード → 層3 サンドボックス → 層4 ネットワーク制限 → 層5 資格情報の最小化 → 層6 レビュー・テスト → 層7 CI・ブランチ保護 → 層8 監視・復旧',
+                3: '図3（Step 0〜10の全体マップ）: 準備フェーズ（Step 0〜2）→ 実行環境フェーズ（Step 3〜5）→ 部品フェーズ（Step 6〜7）→ 出口フェーズ（Step 8〜10）',
+                4: '図4（タスク開始前の3条件チェック）: A（信頼できない入力を読む）・B（秘密・重要システムに触れる）・C（状態変更・外部通信ができる）のうち、0〜1個は通常の注意で実施、2個は条件を外せないか検討（AとCの組み合わせに注意）、3個は自律実行せず人間の承認つきまたはセッション分割',
+                5: '図5（新規パッケージ導入の審査フロー）: AIの提案 → 公式レジストリ実在確認 → 公式サイト・リポジトリとの名前一致確認 → 公開後クールダウン期間（例：7日以上）の確認 → 必要性の確認 → 人の承認 → lockfile固定 → スクリプト無効で導入 → 脆弱性スキャン（SCA）実行',
+                6: '図6（変更のマージから本番デプロイまでの出口管理）: AIの専用ブランチ変更 → 自動チェック（テスト・SAST・SCA・秘密スキャン）→ 人間のレビューと承認 → マージ → ステージング確認 → 人が分離された権限で本番デプロイ',
+                7: '図7（インシデント初動フロー）: 異常検知・鍵漏えい疑い → 1.隔離（セッション停止・ネットワーク切断）→ 2.クリーンな端末から鍵を失効・再発行 → 3.ログ・Git履歴・クラウド監査ログで影響範囲を調査 → 4.本番・顧客データ影響時は組織手順で報告、なければ記録・原因特定 → 5.バックアップ復元・環境再構築 → 6.再発防止策を反映',
+                8: '図8（導入ロードマップ）: 今日（Step 1〜3を設定）→ 今週（Step 4〜6を導入）→ 今月（Step 7〜9をチームルール化）→ 継続（月次で最新情報を確認・見直し）',
+            };
             (async () => {
+                for (const [k, fallback] of Object.entries(DIAGRAM_FALLBACKS)) {
+                    const host = document.getElementById('mmd' + k);
+                    if (host && !host.textContent.trim()) {
+                        host.textContent = fallback;
+                    }
+                }
                 if (!window.mermaid) return;
                 mermaid.initialize({
                     startOnLoad: false,
@@ -3546,12 +3591,11 @@ C --> D["継続 月次で最新情報を確認し見直す"]`,
                             s.removeAttribute('width');
                             s.removeAttribute('height');
                             s.style.width = vb.width + 'px';
-                            s.style.maxWidth = '100%';
                             s.style.height = 'auto';
                             s.style.overflow = 'visible';
                         }
-                    } catch (err) {
-                        host.textContent = '図の描画に失敗しました: ' + err.message;
+                    } catch (_err) {
+                        // 描画失敗時は設定済みのテキスト代替を残す
                     }
                 }
             })();
