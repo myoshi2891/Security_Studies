@@ -3467,6 +3467,9 @@ C --> D["継続 月次で最新情報を確認し見直す"]`,
             const syncSidebar = () => {
                 if (mq.matches) {
                     const open = document.body.classList.contains('nav-open');
+                    if (!open && sidebar.contains(document.activeElement)) {
+                        menuBtn.focus();
+                    }
                     sidebar.inert = !open;
                     menuBtn.setAttribute('aria-expanded', String(open));
                 } else {
