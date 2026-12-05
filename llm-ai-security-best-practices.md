@@ -322,7 +322,12 @@ def execute_tool(call, user, approve_fn):
     authorize_resource(user, call)           # 認証済みユーザーが対象リソースへアクセス可能か認可
     if policy.needs_approval and not approve_fn(call):  # 人間が「実際の操作内容」を見て承認
         raise PermissionError("approval denied")
-    return run_in_sandbox(call, user=user)   # 認証済みユーザーコンテキスト付きで隔離環境にて実行
+    creds = issue_scoped_token(user, read_only=policy.read_only)  # 権限に応じた短命クレデンシャルを発行
+    return run_in_sandbox(                   # 隔離環境（読み取り専用時はRO制限）と最小権限クレデンシャルで実行
+        call,
+        credentials=creds,
+        read_only=policy.read_only,
+    )
 ```
 
 承認の流れを図にすると次のとおりです。
