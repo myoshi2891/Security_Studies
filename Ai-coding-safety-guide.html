@@ -1103,7 +1103,7 @@ git commit --allow-empty -m &quot;chore: AI作業開始前のスナップショ�
                         <tbody>
                             <tr>
                                 <td>読み取り専用／計画（plan）モード</td>
-                                <td>読んで計画するだけで、編集・実行をしない</td>
+                                <td>調査と計画を行い実装変更を避ける（コマンド実行は権限設定とサンドボックスの制御に従う）</td>
                                 <td><strong>最初の一歩</strong>。コードレビュー、設計相談に最適</td>
                             </tr>
                             <tr>
@@ -1896,7 +1896,7 @@ ignore-scripts=true
                         「テストが通った」は「安全」を意味しない。<strong>セキュリティ観点のテスト</strong>を別に用意する。
                     </li>
                     <li>
-                        AIによる自己レビューは有用（Veracodeの調査では、推論型モデルの合格率が56%で、非推論型の51%よりやや良好）だが、<strong>人のレビューの代わりにはならない</strong>。
+                        AIによる自己レビューは有用だが、<strong>人のレビューの代わりにはならない</strong>。
                     </li>
                 </ul>
                 <h4>8-2. レビュー観点（初心者向け）</h4>
@@ -3482,8 +3482,16 @@ C --> D["継続 月次で最新情報を確認し見直す"]`,
                 if (wasInSidebar && mq.matches) menuBtn.focus();
             };
             menuBtn.addEventListener('click', () => {
-                document.body.classList.toggle('nav-open');
-                syncSidebar();
+                if (document.body.classList.contains('nav-open')) {
+                    close();
+                } else {
+                    document.body.classList.add('nav-open');
+                    syncSidebar();
+                    if (mq.matches) {
+                        const firstLink = sidebar.querySelector('a');
+                        if (firstLink) firstLink.focus();
+                    }
+                }
             });
             $('#backdrop').addEventListener('click', close);
             document.addEventListener('keydown', (e) => {
