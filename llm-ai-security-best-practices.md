@@ -313,21 +313,41 @@ POLICIES = {
 }
 
 def execute_tool(call, user, approve_fn):
+    def log_audit(status, reason=None, result=None):
+        # Step 10に従い、機密情報を含みうる引数・結果はマスキングして記録する
+        audit_log(
+            user_id=user.id,
+            tool=call.name,
+            args=mask_sensitive(call.args),
+            status=status,
+            reason=reason,
+            result=mask_sensitive(result) if result is not None else None,
+        )
+
     policy = POLICIES.get(call.name)
     if policy is None:                       # 未登録ツールは拒否（deny by default）
+        log_audit("denied", reason="unknown tool")
         raise PermissionError("unknown tool")
     if user.role not in policy.allowed_roles:  # 呼び出しユーザーのロールで判定
+        log_audit("denied", reason="role not allowed")
         raise PermissionError("role not allowed")
-    validate_arguments(call)                 # 引数のスキーマ・範囲検証（Step 5参照）
-    authorize_resource(user, call)           # 認証済みユーザーが対象リソースへアクセス可能か認可
+    try:
+        validate_arguments(call)             # 引数のスキーマ・範囲検証（Step 5参照）
+        authorize_resource(user, call)       # 認証済みユーザーが対象リソースへアクセス可能か認可
+    except Exception as exc:
+        log_audit("denied", reason=type(exc).__name__)
+        raise
     if policy.needs_approval and not approve_fn(call):  # 人間が「実際の操作内容」を見て承認
+        log_audit("denied", reason="approval denied")
         raise PermissionError("approval denied")
     creds = issue_scoped_token(user, read_only=policy.read_only)  # 権限に応じた短命クレデンシャルを発行
-    return run_in_sandbox(                   # 隔離環境（読み取り専用時はRO制限）と最小権限クレデンシャルで実行
+    result = run_in_sandbox(                 # 隔離環境（読み取り専用時はRO制限）と最小権限クレデンシャルで実行
         call,
         credentials=creds,
         read_only=policy.read_only,
     )
+    log_audit("executed", result=result)
+    return result
 ```
 
 承認の流れを図にすると次のとおりです。
@@ -823,7 +843,7 @@ MCP は便利ですが、「**サーバーが返すものはすべてプロン�
 | 内容 | URL |
 |---|---|
 | INTERNET Watch：総務省「AIのセキュリティ確保のための技術的対策に係るガイドライン」公表（2026年4月1日） | https://internet.watch.impress.co.jp/docs/news/2097778.html |
-| 総務省：AIセキュリティ分科会 取りまとめ（PDF） | https://www.soumu.go.jp/main_content/001044173.pdf |
+| 総務省：AIのセキュリティ確保のための技術的対策に係るガイドライン 本編（PDF） | https://www.soumu.go.jp/main_content/001064122.pdf |
 | IPA：AI利用者のためのセキュリティ豆知識（2026年4月2日） | https://www.ipa.go.jp/digital/ai/security/ai_security_tips.html |
 
 ---
