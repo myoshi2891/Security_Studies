@@ -269,8 +269,9 @@ Aikido のガイドが挙げる各エコシステムの凍結コマンドは次�
 ```bash
 # CI では「インストール」ではなく「再現」を行う
 # なぜ: `npm install` は package.json に合わせて lockfile を更新してしまい、
-#       意図しない版が入る余地がある。`npm ci` は lockfile と食い違えば失敗するので、
-#       変更は必ずレビュー付きのPRとして現れる。
+#       意図しない版が入る余地がある。`npm ci` は lockfile と食い違えば失敗する。
+#       ブランチ保護やルールセットでPRとレビューを必須にしていれば、変更は必ず
+#       レビュー付きのPRとして現れる（保護がなければ直接プッシュでレビューを回避しうる）。
 npm ci
 ```
 
@@ -353,12 +354,12 @@ flowchart LR
 
 | ツール | 設定の書き方（例） | 単位・備考 |
 |---|---|---|
-| npm（11.10.0以降） | `.npmrc` に `min-release-age=7` | 日。バージョンの公式ドキュメントで確認 |
+| npm（11.10.0以降） | `.npmrc` に `min-release-age=7` | 日。バージョンの公式ドキュメントで確認。`npm ci` は lockfile に記録済みの版にはクールダウンを強制しないため、lockfile の生成・更新時に適用し、lockfile 変更の公開経過時間を承認前に確認する |
 | pnpm（10.16以降） | `pnpm-workspace.yaml` に `minimumReleaseAge: 10080` | 分（10080分＝7日）。v11 は既定24時間 |
 | Yarn（4.10以降） | `.yarnrc.yml` に `npmMinimalAgeGate: 10080` | 分 |
 | Bun | `bunfig.toml` に `minimumReleaseAge` | 設定名は公式ドキュメントで確認 |
 | uv（0.9.17以降） | `pyproject.toml` の `[tool.uv]` に `exclude-newer = "7 days"` | 相対期間に対応 |
-| pip（26.1以降） | `--uploaded-prior-to P7D` | ISO 8601 形式の日数。26.1で相対指定に対応 |
+| pip（26.1以降） | `--uploaded-prior-to P7D` | ISO 8601 形式の日数（26.1で相対指定に対応）。リモートインデックス候補をフィルタするが、VCS 要件やローカルパッケージファイルは対象外。新規追加の VCS 依存は7日間待機を回避しうるため、これらを拒否するか経過時間と来歴を別途検証する |
 | Poetry（2.4.0以降） | `solver.min-release-age` | |
 | Bundler（4.0.13以降） | `bundle install --cooldown 7` | 日 |
 | Hex（Elixir 2.5） | `mix.exs` に `hex: [cooldown: "7d"]` | 既知の勧告があるロック版では自動で解除 |
@@ -665,11 +666,17 @@ flowchart LR
 npm audit signatures
 
 # GitHub の Artifact Attestation を検証する（OWNER/REPO・ワークフロー・ref は期待値に置き換える）
-# なぜ: 期待するリポジトリ・署名ワークフロー・ソースrefから作られたかを、利用側がポリシー通りに検証できる。
+# なぜ: 既定の検証は来歴（provenance）のみを対象とするため、SBOM 証明（--predicate-type）も
+#       別途検証し、両方が成功することを必須とする（CycloneDX の場合は https://cyclonedx.org/bom 等）。
 gh attestation verify ./app.tar.gz \
   --repo OWNER/REPO \
   --signer-workflow OWNER/REPO/.github/workflows/release.yml \
-  --source-ref refs/heads/main
+  --source-ref refs/heads/main && \
+gh attestation verify ./app.tar.gz \
+  --repo OWNER/REPO \
+  --signer-workflow OWNER/REPO/.github/workflows/release.yml \
+  --source-ref refs/heads/main \
+  --predicate-type https://spdx.dev/Document/v2.3
 ```
 
 ### 7-2. CISA の「2026年版 SBOM 最小要素」（2026年7月29日公表）
@@ -790,7 +797,7 @@ flowchart TD
 | **NIST SP 800-218 (SSDF)** | セキュア開発の共通語彙。調達評価の基準としても使われつつある | 2, 6, 7 | 🏢 Veracode、🏛 CISA/NIST |
 | **CISA / NIST「Defending Against Software Supply Chain Attacks」** | 顧客・ベンダー双方向けの予防・緩和・回復の指針 | 全体 | 🏛 CISA |
 | **英国 NCSC Software Security Code of Practice** | 第三者依存の評価・管理の実装ガイダンス。2026年6月の注意喚起に基づく更新が予告されている | 2, 3, 5, 8 | 🏛 NCSC |
-| **EU サイバーレジリエンス法（CRA）** | 2024年12月10日に発効。**2026年9月11日から報告義務（第14条）**：能動的に悪用されている脆弱性は認知から24時間以内に早期警告、製品のセキュリティに影響する重大インシデントについても認知から24時間以内の早期警告に加え、別途72時間以内にインシデント通知が必要。**2027年12月11日に全面適用**。専門家は、機械可読な SBOM がその時点で実務上必須になると指摘 | 1, 7, 9 | 🏛/📰 法律事務所・業界解説 |
+| **EU サイバーレジリエンス法（CRA）** | 2024年12月10日に発効。**2026年9月11日から報告義務（第14条）**：能動的に悪用されている脆弱性は認知から24時間以内の早期警告に加え、別途72時間以内の脆弱性通知が必要。これとは別に、製品のセキュリティに影響する重大インシデントについても認知から24時間以内の早期警告と72時間以内のインシデント通知が必要。**2027年12月11日に全面適用**。専門家は、機械可読な SBOM がその時点で実務上必須になると指摘 | 1, 7, 9 | 🏛/📰 法律事務所・業界解説 |
 | **CISA 2026 SBOM 最小要素** | 2026年7月29日公表。NTIA 2021版を置き換え。SPDX/CycloneDX。強制力はなし | 1, 7 | 📰 FOSSA、OPSWAT |
 | **経産省 SBOM 導入の手引** | 2023年7月に ver1.0、2024年に ver2.0（脆弱性管理プロセスの具体化、SBOM 対応モデルを追加）。供給側・調達側の双方が対象 | 1, 7 | 🏛 経産省 |
 | **SCS 評価制度（サプライチェーン強化に向けたセキュリティ対策評価制度）** | 経産省と国家サイバー統括室が2026年3月27日に制度構築方針を公開。IPA が運営主体。**2026年度末に運用開始予定**。「★4」などの評価が、実質的な取引条件になる可能性が指摘されている | 全体 | 📰 @IT、📰 マイナビ |
