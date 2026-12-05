@@ -268,7 +268,7 @@ flowchart TD
     QC -- いいえ --> OK3["Cを外せている<br/>読み取り専用・出口なし"]
     QC -- はい --> Danger["A+B+C が揃った：危険"]
     Danger --> Fix1["対策1：どれか1つを外す<br/>（例：送信を禁止／データを分離）"]
-    Danger --> Fix2["対策2：セッションを分割<br/>（読む係と実行する係を別コンテキストに）"]
+    Danger --> Fix2["対策2：セッション分割＋受け渡し制限<br/>（分離だけでは注入指示が実行側へ渡るため、<br/>指示文を含めない参照渡し〈5章 Dual LLM〉か<br/>実行前の実操作に対する人間承認を必須化）"]
     Danger --> Fix3["対策3：自律実行を禁止し<br/>人間承認（HITL）を必須化"]
 ```
 
@@ -404,7 +404,7 @@ from urllib.parse import urlparse
 from markdown_it import MarkdownIt
 
 ALLOWED_IMAGE_HOSTS = {"cdn.example.com", "charts.example.com"}  # 列挙可能な少数のホストだけ許可
-md = MarkdownIt("commonmark")
+md = MarkdownIt("commonmark", {"html": False})  # 生HTML（<img ...> 等）を無効化しエスケープ出力する
 
 def is_allowed_image_url(url: str) -> bool:
     parsed = urlparse(url)
