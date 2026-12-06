@@ -268,7 +268,7 @@ flowchart TD
     QC -- いいえ --> OK3["Cを外せている<br/>読み取り専用・出口なし"]
     QC -- はい --> Danger["A+B+C が揃った：危険"]
     Danger --> Fix1["対策1：どれか1つを外す<br/>（例：送信を禁止／データを分離）"]
-    Danger --> Fix2["対策2：セッション分割＋受け渡し制限<br/>（分離だけでは注入指示が実行側へ渡るため、<br/>指示文を含めない参照渡し〈5章 Dual LLM〉か<br/>実行前の実操作に対する人間承認を必須化）"]
+    Danger --> Fix2["対策2：セッション分割＋受け渡し制限<br/>（分離だけでは注入指示が実行側へ渡る。<br/>参照渡し〈5章 Dual LLM〉単独では攻撃者制御の宛先への<br/>特権送信を防げないため、実行側で宛先・機密データを制限するか、<br/>実行前の実操作に対する人間承認を必須化）"]
     Danger --> Fix3["対策3：自律実行を禁止し<br/>人間承認（HITL）を必須化"]
 ```
 
@@ -290,7 +290,7 @@ flowchart TD
 | 対象範囲 | 全顧客のデータにアクセス | 呼び出したユーザーの権限に連動（ユーザー単位で認可） |
 | 実行環境 | ホスト上で直接実行 | サンドボックス／コンテナ／deny-by-default の外部通信 |
 
-**ポイント：認可は「プロンプト」ではなく「コード」で行う**。「危険な操作はしないでください」とシステムプロンプトに書いても、攻撃者の指示と同じ土俵（自然言語）で競合するだけで、強制力がありません。
+**ポイント：認可は「プロンプト」ではなく「コード」で行う**。「危険な操作はしないでください」とシステムプロンプトに書いても、攻撃者の指示と同じ土俵（自然言語）で競合するだけで、強制力がありません。以下の例では、Step 10 の監査要件を満たすため、`approve_fn(call)` は承認時に承認者 ID（例：`"admin-42"`）、却下時に `None` を返す契約とし、承認者 ID・実行開始・例外時の結果（副作用不明）も監査ログへ記録します。
 
 ```python
 # 悪い例：承認が「プロンプトのお願い」だけ
@@ -313,10 +313,12 @@ POLICIES = {
 }
 
 def execute_tool(call, user, approve_fn):
-    def log_audit(status, reason=None, result=None):
-        # Step 10に従い、機密情報を含みうる引数・結果はマスキングして記録する
+    # approve_fn(call) は承認時に承認者ID（str）、却下時に None を返す契約
+    def log_audit(status, reason=None, result=None, approver_id=None):
+        # Step 10に従い、承認者を含め、機密情報を含みうる引数・結果はマスキングして記録する
         audit_log(
             user_id=user.id,
+            approver_id=approver_id,
             tool=call.name,
             args=mask_sensitive(call.args),
             status=status,
@@ -337,16 +339,25 @@ def execute_tool(call, user, approve_fn):
     except Exception as exc:
         log_audit("denied", reason=type(exc).__name__)
         raise
-    if policy.needs_approval and not approve_fn(call):  # 人間が「実際の操作内容」を見て承認
-        log_audit("denied", reason="approval denied")
-        raise PermissionError("approval denied")
+    approver_id = None
+    if policy.needs_approval:
+        approver_id = approve_fn(call)       # 人間が「実際の操作内容」を見て承認し、承認者IDを返す
+        if not approver_id:
+            log_audit("denied", reason="approval denied")
+            raise PermissionError("approval denied")
     creds = issue_scoped_token(user, read_only=policy.read_only)  # 権限に応じた短命クレデンシャルを発行
-    result = run_in_sandbox(                 # 隔離環境（読み取り専用時はRO制限）と最小権限クレデンシャルで実行
-        call,
-        credentials=creds,
-        read_only=policy.read_only,
-    )
-    log_audit("executed", result=result)
+    log_audit("executing", approver_id=approver_id)               # 実行前に開始を記録
+    try:
+        result = run_in_sandbox(             # 隔離環境（読み取り専用時はRO制限）と最小権限クレデンシャルで実行
+            call,
+            credentials=creds,
+            read_only=policy.read_only,
+        )
+    except Exception as exc:
+        # タイムアウトや途中失敗時は副作用の有無が確定しないため、状態不明として記録してから再送出
+        log_audit("unknown_outcome", reason=type(exc).__name__, approver_id=approver_id)
+        raise
+    log_audit("executed", result=result, approver_id=approver_id)
     return result
 ```
 
@@ -712,7 +723,7 @@ MCP は便利ですが、「**サーバーが返すものはすべてプロン�
 |---|---|---|
 | ☐ | データフロー図で「信頼できない入力 → 重要な副作用」の経路を特定した | 1 |
 | ☐ | A・B・C（信頼できない入力／機密アクセス／状態変更・外部通信）のうち、同時に満たすのは2つ以下、または人間承認がある | 2 |
-| ☐ | 私的データ・信頼できない内容・外部通信の三要素を同じセッションに置いていない | 2 |
+| ☐ | 私的データ・信頼できない内容・外部通信の三要素を同じセッションに置いていない（やむを得ず揃う場合は、自律実行させず人間承認を必須にしている） | 2 |
 | ☐ | 残余リスクを許容できない用途をリストアップし、LLMに任せない判断をした | 2 |
 
 ### 9.2 権限・実行
