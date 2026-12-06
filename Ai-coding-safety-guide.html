@@ -1616,7 +1616,9 @@ git commit --allow-empty -m &quot;chore: AI作業開始前のスナップショ�
                             <tr>
                                 <td>4</td>
                                 <td><strong>依存関係クールダウン</strong></td>
-                                <td>公開直後の版は一定期間（例：7日）導入しない（下記）</td>
+                                <td>
+                                    通常更新は公開直後の版を一定期間（例：7日）導入しない（下記）。緊急のセキュリティ修正に限り、人間が内容と提供元をレビュー・承認したうえで例外適用する
+                                </td>
                             </tr>
                             <tr>
                                 <td>5</td>
@@ -1656,7 +1658,9 @@ git commit --allow-empty -m &quot;chore: AI作業開始前のスナップショ�
                         <tbody>
                             <tr>
                                 <td>npm（11.10.0以降）</td>
-                                <td><code>.npmrc</code> に <code>min-release-age=7</code></td>
+                                <td>
+                                    <code>.npmrc</code> に <code>min-release-age=7</code>（lockfileの生成・更新時に適用。<code>npm ci</code> は対象外）
+                                </td>
                                 <td><strong>日</strong></td>
                             </tr>
                             <tr>
@@ -1705,6 +1709,14 @@ ignore-scripts=true
                     <strong>注意</strong>:
                     クールダウンは「時計」であり「検知器」ではありません。<strong>待っている間に誰かが発見して取り下げてくれる</strong>ことを期待する仕組みなので、SCAなどと併用します。
                 </p>
+                <p>
+                    <strong><code>npm ci</code> と lockfile の扱い</strong>:
+                    <code>min-release-age=7</code> は依存解決時（<code>npm install</code> 等で lockfile を生成・更新するとき）に適用され、<code>npm ci</code> はすでに lockfile に記録されているバージョンへはクールダウンを適用しません。再現可能なインストールには引き続き <code>npm ci</code> を使いつつ、クールダウンは必ず lockfile の生成・更新段階で適用し、新たに lockfile へ固定されたバージョンは推移的依存（間接依存）まで含めてレビューしてください。
+                </p>
+                <p>
+                    <strong>緊急セキュリティ修正の例外</strong>:
+                    通常更新では <code>min-release-age=7</code> による7日待機を維持しますが、悪用が進行中または高リスクな脆弱性を修正する緊急セキュリティ更新に限り、人間がアドバイザリ・差分・公開元の正当性をレビューして承認したうえで待機期間の例外として扱えます。例外を適用する際は、利用中のパッケージマネージャのバージョンで公式にサポートされている設定・手順を確認して影響範囲を最小限にとどめ、lockfile 更新後は通常どおり <code>min-release-age=7</code> を維持・復帰してください。
+                </p>
                 <p><strong>確認チェック</strong></p>
                 <ul class="checklist">
                     <li class="chk">
@@ -1727,7 +1739,7 @@ ignore-scripts=true
                         <label
                             ><input type="checkbox" /><span class="box"></span
                             ><span class="txt"
-                                >クールダウンとlockfileを使っている（単位を確認済み）</span
+                                >通常更新のクールダウン（例：7日、緊急セキュリティ修正のみ人間レビュー後に例外適用）とlockfile運用（<code>npm ci</code> は再現用、lockfile生成・更新時にクールダウン適用し推移的依存までレビュー）を行っている（単位を確認済み）</span
                             ></label
                         >
                     </li>
@@ -2393,7 +2405,7 @@ ignore-scripts=true
                         <label
                             ><input type="checkbox" /><span class="box"></span
                             ><span class="txt"
-                                >ツールとOS・依存の更新を確認した（クールダウンを守る）</span
+                                >ツールとOS・依存の更新を確認した（通常更新は7日などのクールダウンを守り、緊急セキュリティ修正のみ人間レビュー後に例外適用）</span
                             ></label
                         >
                     </li>
@@ -3506,24 +3518,35 @@ C --> D["継続 月次で最新情報を確認し見直す"]`,
             mq.addEventListener('change', syncSidebar);
             syncSidebar();
             const links = [...document.querySelectorAll('.sidebar a')];
-            const io = new IntersectionObserver(
-                (es) => {
-                    es.forEach((e) => {
-                        if (e.isIntersecting) {
-                            links.forEach((l) =>
-                                l.classList.toggle(
-                                    'active',
-                                    l.getAttribute('href') === '#' + e.target.id,
-                                ),
-                            );
-                            const a = $('.sidebar a.active');
-                            if (a) a.scrollIntoView({ block: 'nearest' });
-                        }
-                    });
-                },
-                { rootMargin: '-20% 0px -70% 0px' },
-            );
-            document.querySelectorAll('.main h2[id],.main h3[id]').forEach((h) => io.observe(h));
+            const headings = [...document.querySelectorAll('.main h2[id],.main h3[id]')];
+            let io = null;
+            const observeHeadings = () => {
+                if (io) io.disconnect();
+                if (typeof IntersectionObserver === 'undefined') return;
+                const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+                const topMargin = Math.round(vh * 0.2);
+                const bottomMargin = Math.round(vh * 0.7);
+                io = new IntersectionObserver(
+                    (es) => {
+                        es.forEach((e) => {
+                            if (e.isIntersecting) {
+                                links.forEach((l) =>
+                                    l.classList.toggle(
+                                        'active',
+                                        l.getAttribute('href') === '#' + e.target.id,
+                                    ),
+                                );
+                                const a = $('.sidebar a.active');
+                                if (a) a.scrollIntoView({ block: 'nearest' });
+                            }
+                        });
+                    },
+                    { rootMargin: `-${topMargin}px 0px -${bottomMargin}px 0px` },
+                );
+                headings.forEach((h) => io.observe(h));
+            };
+            observeHeadings();
+            window.addEventListener('resize', observeHeadings);
             document.querySelectorAll('pre code').forEach((c) => {
                 if (!/language-text/.test(c.className) && window.hljs) hljs.highlightElement(c);
             });
