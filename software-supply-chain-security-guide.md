@@ -250,7 +250,7 @@ govulncheck ./...
 
 ## Step 2：取り込むものを「固定」し「減らす」
 
-**なぜ固定するのか**：「昨日はOKだった版」と「今日ビルドしたときの版」が違ってしまうと、悪意ある版が自動で混ざり込めます。固定しておけば、変更は必ず人が見るPRとして現れます。
+**なぜ固定するのか**：「昨日はOKだった版」と「今日ビルドしたときの版」が違ってしまうと、悪意ある版が自動で混ざり込めます。固定しておけば意図しない自動変化を防げます。さらにブランチ保護（またはルールセット）で変更にPRとレビューを必須にしていれば、依存の変更は必ず人のレビューを経るPRとして現れます（保護がなければ直接プッシュでマニフェストや lockfile がレビューなしに書き換えられうる点に注意）。
 
 **例え話**：レシピに「トマト缶（任意のメーカー）」とだけ書くと、買う日によって中身が変わります。「A社の400g缶、ロット番号まで指定」と書けば、同じ料理を再現できます。lockfile は後者です。
 
@@ -397,7 +397,7 @@ exclude-newer = "7 days"
 |---|---|---|
 | 最低ライン | 3日 | Dependabot の既定。短期の検知を待てる |
 | 一般的なプロジェクト | **7日** | Woodruff の分析で多くの攻撃窓をカバー |
-| 重要・規制対象のシステム | 14〜30日 | Nesbitt は重要システムで30日を推奨（👤）。Snyk の自動 PR は21日固定 |
+| 重要・規制対象のシステム | 14〜30日 | Snyk の自動アップグレード PR は公開後21日未満を提案しない（🏢 Snyk 公式ドキュメント）。GitHub Dependabot 公式リファレンスでもメジャー更新に30日（`semver-major-days: 30`）の設定例を示している（🏗 GitHub Docs） |
 | **セキュリティ修正** | **待たずに早く検討** | 既知の脆弱性修正は遅らせない。NCSC も「パッチを速く入れる」ことと「更新を遅らせる」ことのバランスを求めている（🏛） |
 
 ### 3-5. 限界を知っておく
@@ -436,9 +436,9 @@ npm 12 の既定動作は「**警告を出してスキップ**」で、インス
 1. **パッケージマネージャを更新する**（npm 12 以降、pnpm 10 以降）。既定値の変更だけで、守りの一部が手に入ります。
 2. **古い環境には明示設定を入れる**（下記）。
 3. **開発機と CI で同じ設定にする**。Aikido は、端末上の認証情報を守るため両方に適用するよう勧めています（🏢）。
-4. **初回は厳格モードを無効（既定）のままインストールし、保留中のスクリプトを確認して承認または明示拒否を行う**。本当に必要なパッケージ（`esbuild`、`sharp`、`bcrypt` などネイティブビルドが必要なもの）は `npm approve-scripts <package>` で承認して `npm rebuild` でスクリプトを実行し、ブロックしたままにするレビュー済みパッケージは `npm deny-scripts <package>` で明示的に拒否する。
+4. **初回は厳格モードを無効（既定）のままインストールし、保留中のスクリプトを確認して承認または明示拒否を行う**。本当に必要なパッケージ（`esbuild`、`sharp`、`bcrypt` などネイティブビルドが必要なもの）は、パッケージ名単独ではなく `npm approve-scripts <package>@<version>` でレビュー済みのバージョンを明示して承認し（パッケージ名のみだとツリー内のインストール済み全バージョンが承認される）、`npm rebuild` でスクリプトを実行する。ブロックしたままにするレビュー済みパッケージは `npm deny-scripts <package>` で明示的に拒否する。
 5. **すべての保留中パッケージの承認・拒否が完了してから、厳格モード（`strict-allow-scripts=true`）を有効にして未レビューのスクリプトを失敗させる**。
-6. **厳格モード有効化後に依存関係を追加・更新する手順**：一時的に厳格モードを緩めてインストールし（例：`npm install --strict-allow-scripts=false`、または `.npmrc` の設定を一時解除）、新たに保留中となったスクリプトを確認して `npm approve-scripts <package>` または `npm deny-scripts <package>` を実行する。承認したパッケージがあれば `npm rebuild` でスクリプトを反映し、完了後に厳格モード（`strict-allow-scripts=true`）を必ず元に戻す。
+6. **厳格モード有効化後に依存関係を追加・更新する手順**：追加時は対象パッケージを指定して `npm install <package>@<version> --strict-allow-scripts=false` を実行し、既存依存を更新する場合は先に `package.json` のバージョン指定を編集したうえで `npm install --strict-allow-scripts=false`（または `.npmrc` の設定を一時解除してインストール）を実行する。続いて新たに保留中となったスクリプトを確認し、`npm approve-scripts <package>@<version>` でレビュー済みの版を明示承認するか、`npm deny-scripts <package>` で拒否する。承認したパッケージがあれば `npm rebuild` でスクリプトを反映し、完了後に厳格モード（`strict-allow-scripts=true`）を必ず元に戻す。
 
 ```bash
 # 1) npm 12 以降: まずは厳格モード無効（既定）のままインストールし、保留中のスクリプトを確認して承認・拒否する
@@ -446,7 +446,7 @@ npm 12 の既定動作は「**警告を出してスキップ**」で、インス
 #       許可・拒否リストを PR に残すことで、誰が何を判断したかをレビューできる。
 npm install
 npm approve-scripts --allow-scripts-pending   # 保留中の一覧を確認するのみ（package.json は更新されない）
-npm approve-scripts <package>                 # 内容を確認した上で、スクリプトが必要な信頼できるパッケージを承認する
+npm approve-scripts <package>@<version>       # レビュー済みの特定バージョンを明示して承認（名前単独だとインストール済み全版が承認される）
 npm rebuild                                   # 承認済みパッケージのインストールスクリプトを実行して反映する
 npm deny-scripts <package>                    # スクリプトをブロックしたままにするレビュー済みパッケージを明示的に拒否する
 ```
@@ -461,9 +461,11 @@ strict-allow-scripts=true
 
 ```bash
 # 3) 後日、依存関係を追加・更新するとき（厳格モードを一時的に緩めて確認し、必ず元に戻す）
-npm install --strict-allow-scripts=false      # 一時的に厳格モードを緩めてインストール
+# 追加する例: 対象パッケージを指定してインストールする
+# 既存依存を更新する場合は、先に package.json のバージョン指定を編集してから `npm install --strict-allow-scripts=false` を実行する
+npm install <package>@<version> --strict-allow-scripts=false
 npm approve-scripts --allow-scripts-pending   # 新たに保留中となったスクリプトを確認
-npm approve-scripts <package>                 # 必要なパッケージのみ承認（不要なものは npm deny-scripts <package>）
+npm approve-scripts <package>@<version>       # レビュー済みの特定バージョンのみ承認（不要なものは npm deny-scripts <package>）
 npm rebuild                                   # 承認済みパッケージのスクリプトを反映
 # 完了後、.npmrc の strict-allow-scripts=true が有効な状態に戻っていることを確認する
 ```
@@ -578,11 +580,12 @@ jobs:
         with:
           persist-credentials: false   # トークンが後続ステップに残るのを防ぐ
 
-      # 互換性のある Node.js をセットアップし、npm 12 が利用可能であることを明示的に確保・確認する
+      # 互換性のある Node.js をセットアップし、レビュー済みの具体的な npm 12 バージョンへ固定する
+      # 注意: 浮動レンジ（npm@12 など）は未レビューの新版が自動で入るため避け、通常のPRレビュー手順で更新する
       - uses: actions/setup-node@<40桁のコミットSHA>   # v4.x.x と、人間向けにコメントを残す
         with:
           node-version: '22'
-      - run: npm install -g npm@12 && npm --version
+      - run: npm install -g npm@12.2.3 && npm --version
 
       # 凍結モードで入れ、npm 12 の承認ポリシー（allowScripts）を厳格モードで適用する (Step 2, 4)
       # 承認済みの依存パッケージのインストールスクリプトのみ実行し、未承認があれば失敗させる
@@ -678,8 +681,9 @@ flowchart LR
 npm audit signatures
 
 # GitHub の Artifact Attestation を検証する（OWNER/REPO・ワークフロー・ref は期待値に置き換える）
-# なぜ: 既定の検証は来歴（provenance）のみを対象とするため、SBOM 証明（--predicate-type）も
-#       別途検証し、両方が成功することを必須とする（CycloneDX の場合は https://cyclonedx.org/bom 等）。
+# なぜ: 既定の検証は来歴（provenance）のみを対象とするため、Step 1 で生成した CycloneDX 形式の
+#       SBOM 証明（--predicate-type https://cyclonedx.org/bom）も別途検証し、両方の成功を必須とする
+#       （SPDX 形式の SBOM を検証する場合は https://spdx.dev/Document/v2.3 等を指定）。
 gh attestation verify ./app.tar.gz \
   --repo OWNER/REPO \
   --signer-workflow OWNER/REPO/.github/workflows/release.yml \
@@ -688,7 +692,7 @@ gh attestation verify ./app.tar.gz \
   --repo OWNER/REPO \
   --signer-workflow OWNER/REPO/.github/workflows/release.yml \
   --source-ref refs/heads/main \
-  --predicate-type https://spdx.dev/Document/v2.3
+  --predicate-type https://cyclonedx.org/bom
 ```
 
 ### 7-2. CISA の「2026年版 SBOM 最小要素」（2026年7月29日公表）
@@ -701,7 +705,7 @@ gh attestation verify ./app.tar.gz \
 
 TanStack の事件で公開された悪意ある版は、**正規の OIDC 公開経路で署名され、有効な SLSA Build L3 来歴を持っていた**と報告されています（📰 dev.to の解析記事、📰 解析記事）。来歴は「どこで作られたか」の証拠であり、「中身が安全」という保証ではありません。Nesbitt も、各レジストリの署名・来歴・Trusted Publishing の状況を比較した記事を2026年10月30日に公開しています（👤 nesbitt.io）。
 
-> 💡 **補足（Go の透明性ログ）**：Go のチェックサムデータベースは透明性ログで、運営者でさえエントリを偽造・隠蔽できません。ただし、コードホスト（GitHub の Web UI など）で見えるソースが、実際にビルドに使われるものと同じとは限りません。Filippo Valsorda は、ローカルでレビューするときは `go mod download -json` で取得した実体を見るよう勧めています（👤 words.filippo.io）。
+> 💡 **補足（Go の透明性ログ）**：Go のチェックサムデータベースは透明性ログであり、検証済みのツリーヘッドを持つクライアントは整合性証明（consistency proof）によって記録の削除や改ざんを検出できます。ただし、運営者が利用者ごとに異なるログ履歴を見せるスプリットビュー（split view）の検出には、複数のクライアントや第三者監査人が観測したログビューを比較する仕組みが必要です。また、コードホスト（GitHub の Web UI など）で見えるソースが、実際にビルドに使われるものと同じとは限りません。Filippo Valsorda は、ローカルでレビューするときは `go mod download -json` で取得した実体を見るよう勧めています（👤 words.filippo.io）。
 
 > 📖 **このセクションで登場した用語**
 > - **SLSA**：ビルドの信頼度を段階的に定める枠組み（Build L1〜L3）
@@ -840,8 +844,8 @@ flowchart TD
 | 同上 | Dependency cooldowns, redux（2025年12月13日） | 上記の続報 | 3 |
 | 同上 | You shouldn't trust trusted publishing（2026年7月7日） | Trusted Publishing は認証であり、パッケージの信頼性の指標ではない | 5, 7 |
 | **Andrew Nesbitt** | Package Managers Need to Cool Down（2026年3月4日） | 各ツールのクールダウン対応を網羅。設定名は14種類以上。タイムスタンプの扱いに注意 | 3 |
-| 同上 | 16 best practices for reducing dependabot noise（2026年1月10日） | 重要システムは30日以上のクールダウン、フォークの参照で外部依存を内部コード化してレビュー対象にする | 2, 3 |
 | 同上 | Signing and Attestations Across Package Registries（2026年10月30日） | 各レジストリの署名・来歴・Trusted Publishing の比較 | 5, 7 |
+| **OpenSSF Best Practices WG** | Vulnerabilities in Vendored Dependencies | フォークや同梱（vendoring）した外部依存では、上流のCVEを自社の利用文脈で継続評価し、既存CVE IDに紐づけた修正・情報公開を行う | 1, 2, 9 |
 | **Simon Willison** | Dependency cooldowns 関連の投稿群、The lethal trifecta | Dependabot の既定3日（2026年7月14日）を紹介。エージェントの「三本柱」の整理 | 3, 8 |
 | **Filippo Valsorda** | How Go Mitigates Supply Chain Attacks（Go ブログ、2022年）／ Dependabot に関する投稿（2026年）／ Inspecting the Source of Go Modules（2026年2月12日） | 全ビルドの固定、go.sum とチェックサムDB、「少しのコピー」の文化。到達可能性に基づく脆弱性検出。実体のソース確認 | 1, 2, 7 |
 | **Seth Larson** | pip の相対クールダウン（2026年） | pip 26.1 の `--uploaded-prior-to` を紹介。クールダウンは、脆弱性修正を優先する依存管理とセットで | 3 |
@@ -856,7 +860,7 @@ flowchart TD
 | B1 | **クールダウンを3層で重ねる**：レジストリ側、クライアント側、更新ボット側 | gem.coop はインデックス側で48時間保留。Cargo は登録所側の基盤を先に整備。Dependabot/Renovate は更新側で制御 | https://nesbitt.io/2026/03/04/package-managers-need-to-cool-down.html |
 | B2 | **クールダウン設定の検証を自動化する** | zizmor の `dependabot-cooldown` 監査、StepSecurity のPRチェック、pinact の `--min-age` | https://nesbitt.io/2026/03/04/package-managers-need-to-cool-down.html |
 | B3 | **脆弱性通知は到達可能性で選別する** | Dependabot が影響のないリポジトリへ大量のPRを出した経験から、`govulncheck` のようにシンボル単位で絞るツールを推奨 | https://words.filippo.io/dependabot |
-| B4 | **重要な外部依存はフォークして内部コード化する** | フォークを参照すれば、外部依存が自社の標準レビューに乗る | https://nesbitt.io/2026/01/10/16-best-practices-for-reducing-dependabot-noise |
+| B4 | **外部依存をフォーク・ベンダリングした場合は上流CVEを継続評価する** | フォークや同梱（vendoring）を行うと自動更新・標準スキャナの追跡から外れやすいため、上流のCVEを自社の利用文脈で継続的に評価し、パッチ適用・自社アドバイザリ公開・既存CVE IDとの紐付けを行う（OpenSSF Best Practices、NIST SP 800-218 PW.4/RV.1） | https://best.openssf.org/BestPractices/vulnerabilities-in-vendored-dependencies.html |
 | B5 | **レビュー対象のソースは「実際にビルドされるもの」を見る** | GitHub の Web UI は、正規のソースを検証して表示するわけではない | https://words.filippo.io/go-source |
 | B6 | **Action はSHA固定し、公開側は immutable releases にする** | tj-actions の事件。immutable releases は2025年10月28日にGA | https://dev.classmethod.jp/en/articles/github-actions-secure-action-pinning/ |
 | B7 | **公開には、人の承認（staged publishing）を入れる** | 2026年5月導入。トークン流出だけでは公開できない | https://gigazine.net/news/20260715-github-dependabot-cooldown/ |
@@ -879,7 +883,7 @@ flowchart TD
 2. **ただ乗り問題**：全員が待つと、検知してくれる「最初の利用者」がいなくなるという懸念があります。そのため、セキュリティ企業やレジストリ側の自動検知（公開後数分で検知する事例）が重要です。
 3. **更新の自動化を盲信しない**：Filippo Valsorda は、影響のない PR を大量に生む Dependabot を自分のリポジトリでは止め、到達可能性に基づく脆弱性スキャナを勧めました（👤）。「更新しない」のではなく、**何を、いつ、なぜ更新するのかを選ぶ**という意味です。
 4. **来歴・Trusted Publishing は「正しい場所から出た」ことしか示さない**（Step 5、7）。
-5. **期間の推奨がバラバラ**：CISA は3時間、Aikido は48時間、Woodruff は7日、Snyk の自動PRは21日、Nesbitt は重要システムで30日。**自社のリスクと、セキュリティ修正の緊急度に応じて決めます**。
+5. **期間の推奨がバラバラ**：CISA は3時間、Aikido は48時間、Woodruff は7日、Snyk の自動アップグレードPRは21日、GitHub Dependabot の公式設定例ではメジャー更新に30日。**自社のリスクと、セキュリティ修正の緊急度に応じて決めます**。
 6. **ベンダー記事は販売意図を含む**：本ガイドが参照した 🏢 は、技術情報として有用ですが、自社製品の導入を促す視点があります。重要な数値は、公式の勧告や一次情報で再確認してください。
 7. **二次情報の誤りの可能性**：開発者向けブログや解説記事（📰）には、日時・数値・原因の記述に差があります。侵害対応では、GitHub のセキュリティ勧告、各プロジェクトのポストモーテム、CISA・NCSC の公式文書を優先してください。
 8. **設定名・既定値・単位はバージョンで変わります**：本文の設定例は、実施前に自分のバージョンの公式ドキュメントで確認してください（特に npm の `min-release-age` の単位、Bun の設定名）。
@@ -935,6 +939,8 @@ flowchart TD
 | NCSC（英国）Software supply chain attacks: check your dependencies（2026年6月4日） | https://www.ncsc.gov.uk/sites/default/files/2026-07/Software-supply-chain-attacks-check-your-dependencies.pdf |
 | CISA 速報：Nx Console と GitHub リポジトリの侵害（2026年5月28日） | https://content.govdelivery.com/accounts/USDHSCISA/bulletins/419668f |
 | CISA / NIST：Defending Against Software Supply Chain Attacks | https://cisa.gov/resources-tools/resources/defending-against-software-supply-chain-attacks |
+| NIST SP 800-218 (SSDF v1.1)：Secure Software Development Framework | https://csrc.nist.gov/pubs/sp/800/218/v1/1/final |
+| OpenSSF Best Practices：Vulnerabilities in Vendored Dependencies | https://best.openssf.org/BestPractices/vulnerabilities-in-vendored-dependencies.html |
 | OWASP Top 10:2025 A03 Software Supply Chain Failures（日本語） | https://owasp.org/Top10/2025/ja/A03_2025-Software_Supply_Chain_Failures/ |
 | OWASP Top 10:2025 はじめに | https://owasp.org/Top10/2025/0x00_2025-Introduction |
 | 経済産業省：SBOM 導入の手引 ver2.0（案）概要 | https://www.meti.go.jp/press/2024/04/20240426001/20240426001-1.pdf |
@@ -950,7 +956,6 @@ flowchart TD
 | William Woodruff：You shouldn't trust trusted publishing | https://blog.yossarian.net/2026/07/07/You-shouldnt-trust-trusted-publishing |
 | zizmor（GitHub Actions 静的解析）の監査ルール | https://docs.zizmor.sh/audits/ |
 | Andrew Nesbitt：Package Managers Need to Cool Down | https://nesbitt.io/2026/03/04/package-managers-need-to-cool-down.html |
-| Andrew Nesbitt：16 best practices for reducing dependabot noise | https://nesbitt.io/2026/01/10/16-best-practices-for-reducing-dependabot-noise |
 | Andrew Nesbitt：Signing and Attestations Across Package Registries | https://nesbitt.io/2026/10/30/signing-and-attestations-across-package-registries.html |
 | Andrew Nesbitt：Transitive Trust | https://nesbitt.io/2026/03/02/transitive-trust.html |
 | Simon Willison：dependency-cooldowns タグ | https://simonwillison.net/tags/dependency-cooldowns/ |
@@ -989,6 +994,7 @@ flowchart TD
 | OPSWAT：CISA's 2026 SBOM Minimum Elements Now Require Post-Build Data | https://www.opswat.com/blog/cisas-2026-sbom-minimum-elements-now-require-post-build-data |
 | Veracode：Top Software Supply Chain Security Best Practices | https://www.veracode.com/blog/top-software-supply-chain-security-best-practices |
 | Qualys：What Changed in OWASP Top 10 2025 | https://blog.qualys.com/qualys-insights/2026/06/15/what-changed-in-owasp-top-10-2025-and-recommendations-for-each-category |
+| Snyk：Enable automatic upgrade PRs for new dependency upgrades（21日基準） | https://docs.snyk.io/scan-using-snyk/pull-requests/snyk-fix-pull-requests/enable-automatic-upgrade-prs-for-new-dependency-upgrades |
 
 ### 報道・二次情報（📰：一次情報で再確認してください）
 
