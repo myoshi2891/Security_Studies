@@ -290,14 +290,16 @@ flowchart TD
 | 対象範囲 | 全顧客のデータにアクセス | 呼び出したユーザーの権限に連動（ユーザー単位で認可） |
 | 実行環境 | ホスト上で直接実行 | サンドボックス／コンテナ／deny-by-default の外部通信 |
 
-**ポイント：認可は「プロンプト」ではなく「コード」で行う**。「危険な操作はしないでください」とシステムプロンプトに書いても、攻撃者の指示と同じ土俵（自然言語）で競合するだけで、強制力がありません。以下の例では、Step 10 の監査要件を満たすため、`approve_fn(call)` は承認時に承認者 ID（例：`"admin-42"`）、却下時に `None` を返す契約とし、承認・トークン発行前の試行、承認／トークン発行の失敗（承認後のトークン発行失敗時は承認者 ID を保持）、実行開始、実行中の例外結果（副作用不明）まで監査ログへ記録します。
+**ポイント：認可は「プロンプト」ではなく「コード」で行う**。「危険な操作はしないでください」とシステムプロンプトに書いても、攻撃者の指示と同じ土俵（自然言語）で競合するだけで、強制力がありません。以下の例では、検証・承認の後に `call.args` が書き換えられて承認内容と異なる操作が実行されるのを防ぐため、検証前に `call.args` の不変スナップショットを作成し、検証・認可・承認者への提示（`approve_fn(snapshot)`）・サンドボックス実行（`run_in_sandbox(snapshot, ...)`）のすべてで同一のスナップショットを使用します。また Step 10 の監査要件を満たすため、`approve_fn(snapshot)` は承認時に承認者 ID（例：`"admin-42"`）、却下時に `None` を返す契約とし、承認・トークン発行前の試行、承認／トークン発行の失敗（承認後のトークン発行失敗時は承認者 ID を保持）、実行開始、実行中の例外結果（副作用不明）まで監査ログへ記録します。
 
 ```python
 # 悪い例：承認が「プロンプトのお願い」だけ
 SYSTEM_PROMPT = "削除操作はユーザーの許可なく実行しないでください。"
 
 # 良い例：承認を「コード」で強制する（LLMの出力に関わらず必ず通る関門）
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 
 @dataclass
 class ToolPolicy:
@@ -306,6 +308,25 @@ class ToolPolicy:
     needs_approval: bool
     allowed_roles: set[str]
 
+@dataclass(frozen=True)
+class ToolCallSnapshot:
+    name: str
+    args: Mapping[str, object]
+
+def freeze_value(value):
+    # ネストした可変コンテナを新しい不変オブジェクトへ変換し、後続の変更から隔離する
+    if isinstance(value, Mapping):
+        return MappingProxyType({freeze_value(k): freeze_value(v) for k, v in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(freeze_value(v) for v in value)
+    if isinstance(value, (set, frozenset)):
+        return frozenset(freeze_value(v) for v in value)
+    if isinstance(value, bytearray):
+        return bytes(value)
+    if type(value) in {str, int, float, bool, bytes, type(None)}:
+        return value
+    raise TypeError(f"unsupported arg type: {type(value).__name__}")
+
 POLICIES = {
     "search_docs":  ToolPolicy("search_docs",  True,  False, {"user", "admin"}),
     "send_email":   ToolPolicy("send_email",   False, True,  {"admin"}),
@@ -313,20 +334,23 @@ POLICIES = {
 }
 
 def execute_tool(call, user, approve_fn):
-    # approve_fn(call) は承認時に承認者ID（str）、却下時に None を返す契約
+    # approve_fn(snapshot) は承認時に承認者ID（str）、却下時に None を返す契約
+    tool_name = call.name
+    snapshot = None
+
     def log_audit(status, reason=None, result=None, approver_id=None):
         # Step 10に従い、承認者を含め、機密情報を含みうる引数・結果はマスキングして記録する
         audit_log(
             user_id=user.id,
             approver_id=approver_id,
-            tool=call.name,
-            args=mask_sensitive(call.args),
+            tool=snapshot.name if snapshot is not None else tool_name,
+            args=mask_sensitive(snapshot.args if snapshot is not None else call.args),
             status=status,
             reason=reason,
             result=mask_sensitive(result) if result is not None else None,
         )
 
-    policy = POLICIES.get(call.name)
+    policy = POLICIES.get(tool_name)
     if policy is None:                       # 未登録ツールは拒否（deny by default）
         log_audit("denied", reason="unknown tool")
         raise PermissionError("unknown tool")
@@ -334,8 +358,12 @@ def execute_tool(call, user, approve_fn):
         log_audit("denied", reason="role not allowed")
         raise PermissionError("role not allowed")
     try:
-        validate_arguments(call)             # 引数のスキーマ・範囲検証（Step 5参照）
-        authorize_resource(user, call)       # 認証済みユーザーが対象リソースへアクセス可能か認可
+        if not isinstance(call.args, Mapping):
+            raise TypeError("call.args must be a mapping")
+        # 検証・承認の前に call.args の不変スナップショットを作成し、以降はこの同一内容のみを使う
+        snapshot = ToolCallSnapshot(name=policy.name, args=freeze_value(call.args))
+        validate_arguments(snapshot)         # 引数のスキーマ・範囲検証（Step 5参照）
+        authorize_resource(user, snapshot)   # 認証済みユーザーが対象リソースへアクセス可能か認可
     except Exception as exc:
         log_audit("denied", reason=type(exc).__name__)
         raise
@@ -343,7 +371,7 @@ def execute_tool(call, user, approve_fn):
     approver_id = None
     if policy.needs_approval:
         try:
-            approver_id = approve_fn(call)   # 人間が「実際の操作内容」を見て承認し、承認者IDを返す
+            approver_id = approve_fn(snapshot)  # 人間が不変スナップショットの操作内容を見て承認し、承認者IDを返す
         except Exception as exc:
             # 承認処理の失敗はツール未実行として記録してから再送出
             log_audit("approval_failed", reason=type(exc).__name__)
@@ -359,8 +387,8 @@ def execute_tool(call, user, approve_fn):
         raise
     log_audit("executing", approver_id=approver_id)               # 実行前に開始を記録
     try:
-        result = run_in_sandbox(             # 隔離環境（読み取り専用時はRO制限）と最小権限クレデンシャルで実行
-            call,
+        result = run_in_sandbox(             # 承認時と同一の不変スナップショットを隔離環境・最小権限で実行
+            snapshot,
             credentials=creds,
             read_only=policy.read_only,
         )
@@ -380,13 +408,13 @@ flowchart LR
     P -- 未登録 --> D1["拒否・記録"]
     P -- 登録済み --> R{"ロール認可<br/>（ユーザーの実行権限）"}
     R -- 不許可 --> D2["拒否・記録"]
-    R -- 許可 --> V{"引数の検証<br/>（型・範囲・宛先）"}
+    R -- 許可 --> V{"引数を不変スナップショット化し検証<br/>（型・範囲・宛先）"}
     V -- NG --> D3["拒否・記録"]
     V -- OK --> Z{"リソース認可<br/>（対象データへの権限）"}
     Z -- 不許可 --> D4["拒否・記録"]
     Z -- 許可 --> H{"高リスク操作？<br/>（送信・削除・支払い）"}
-    H -- いいえ --> E["サンドボックスで実行"]
-    H -- はい --> A["人間に実際の操作内容を表示して承認依頼"]
+    H -- いいえ --> E["同一スナップショットをサンドボックスで実行"]
+    H -- はい --> A["人間にスナップショットを表示して承認依頼"]
     A -- 承認 --> E
     A -- 却下 --> D5["拒否・記録"]
     E --> LOG["監査ログに記録"]
