@@ -436,9 +436,9 @@ npm 12 の既定動作は「**警告を出してスキップ**」で、インス
 1. **パッケージマネージャを更新する**（npm 12 以降、pnpm 10 以降）。既定値の変更だけで、守りの一部が手に入ります。
 2. **古い環境には明示設定を入れる**（下記）。
 3. **開発機と CI で同じ設定にする**。Aikido は、端末上の認証情報を守るため両方に適用するよう勧めています（🏢）。
-4. **初回は厳格モードを無効（既定）のままインストールし、保留中のスクリプトを確認して承認または明示拒否を行う**。本当に必要なパッケージ（`esbuild`、`sharp`、`bcrypt` などネイティブビルドが必要なもの）は、パッケージ名単独ではなく `npm approve-scripts <package>@<version>` でレビュー済みのバージョンを明示して承認し（パッケージ名のみだとツリー内のインストール済み全バージョンが承認される）、`npm rebuild` でスクリプトを実行する。ブロックしたままにするレビュー済みパッケージは `npm deny-scripts <package>` で明示的に拒否する。
+4. **初回は厳格モードを無効（既定）のままインストールし、保留中のスクリプトを確認して承認または明示拒否を行う**。本当に必要なパッケージ（`esbuild`、`sharp`、`bcrypt` などネイティブビルドが必要なもの）は、パッケージ名単独ではなく `npm approve-scripts <package>@<version>` でレビュー済みのバージョンを明示して承認する（パッケージ名単独だとツリー内のインストール済み全バージョンが承認される）。同一パッケージの複数バージョンを承認する場合は、同じコマンド内でバージョンごとに個別の `<package>@<version>` 引数を並べて指定する（例：`npm approve-scripts <package>@<version1> <package>@<version2>`）。承認後は必ず `package.json` の `allowScripts` エントリを確認し、`true` ではなくバージョンが固定されていることを確かめる（対象依存の lockfile エントリに `resolved` URL が無い場合は、`npm install` で lockfile を更新してからレビュー済みバージョンを再度承認する）。その後 `npm rebuild` でスクリプトを実行する。ブロックしたままにするレビュー済みパッケージは `npm deny-scripts <package>` で明示的に拒否する。
 5. **すべての保留中パッケージの承認・拒否が完了してから、厳格モード（`strict-allow-scripts=true`）を有効にして未レビューのスクリプトを失敗させる**。
-6. **厳格モード有効化後に依存関係を追加・更新する手順**：追加時は対象パッケージを指定して `npm install <package>@<version> --strict-allow-scripts=false` を実行し、既存依存を更新する場合は先に `package.json` のバージョン指定を編集したうえで `npm install --strict-allow-scripts=false`（または `.npmrc` の設定を一時解除してインストール）を実行する。続いて新たに保留中となったスクリプトを確認し、`npm approve-scripts <package>@<version>` でレビュー済みの版を明示承認するか、`npm deny-scripts <package>` で拒否する。承認したパッケージがあれば `npm rebuild` でスクリプトを反映し、完了後に厳格モード（`strict-allow-scripts=true`）を必ず元に戻す。
+6. **厳格モード有効化後に依存関係を追加・更新する手順**：`allowScripts` にパッケージ名単独の承認があると更新後の新版も自動的に承認扱いとなり、`npm install` 実行時に新版のスクリプトがレビュー前に実行されてしまう。バージョン変更ごとにスクリプトをレビューしたいパッケージは、必ず `pkg@version` 形式でバージョン固定したエントリにしておく。依存関係を追加・更新する際は、インストール後の `npm approve-scripts --allow-scripts-pending` を更新ゲートとみなさず、更新版のスクリプトが実行される前にレビューできるようにする（新規追加は `npm install <package>@<version> --strict-allow-scripts=false --ignore-scripts`、既存依存の更新は先に `package.json` のバージョン指定を編集して `npm install --strict-allow-scripts=false --ignore-scripts` を実行し、スクリプト実行を抑止した状態で展開して内容を確認する）。更新版のスクリプトをレビューしたうえで `npm approve-scripts <package>@<version>`（複数版がある場合は同一コマンドで各 `<package>@<version>` を指定し、`package.json` の `allowScripts` が `true` ではなくバージョン固定になっていることも確認）で明示承認するか、`npm deny-scripts <package>` で拒否する。承認したパッケージがあれば `npm rebuild` でスクリプトを反映し、完了後に厳格モード（`strict-allow-scripts=true`）が有効な状態に戻っていることを確認する。
 
 ```bash
 # 1) npm 12 以降: まずは厳格モード無効（既定）のままインストールし、保留中のスクリプトを確認して承認・拒否する
@@ -446,7 +446,11 @@ npm 12 の既定動作は「**警告を出してスキップ**」で、インス
 #       許可・拒否リストを PR に残すことで、誰が何を判断したかをレビューできる。
 npm install
 npm approve-scripts --allow-scripts-pending   # 保留中の一覧を確認するのみ（package.json は更新されない）
-npm approve-scripts <package>@<version>       # レビュー済みの特定バージョンを明示して承認（名前単独だとインストール済み全版が承認される）
+# レビュー済みの特定バージョンを明示して承認（名前単独だとインストール済み全版が承認される）。
+# 同一パッケージに複数のレビュー済み版がある場合は、同じコマンド内でバージョンごとに <package>@<version> 引数を指定する。
+npm approve-scripts <package>@<version1> <package>@<version2>
+# 承認後は package.json の allowScripts エントリを確認し、`true` ではなくバージョン固定になっていることを確かめる。
+# 依存の lockfile エントリに resolved URL が無い場合は、`npm install` で lockfile を更新してからレビュー済みバージョンを再度承認する。
 npm rebuild                                   # 承認済みパッケージのインストールスクリプトを実行して反映する
 npm deny-scripts <package>                    # スクリプトをブロックしたままにするレビュー済みパッケージを明示的に拒否する
 ```
@@ -460,13 +464,18 @@ strict-allow-scripts=true
 ```
 
 ```bash
-# 3) 後日、依存関係を追加・更新するとき（厳格モードを一時的に緩めて確認し、必ず元に戻す）
-# 追加する例: 対象パッケージを指定してインストールする
-# 既存依存を更新する場合は、先に package.json のバージョン指定を編集してから `npm install --strict-allow-scripts=false` を実行する
-npm install <package>@<version> --strict-allow-scripts=false
-npm approve-scripts --allow-scripts-pending   # 新たに保留中となったスクリプトを確認
-npm approve-scripts <package>@<version>       # レビュー済みの特定バージョンのみ承認（不要なものは npm deny-scripts <package>）
-npm rebuild                                   # 承認済みパッケージのスクリプトを反映
+# 3) 後日、依存関係を追加・更新するとき（更新版のスクリプトが実行される前に必ずレビューする）
+# 注意: allowScripts に名前単独の承認があると更新後の新版も承認扱いになり、インストール時にスクリプトが自動実行される。
+#       バージョン変更ごとにスクリプトのレビューが必要なパッケージは、必ず pkg@version でバージョン固定しておくこと。
+#       また、インストール後の `npm approve-scripts --allow-scripts-pending` は未承認一覧の補助確認であり、更新時のゲートにはならない。
+# 追加する例: --ignore-scripts を併用し、スクリプト実行を抑止した状態で展開してからレビューする
+# 既存依存を更新する場合は、先に package.json のバージョン指定を編集してから `npm install --strict-allow-scripts=false --ignore-scripts` を実行する
+npm install <package>@<version> --strict-allow-scripts=false --ignore-scripts
+# 展開した更新版（および推移的依存）のインストールスクリプトを実行前に直接レビューする
+# （未承認の保留一覧を補助的に確認する場合は `npm approve-scripts --allow-scripts-pending` を使用）
+npm approve-scripts <package>@<version>       # レビュー済みの特定バージョンのみ承認（複数版は同一コマンドで並べて指定。不要なものは npm deny-scripts <package>）
+# 承認後、package.json の allowScripts エントリが `true` ではなくバージョン固定（pkg@version）になっていることを確認する
+npm rebuild                                   # 承認済みパッケージのスクリプトのみ実行して反映
 # 完了後、.npmrc の strict-allow-scripts=true が有効な状態に戻っていることを確認する
 ```
 
@@ -501,7 +510,7 @@ npm rebuild                                   # 承認済みパッケージの�
 3. **CI からの公開は Trusted Publishing（OIDC）にする**
    - 長期トークンを CI に置かず、短寿命の OIDC トークンで公開します。
 4. **公開前に人の承認を入れる（staged publishing）**
-   - npm は2026年5月に、パッケージをいったん公開待ちにし、メンテナが2FAで承認してから公開する **staged publishing** を導入しました。トークンが流出しても悪意ある版を直接配布しにくくなります（📰 GIGAZINE）。
+   - npm は2026年5月に、パッケージをいったん公開待ちにし、メンテナが2FAで承認してから公開する **staged publishing** を導入しました（📰 GIGAZINE）。ただし **staged publishing を利用するだけでは直接公開を防げません**。直接公開権限を持つ認証情報が残っていれば承認を迂回できるため、Trusted Publisher には **staging-only（stage-only）権限**のみを付与し、直接公開を許す他の認証情報（トークン等）は削除・無効化する必要があります。
 5. **npm の 2FA バイパス型トークンの廃止予定に備える**
    - 2FA をバイパスする細粒度トークンは、アカウント・パッケージ管理などの重要操作ができなくなる変更が**2026年8月初旬**に予定され、直接公開できなくなる変更が**2027年1月**に予定されています。GitHub は、自動公開を Trusted Publishing か、人の承認付きの staged publishing へ移すよう案内しています（📰 The Hacker News）。
 6. **登録メールを最新にして監視する**
@@ -670,10 +679,26 @@ flowchart LR
 
 ### 7-1. 手順
 
-1. **ビルドごとに SBOM を生成し、署名し、成果物と同じ場所に保管する**（Aikido は、署名でビルドと暗号的に結びつけ、レジストリで成果物と同期させるよう勧めています。🏢）
-2. **来歴を生成する**（GitHub Actions の Artifact Attestations など。Sigstore を利用）
+1. **ビルドごとに SBOM を生成し、署名・証明して成果物と結びつけて保管する**：生成した SBOM（例：`sbom.cdx.json`）に署名して成果物と同じ場所に保管する（Aikido は、署名でビルドと暗号的に結びつけ、レジストリで成果物と同期させるよう勧めています。🏢）のに加え、GitHub Actions では `actions/attest` の `sbom-path` に `sbom.cdx.json`、`subject-path` に成果物（例：`./app.tar.gz`）を指定して GitHub の SBOM 証明（SBOM attestation）も作成し、SBOM と成果物を暗号的に結びつける（後続の `gh attestation verify ... --predicate-type https://cyclonedx.org/bom` で検証できるようにする）。
+2. **来歴（provenance）を生成する**（GitHub Actions の `actions/attest` による Artifact Attestations など。Sigstore を利用）
 3. **利用・デプロイ時に検証する**：成果物のダイジェストと来歴の対象が一致するか、期待するリポジトリ・ワークフロー・ブランチから作られたか、必要な種類の証明（来歴、SBOM）がそろっているか、を**ポリシーとして固定**します（📰 解説記事）。
 4. **コンテナは、可変のタグではなくダイジェストでデプロイする**。
+
+```yaml
+# .github/workflows/release.yml（抜粋: 成果物に対する来歴証明と SBOM 証明の生成）
+# なぜ: 来歴と SBOM を成果物 ./app.tar.gz に暗号的に結びつけ、後続の gh attestation verify で両方検証できるようにする。
+# ジョブには id-token: write / attestations: write / contents: read 権限を付与する。
+- name: Attest build provenance
+  uses: actions/attest@<40桁のコミットSHA>
+  with:
+    subject-path: ./app.tar.gz
+
+- name: Attest CycloneDX SBOM
+  uses: actions/attest@<40桁のコミットSHA>
+  with:
+    subject-path: ./app.tar.gz
+    sbom-path: sbom.cdx.json
+```
 
 ```bash
 # npm: レジストリ署名と来歴を検証する
@@ -786,7 +811,8 @@ flowchart TD
     U -. "侵害の疑いあり／確証なし" .-> E
     C -- "はい" --> E
     E --> F["信頼できる別環境から認証情報を失効・再発行<br/>(トークン・クラウド鍵・SSH鍵)"]
-    F --> G["永続化を根絶・端末/CIを再構築<br/>(フック・タスク・CI設定・新規リポジトリを調査・除去)"]
+    F --> G1["証拠保全（該当端末・CIに必要なローカルログや永続化痕跡がある場合）<br/>隔離後・根絶/再構築の前にログ・フック・タスク・CI設定等を保全"]
+    G1 --> G["永続化を根絶・端末/CIを再構築<br/>(フック・タスク・CI設定・新規リポジトリを調査・除去)"]
     G --> H["クリーンな環境で悪意ある版を除外し<br/>既知の安全な版へ固定して復旧"]
     H --> I["レジストリ・CI・クラウドの<br/>監査ログを確認"]
     I --> J["ポストモーテム<br/>再発防止をStep 2〜8へ反映"]
@@ -863,7 +889,7 @@ flowchart TD
 | B4 | **外部依存をフォーク・ベンダリングした場合は上流CVEを継続評価する** | フォークや同梱（vendoring）を行うと自動更新・標準スキャナの追跡から外れやすいため、上流のCVEを自社の利用文脈で継続的に評価し、パッチ適用・自社アドバイザリ公開・既存CVE IDとの紐付けを行う（OpenSSF Best Practices、NIST SP 800-218 PW.4/RV.1） | https://best.openssf.org/BestPractices/vulnerabilities-in-vendored-dependencies.html |
 | B5 | **レビュー対象のソースは「実際にビルドされるもの」を見る** | GitHub の Web UI は、正規のソースを検証して表示するわけではない | https://words.filippo.io/go-source |
 | B6 | **Action はSHA固定し、公開側は immutable releases にする** | tj-actions の事件。immutable releases は2025年10月28日にGA | https://dev.classmethod.jp/en/articles/github-actions-secure-action-pinning/ |
-| B7 | **公開には、人の承認（staged publishing）を入れる** | 2026年5月導入。トークン流出だけでは公開できない | https://gigazine.net/news/20260715-github-dependabot-cooldown/ |
+| B7 | **公開には、人の承認（staged publishing）を入れ、直接公開できる認証情報を制限する** | 2026年5月導入。staged publishing の保護は stage-only トークンにのみ適用され、直接公開権限を持つトークンは承認を迂回できる。自動化には stage-only トークンを用いるか、対話的なメンテナには「2FA 必須かつトークン禁止（require two-factor authentication and disallow tokens）」を設定するなど、直接公開可能な認証情報を制限する必要がある | https://gigazine.net/news/20260715-github-dependabot-cooldown/ |
 | B8 | **2FA バイパス型トークンから、Trusted Publishing か staged publishing へ移行する** | npm 12 での段階的廃止（2026年8月初旬、2027年1月） | https://thehackernews.com/2026/07/npm-12-disables-install-scripts-by.html |
 | B9 | **新しいパッケージは少なくとも3時間待つ（緊急時の最低ライン）** | CISA の公式助言（2026年5月28日） | https://content.govdelivery.com/accounts/USDHSCISA/bulletins/419668f |
 | B10 | **依存の導入・更新の方法そのものを見直す。自動採用せず、パッチ速度と更新遅延のバランスを取る** | NCSC の助言。ガイダンスは Software Security Code of Practice に基づく | https://www.ncsc.gov.uk/sites/default/files/2026-07/Software-supply-chain-attacks-check-your-dependencies.pdf |
