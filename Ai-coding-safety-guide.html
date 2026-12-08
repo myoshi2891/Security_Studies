@@ -1771,7 +1771,7 @@ ignore-scripts=true
                             <tr>
                                 <td><code>.claude/settings.json</code>（フック設定）</td>
                                 <td>リポジトリを開く・セッション開始で自動実行される</td>
-                                <td><code>git status --untracked-files=all</code> で新規（未追跡）ファイルを確認・直接閲覧し、<code>git diff</code>（未ステージ）および <code>git diff --cached</code>（ステージ済み）で身に覚えのない変更がないか</td>
+                                <td><code>git status --untracked-files=all</code> で新規（未追跡）ファイルを確認・直接閲覧し、<code>git diff</code>（未ステージ）および <code>git diff --cached</code>（ステージ済み）で身に覚えのない変更がないか確認する。さらに、上記では省略される無視済みの未追跡ファイルも <code>git status --ignored --untracked-files=all</code>（または <code>git ls-files --others --ignored --exclude-standard</code>）で一覧を確認し、プロジェクトを開く前にエディタ・タスク・その他の実行可能な設定ファイル（<code>.vscode/tasks.json</code> 等）を中心に中身を点検する。加えて、Git の無視対象およびユーザーレベルの Claude Code 設定ファイル（<code>.claude/settings.local.json</code>、<code>~/.claude/settings.json</code> 等）は現在の内容を直接読み込み、身に覚えのないフック（<code>hooks</code>）や権限ルール（<code>permissions</code>）がないか確認する</td>
                             </tr>
                             <tr>
                                 <td><code>.vscode/tasks.json</code></td>
@@ -1873,8 +1873,8 @@ ignore-scripts=true
                         <label
                             ><input type="checkbox" /><span class="box"></span
                             ><span class="txt"
-                                >新しい設定ファイル・フックの追加・変更を
-                                <code>git status --untracked-files=all</code>（新規ファイルは直接確認）、<code>git diff</code>、<code>git diff --cached</code> で確認している</span
+                                >設定ファイル・フックの追加・変更を
+                                <code>git status --untracked-files=all</code>（新規ファイルは直接確認）、<code>git diff</code>、<code>git diff --cached</code> で確認し、さらに <code>git status --ignored --untracked-files=all</code>（または <code>git ls-files --others --ignored --exclude-standard</code>）で無視済みの未追跡ファイル（エディタ・タスク・その他実行可能な設定ファイル）をプロジェクトを開く前に点検したうえで、無視対象およびユーザーレベルの Claude Code 設定ファイル（<code>.claude/settings.local.json</code>、<code>~/.claude/settings.json</code> 等）の現在の内容を直接読み、身に覚えのないフックや権限ルールがないか確認している</span
                             ></label
                         >
                     </li>
