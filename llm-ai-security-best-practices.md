@@ -290,7 +290,7 @@ flowchart TD
 | 対象範囲 | 全顧客のデータにアクセス | 呼び出したユーザーの権限に連動（ユーザー単位で認可） |
 | 実行環境 | ホスト上で直接実行 | サンドボックス／コンテナ／deny-by-default の外部通信 |
 
-**ポイント：認可は「プロンプト」ではなく「コード」で行う**。「危険な操作はしないでください」とシステムプロンプトに書いても、攻撃者の指示と同じ土俵（自然言語）で競合するだけで、強制力がありません。以下の例では、Step 10 の監査要件を満たすため、`approve_fn(call)` は承認時に承認者 ID（例：`"admin-42"`）、却下時に `None` を返す契約とし、承認者 ID・実行開始・例外時の結果（副作用不明）も監査ログへ記録します。
+**ポイント：認可は「プロンプト」ではなく「コード」で行う**。「危険な操作はしないでください」とシステムプロンプトに書いても、攻撃者の指示と同じ土俵（自然言語）で競合するだけで、強制力がありません。以下の例では、Step 10 の監査要件を満たすため、`approve_fn(call)` は承認時に承認者 ID（例：`"admin-42"`）、却下時に `None` を返す契約とし、承認・トークン発行前の試行、承認／トークン発行の失敗（承認後のトークン発行失敗時は承認者 ID を保持）、実行開始、実行中の例外結果（副作用不明）まで監査ログへ記録します。
 
 ```python
 # 悪い例：承認が「プロンプトのお願い」だけ
@@ -339,13 +339,24 @@ def execute_tool(call, user, approve_fn):
     except Exception as exc:
         log_audit("denied", reason=type(exc).__name__)
         raise
+    log_audit("attempted")                   # 承認やトークン発行の呼び出し前に試行を記録（未実行）
     approver_id = None
     if policy.needs_approval:
-        approver_id = approve_fn(call)       # 人間が「実際の操作内容」を見て承認し、承認者IDを返す
+        try:
+            approver_id = approve_fn(call)   # 人間が「実際の操作内容」を見て承認し、承認者IDを返す
+        except Exception as exc:
+            # 承認処理の失敗はツール未実行として記録してから再送出
+            log_audit("approval_failed", reason=type(exc).__name__)
+            raise
         if not approver_id:
             log_audit("denied", reason="approval denied")
             raise PermissionError("approval denied")
-    creds = issue_scoped_token(user, read_only=policy.read_only)  # 権限に応じた短命クレデンシャルを発行
+    try:
+        creds = issue_scoped_token(user, read_only=policy.read_only)  # 権限に応じた短命クレデンシャルを発行
+    except Exception as exc:
+        # 承認後にトークン発行が失敗した場合も承認者IDを保持し、ツール未実行として記録してから再送出
+        log_audit("token_issuance_failed", reason=type(exc).__name__, approver_id=approver_id)
+        raise
     log_audit("executing", approver_id=approver_id)               # 実行前に開始を記録
     try:
         result = run_in_sandbox(             # 隔離環境（読み取り専用時はRO制限）と最小権限クレデンシャルで実行
@@ -447,7 +458,10 @@ ALLOWED_IMAGE_HOSTS = {"cdn.example.com", "charts.example.com"}  # 列挙可能�
 md = MarkdownIt("commonmark", {"html": False})  # 生HTML（<img ...> 等）を無効化しエスケープ出力する
 
 def is_allowed_image_url(url: str) -> bool:
-    parsed = urlparse(url)
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return False
     return parsed.scheme == "https" and (parsed.hostname or "") in ALLOWED_IMAGE_HOSTS
 
 def sanitize_markdown_images(markdown: str) -> str:
