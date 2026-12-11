@@ -3512,38 +3512,196 @@ C --> D["継続 月次で最新情報を確認し見直す"]`,
             document.addEventListener('keydown', (e) => {
                 if (e.key === 'Escape' && document.body.classList.contains('nav-open')) close();
             });
-            document
-                .querySelectorAll('.sidebar a')
-                .forEach((a) => a.addEventListener('click', close));
             mq.addEventListener('change', syncSidebar);
             syncSidebar();
             const links = [...document.querySelectorAll('.sidebar a')];
             const headings = [...document.querySelectorAll('.main h2[id],.main h3[id]')];
+            let activeId = undefined;
+            let navTargetId = null;
+            let pinnedBottomId = null;
+            let navTimer = null;
+            let scrollRaf = null;
+            const setActive = (id, shouldScroll = true) => {
+                if (id === activeId) return;
+                activeId = id;
+                let activeLink = null;
+                links.forEach((l) => {
+                    const isActive = id !== null && l.getAttribute('href') === '#' + id;
+                    l.classList.toggle('active', isActive);
+                    if (isActive) {
+                        l.setAttribute('aria-current', 'location');
+                        activeLink = l;
+                    } else {
+                        l.removeAttribute('aria-current');
+                    }
+                });
+                if (
+                    activeLink &&
+                    shouldScroll &&
+                    (!mq.matches || document.body.classList.contains('nav-open'))
+                ) {
+                    activeLink.scrollIntoView({ block: 'nearest' });
+                }
+            };
+            const getBandBottom = () => {
+                const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+                const padTop =
+                    parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+                return Math.min(vh, Math.max(Math.round(padTop) + 24, Math.round(vh * 0.3)));
+            };
+            const isAtBottom = (vh) =>
+                window.scrollY > 0 &&
+                window.scrollY + vh >= document.documentElement.scrollHeight - 2;
+            const findActiveId = () => {
+                if (!headings.length) return null;
+                const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+                const atBottom = isAtBottom(vh);
+                if (pinnedBottomId) {
+                    if (atBottom) {
+                        const pinned = document.getElementById(pinnedBottomId);
+                        if (pinned) {
+                            const rect = pinned.getBoundingClientRect();
+                            if (rect.bottom >= 0 && rect.top < vh) return pinnedBottomId;
+                        }
+                    }
+                    pinnedBottomId = null;
+                }
+                const bandBottom = getBandBottom();
+                let inBand = null;
+                let aboveBand = null;
+                for (const h of headings) {
+                    const rect = h.getBoundingClientRect();
+                    if (rect.bottom < 0) {
+                        aboveBand = h.id;
+                    } else if (rect.top <= bandBottom) {
+                        inBand = h.id;
+                        break;
+                    } else {
+                        break;
+                    }
+                }
+                if (inBand) return inBand;
+                if (atBottom) {
+                    const last = headings[headings.length - 1];
+                    if (last.getBoundingClientRect().top < vh) return last.id;
+                }
+                return aboveBand;
+            };
+            const syncActive = () => {
+                if (navTargetId) return;
+                setActive(findActiveId());
+            };
+            const clearNavTarget = () => {
+                if (!navTargetId) return;
+                const targetId = navTargetId;
+                navTargetId = null;
+                clearTimeout(navTimer);
+                navTimer = null;
+                const target = document.getElementById(targetId);
+                const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+                if (target && isAtBottom(vh)) {
+                    const rect = target.getBoundingClientRect();
+                    if (rect.bottom >= 0 && rect.top < vh) {
+                        pinnedBottomId = targetId;
+                        setActive(targetId);
+                        return;
+                    }
+                }
+                syncActive();
+            };
+            const scheduleNavUnlock = (delay = 150) => {
+                clearTimeout(navTimer);
+                navTimer = setTimeout(clearNavTarget, delay);
+            };
+            const beginAnchorNav = (id, shouldScroll = false) => {
+                if (!id || !document.getElementById(id)) return;
+                pinnedBottomId = null;
+                navTargetId = id;
+                setActive(id, shouldScroll);
+                scheduleNavUnlock(600);
+            };
+            links.forEach((a) =>
+                a.addEventListener('click', () => {
+                    close();
+                    const href = a.getAttribute('href') || '';
+                    if (href.startsWith('#') && href.length > 1) {
+                        beginAnchorNav(href.slice(1), false);
+                    }
+                }),
+            );
+            const cancelNavOnUserInput = () => {
+                pinnedBottomId = null;
+                if (navTargetId) {
+                    navTargetId = null;
+                    clearTimeout(navTimer);
+                    navTimer = null;
+                }
+            };
+            window.addEventListener('wheel', cancelNavOnUserInput, { passive: true });
+            window.addEventListener('touchmove', cancelNavOnUserInput, { passive: true });
+            document.addEventListener('keydown', (e) => {
+                if (
+                    [
+                        'ArrowUp',
+                        'ArrowDown',
+                        'PageUp',
+                        'PageDown',
+                        'Home',
+                        'End',
+                        ' ',
+                    ].includes(e.key)
+                ) {
+                    cancelNavOnUserInput();
+                }
+            });
+            window.addEventListener(
+                'scroll',
+                () => {
+                    if (navTargetId) {
+                        scheduleNavUnlock(150);
+                        return;
+                    }
+                    if (pinnedBottomId) pinnedBottomId = null;
+                    if (scrollRaf !== null) return;
+                    scrollRaf = requestAnimationFrame(() => {
+                        scrollRaf = null;
+                        syncActive();
+                    });
+                },
+                { passive: true },
+            );
+            if ('onscrollend' in window) {
+                window.addEventListener('scrollend', () => {
+                    if (navTargetId) clearNavTarget();
+                    else syncActive();
+                });
+            }
+            window.addEventListener('hashchange', () => {
+                const raw = location.hash.replace(/^#/, '');
+                if (!raw) return;
+                try {
+                    beginAnchorNav(decodeURIComponent(raw), true);
+                } catch (_err) {
+                    beginAnchorNav(raw, true);
+                }
+            });
             let io = null;
             const observeHeadings = () => {
                 if (io) io.disconnect();
-                if (typeof IntersectionObserver === 'undefined') return;
+                if (typeof IntersectionObserver === 'undefined') {
+                    syncActive();
+                    return;
+                }
                 const vh = window.innerHeight || document.documentElement.clientHeight || 0;
-                const topMargin = Math.round(vh * 0.2);
-                const bottomMargin = Math.round(vh * 0.7);
+                const bottomMargin = Math.max(0, vh - getBandBottom());
                 io = new IntersectionObserver(
-                    (es) => {
-                        es.forEach((e) => {
-                            if (e.isIntersecting) {
-                                links.forEach((l) =>
-                                    l.classList.toggle(
-                                        'active',
-                                        l.getAttribute('href') === '#' + e.target.id,
-                                    ),
-                                );
-                                const a = $('.sidebar a.active');
-                                if (a) a.scrollIntoView({ block: 'nearest' });
-                            }
-                        });
+                    () => {
+                        syncActive();
                     },
-                    { rootMargin: `-${topMargin}px 0px -${bottomMargin}px 0px` },
+                    { rootMargin: `0px 0px -${bottomMargin}px 0px` },
                 );
                 headings.forEach((h) => io.observe(h));
+                syncActive();
             };
             observeHeadings();
             window.addEventListener('resize', observeHeadings);
