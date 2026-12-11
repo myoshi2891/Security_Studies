@@ -438,9 +438,9 @@ npm 12 の既定動作は「**警告を出してスキップ**」で、インス
 1. **パッケージマネージャを更新する**（npm 12 以降、pnpm 10 以降）。既定値の変更だけで、守りの一部が手に入ります。
 2. **古い環境には明示設定を入れる**（下記）。
 3. **開発機と CI で同じ設定にする**。Aikido は、端末上の認証情報を守るため両方に適用するよう勧めています（🏢）。
-4. **初回は厳格モードを無効（既定）のまま `npm install --ignore-scripts` でスクリプト実行を抑止して展開し、いずれのスクリプトも実行する前に保留中の依存スクリプトに加えてルートプロジェクトの `scripts` と既存の `allowScripts` 承認をレビューして承認または明示拒否を行う**。本当に必要なパッケージ（`esbuild`、`sharp`、`bcrypt` などネイティブビルドが必要なもの）は、パッケージ名単独ではなく `npm approve-scripts <package>@<version>` でレビュー済みのバージョンを明示して承認する（パッケージ名単独だとツリー内のインストール済み全バージョンが承認される）。同一パッケージの複数バージョンを承認する場合は、同じコマンド内でバージョンごとに個別の `<package>@<version>` 引数を並べて指定する（例：`npm approve-scripts <package>@<version1> <package>@<version2>`）。承認後は必ず `package.json` の `allowScripts` エントリを確認し、`true` ではなくバージョンが固定されていることを確かめる（対象依存の lockfile エントリに `resolved` URL が無い場合は、ユーザーおよびプロジェクトの `.npmrc` で `omit-lockfile-registry-resolved` を確認して `false` に設定するか削除したうえで `npm install --ignore-scripts` でスクリプト無効のまま欠落した `resolved` URL を復元し、インストールされたパッケージのバージョンをレビューしてバージョン固定で再承認してから `npm rebuild` に進む）。ブロックしたままにするレビュー済みパッケージは `npm deny-scripts <package>` で明示的に拒否し、すべての承認・拒否の決定とルートスクリプト・既存 `allowScripts` のレビュー完了後に `npm rebuild` でスクリプトを実行する。
+4. **初回は厳格モードを無効（既定）のまま `npm install --ignore-scripts` でスクリプト実行を抑止して展開し、いずれのスクリプトも実行する前に保留中の依存スクリプトに加えてルートプロジェクトの `scripts` と既存の `allowScripts` 承認をレビューして承認または明示拒否を行う**。本当に必要なパッケージ（`esbuild`、`sharp`、`bcrypt` などネイティブビルドが必要なもの）は、パッケージ名単独ではなく `npm approve-scripts <package>@<version>` でレビュー済みのバージョンを明示して承認する（パッケージ名単独だとツリー内のインストール済み全バージョンが承認される）。同一パッケージの複数バージョンを承認する場合は、同じコマンド内でバージョンごとに個別の `<package>@<version>` 引数を並べて指定する（例：`npm approve-scripts <package>@<version1> <package>@<version2>`）。承認後は必ず `package.json` の `allowScripts` エントリを確認し、`true` ではなくバージョンが固定されていることを確かめる（対象依存の lockfile エントリに `resolved` URL が無い場合は、ユーザーおよびプロジェクトの `.npmrc` で `omit-lockfile-registry-resolved` を確認して `false` に設定するか削除したうえで `npm install --ignore-scripts` でスクリプト無効のまま欠落した `resolved` URL を復元し、インストールされたパッケージのバージョンをレビューしてバージョン固定で再承認してから `npm rebuild` に進む）。ブロックしたままにするレビュー済みパッケージは `npm deny-scripts <package>` で明示的に拒否する。なお、`npm deny-scripts <package>` による拒否はパッケージの**全バージョン**に適用され、たとえば `npm deny-scripts foo` を実行すると `foo` の既存承認（バージョン固定承認を含む）が削除され、`foo@1` と `foo@2` の両方のスクリプトがブロックされる。特定バージョンを承認しつつ別バージョンを拒否するといったバージョン別の承認と拒否の競合がある場合は、パッケージ全体の拒否を適用する前に競合を解消する。すべての承認・拒否の決定とルートスクリプト・既存 `allowScripts` のレビュー完了後に `npm rebuild` で承認済み**依存パッケージ**のスクリプトを実行して反映する。ただし、通常のプロジェクトディレクトリでは `npm rebuild` はルートプロジェクトの `prepare` スクリプトを実行しないため、初回の `npm install --ignore-scripts` で抑止されたルート `prepare` スクリプトがある場合は、ルート `prepare` スクリプトをレビューしたうえで `npm run prepare` を明示実行するか、承認・拒否の反映後にレビュー済みのライフサイクルスクリプトを実行するクリーンインストール（例：`npm ci`）を行う。
 5. **すべての保留中パッケージの承認・拒否が完了してから、厳格モード（`strict-allow-scripts=true`）を有効にして未レビューのスクリプトを失敗させる**。
-6. **厳格モード有効化後に依存関係を追加・更新する手順**：`allowScripts` にパッケージ名単独の承認があると更新後の新版も自動的に承認扱いとなり、`npm install` 実行時に新版のスクリプトがレビュー前に実行されてしまう。バージョン変更ごとにスクリプトをレビューしたいパッケージは、必ず `pkg@version` 形式でバージョン固定したエントリにしておく。依存関係を追加・更新する際は、`--ignore-scripts` なしのインストール後に `npm approve-scripts --allow-scripts-pending` を実行するだけでは事前ゲートにならないため、まずスクリプト実行を抑止した状態で展開する（新規追加は `npm install <package>@<version> --strict-allow-scripts=false --ignore-scripts`、既存依存の更新は先に `package.json` のバージョン指定を編集して `npm install --strict-allow-scripts=false --ignore-scripts` を実行）。続いて `npm approve-scripts --allow-scripts-pending` で保留中のスクリプトを一覧表示し、展開した更新版と**推移的依存を含むすべての保留中パッケージ**のインストールスクリプトをレビューする。レビュー結果に基づき、必要なパッケージは `npm approve-scripts <package>@<version>` でパッケージ名とバージョンを指定して承認し（複数版がある場合は同一コマンドで各 `<package>@<version>` を並べて指定し、`package.json` の `allowScripts` が `true` ではなくバージョン固定になっていることも確認）、不要なパッケージは `npm deny-scripts <package>` でパッケージ単位で拒否する。**すべての承認・拒否の決定が完了してから** `npm rebuild` で承認済みパッケージのスクリプトを反映する。なお、既存依存の更新時にルートプロジェクトの `prepare` スクリプトがある場合は、`npm rebuild` ではルートの `prepare` が実行されず生成ファイルが欠落したり古いままになったりし得るため、ルート `prepare` スクリプトをレビューしたうえで `npm run prepare` を明示実行するか、承認・拒否の反映後にレビュー済みのライフサイクルスクリプトを実行するクリーンインストール（例：`npm ci`）を行う。完了後、厳格モード（`strict-allow-scripts=true`）が有効な状態に戻っていることを確認する。
+6. **厳格モード有効化後に依存関係を追加・更新する手順**：`allowScripts` にパッケージ名単独の承認があると更新後の新版も自動的に承認扱いとなり、`npm install` 実行時に新版のスクリプトがレビュー前に実行されてしまう。バージョン変更ごとにスクリプトをレビューしたいパッケージは、必ず `pkg@version` 形式でバージョン固定したエントリにしておく。依存関係を追加・更新する際は、`--ignore-scripts` なしのインストール後に `npm approve-scripts --allow-scripts-pending` を実行するだけでは事前ゲートにならないため、まずスクリプト実行を抑止した状態で展開する（新規追加は `npm install <package>@<version> --strict-allow-scripts=false --ignore-scripts`、既存依存の更新は先に `package.json` のバージョン指定を編集して `npm install --strict-allow-scripts=false --ignore-scripts` を実行）。続いて `npm approve-scripts --allow-scripts-pending` で保留中のスクリプトを一覧表示し、展開した更新版と**推移的依存を含むすべての保留中パッケージ**のインストールスクリプトをレビューする。レビュー結果に基づき、必要なパッケージは `npm approve-scripts <package>@<version>` でパッケージ名とバージョンを指定して承認し（複数版がある場合は同一コマンドで各 `<package>@<version>` を並べて指定し、`package.json` の `allowScripts` が `true` ではなくバージョン固定になっていることも確認）、不要なパッケージは `npm deny-scripts <package>` でパッケージ単位（全バージョン対象）で拒否する（たとえば `npm deny-scripts foo` は既存の承認を削除し `foo@1` と `foo@2` の両方をブロックするため、バージョン別の承認と拒否の競合がある場合はパッケージ全体の拒否を適用する前に解消する）。**すべての承認・拒否の決定が完了してから** `npm rebuild` で承認済みパッケージのスクリプトを反映する。なお、既存依存の更新時にルートプロジェクトの `prepare` スクリプトがある場合は、`npm rebuild` ではルートの `prepare` が実行されず生成ファイルが欠落したり古いままになったりし得るため、ルート `prepare` スクリプトをレビューしたうえで `npm run prepare` を明示実行するか、承認・拒否の反映後にレビュー済みのライフサイクルスクリプトを実行するクリーンインストール（例：`npm ci`）を行う。完了後、厳格モード（`strict-allow-scripts=true`）が有効な状態に戻っていることを確認する。
 
 ```bash
 # 1) npm 12 以降: まずは厳格モード無効（既定）かつ --ignore-scripts 付きで展開し、
@@ -459,8 +459,15 @@ npm approve-scripts <package>@<version1> <package>@<version2>
 # 依存の lockfile エントリに resolved URL が無い場合は、ユーザーおよびプロジェクトの .npmrc で
 # `omit-lockfile-registry-resolved` を確認し、`false` に設定するか削除してから `npm install --ignore-scripts` でスクリプト無効のまま欠落した resolved URL を復元し、
 # インストールされたパッケージバージョンをレビューしてバージョン固定で再承認してから `npm rebuild` に進む。
-npm deny-scripts <package>                    # スクリプトをブロックしたままにするレビュー済みパッケージを明示的に拒否する
-npm rebuild                                   # すべての承認・拒否の決定とルートスクリプト・既存 allowScripts のレビュー後に、承認済みパッケージのスクリプトを実行して反映する
+# 拒否はパッケージの全バージョンに適用される。たとえば `npm deny-scripts foo` は既存の承認を削除し、`foo@1` と `foo@2` の両方のスクリプトをブロックする。
+# 特定バージョンの承認と別バージョンの拒否が競合する場合は、パッケージ全体の拒否を適用する前に競合を解消すること。
+npm deny-scripts <package>                    # 全バージョンのスクリプトをブロックするレビュー済みパッケージを明示的に拒否する
+# すべての承認・拒否の決定とルートスクリプト・既存 allowScripts のレビュー後に、承認済み依存パッケージのスクリプトを実行して反映する。
+# 注意: 通常のプロジェクトディレクトリでは `npm rebuild` はルートプロジェクトの `prepare` スクリプトを実行しない。
+# 初回の `npm install --ignore-scripts` で抑止されたルート `prepare` スクリプトがある場合は、
+# ルートの `prepare` スクリプトをレビューしたうえで `npm run prepare` を明示実行するか、
+# 承認・拒否の反映後にレビュー済みライフサイクルスクリプトを実行するクリーンインストール（例: `npm ci`）を行う。
+npm rebuild
 ```
 
 ```ini
@@ -483,7 +490,7 @@ npm install <package>@<version> --strict-allow-scripts=false --ignore-scripts
 npm approve-scripts --allow-scripts-pending   # --ignore-scripts 後の保留中スクリプトを一覧表示する
 # 一覧に出たすべての保留中パッケージ（推移的依存を含む）および展開した更新版のインストールスクリプトを実行前にレビューする
 npm approve-scripts <package>@<version>       # レビュー済みの必要なパッケージのみパッケージ名@バージョンで承認（複数版は同一コマンドで並べて指定）
-npm deny-scripts <unneeded-package>           # スクリプトを実行させないレビュー済みパッケージをパッケージ名で明示拒否
+npm deny-scripts <unneeded-package>           # 全バージョンのスクリプトをブロックするレビュー済みパッケージを明示拒否（既存承認を削除し全版を拒否するため、バージョン別の承認/拒否の競合は事前に解消）
 # 承認後、package.json の allowScripts エントリが `true` ではなくバージョン固定（pkg@version）になっていることを確認する
 # すべての保留中パッケージの承認・拒否を決定してから、承認済みパッケージのスクリプトのみ実行して反映する
 npm rebuild
