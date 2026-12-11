@@ -290,7 +290,7 @@ flowchart TD
 | 対象範囲 | 全顧客のデータにアクセス | 呼び出したユーザーの権限に連動（ユーザー単位で認可） |
 | 実行環境 | ホスト上で直接実行 | サンドボックス／コンテナ／deny-by-default の外部通信 |
 
-**ポイント：認可は「プロンプト」ではなく「コード」で行う**。「危険な操作はしないでください」とシステムプロンプトに書いても、攻撃者の指示と同じ土俵（自然言語）で競合するだけで、強制力がありません。以下の例では、検証・承認の後に `call.args` が書き換えられて承認内容と異なる操作が実行されるのを防ぐため、検証前に `call.args` の不変スナップショットを作成し、検証・認可・承認者への提示（`approve_fn(snapshot)`）・サンドボックス実行（`run_in_sandbox(snapshot, ...)`）のすべてで同一のスナップショットを使用します。また Step 10 の監査要件を満たすため、`approve_fn(snapshot)` は承認時に承認者 ID（例：`"admin-42"`）、却下時に `None` を返す契約とし、承認・トークン発行前の試行、承認／トークン発行の失敗（承認後のトークン発行失敗時は承認者 ID を保持）、実行開始、実行中の例外結果（副作用不明）まで監査ログへ記録します。
+**ポイント：認可は「プロンプト」ではなく「コード」で行う**。「危険な操作はしないでください」とシステムプロンプトに書いても、攻撃者の指示と同じ土俵（自然言語）で競合するだけで、強制力がありません。以下の例では、検証・承認の後に `call.args` が書き換えられて承認内容と異なる操作が実行されるのを防ぐため、検証前に `call.args` の不変スナップショットを作成し、検証・認可・承認者への提示（`approve_fn(snapshot)`）・サンドボックス実行（`run_in_sandbox(snapshot, ...)`）のすべてで同一のスナップショットを使用します。さらに、承認待ちやクレデンシャル発行の間にユーザーの権限が剥奪され得るため、**クレデンシャル発行前の事前チェックだけでは不十分**です。承認後かつ副作用を伴うツール呼び出しの直前に対象リソースへの現在権限を `authorize_resource` で再検証するとともに、発行されたトークンおよび保護対象リソース（下流API・データストア）側でも実行時点の最新権限を検証し、アクセス剥奪後の呼び出しを拒否する強制点を設けます。また Step 10 の監査要件を満たすため、`approve_fn(snapshot)` は承認時に承認者 ID（例：`"admin-42"`）、却下時に `None` を返す契約とし、承認・トークン発行前の試行、承認／トークン発行・実行直前の再認可の失敗（承認後の失敗時は承認者 ID を保持）、実行開始、実行中の例外結果（副作用不明）まで監査ログへ記録します。
 
 ```python
 # 悪い例：承認が「プロンプトのお願い」だけ
@@ -363,7 +363,7 @@ def execute_tool(call, user, approve_fn):
         # 検証・承認の前に call.args の不変スナップショットを作成し、以降はこの同一内容のみを使う
         snapshot = ToolCallSnapshot(name=policy.name, args=freeze_value(call.args))
         validate_arguments(snapshot)         # 引数のスキーマ・範囲検証（Step 5参照）
-        authorize_resource(user, snapshot)   # 認証済みユーザーが対象リソースへアクセス可能か認可
+        authorize_resource(user, snapshot)   # 事前チェック：承認依頼前に対象リソースへアクセス可能か確認
     except Exception as exc:
         log_audit("denied", reason=type(exc).__name__)
         raise
@@ -380,14 +380,24 @@ def execute_tool(call, user, approve_fn):
             log_audit("denied", reason="approval denied")
             raise PermissionError("approval denied")
     try:
-        creds = issue_scoped_token(user, read_only=policy.read_only)  # 権限に応じた短命クレデンシャルを発行
+        # 権限に応じた短命クレデンシャルを発行（発行前のチェックだけでは不十分。
+        # トークンおよび保護対象リソース側でも実行時点の最新権限を検証し、剥奪後の呼び出しを拒否する）
+        creds = issue_scoped_token(user, read_only=policy.read_only)
     except Exception as exc:
         # 承認後にトークン発行が失敗した場合も承認者IDを保持し、ツール未実行として記録してから再送出
         log_audit("token_issuance_failed", reason=type(exc).__name__, approver_id=approver_id)
         raise
+    try:
+        # 強制点：承認待ちやクレデンシャル発行の間の権限剥奪を検知するため、
+        # 副作用を伴うツール呼び出しの直前に最新の権限状態で対象リソースを再認可する
+        authorize_resource(user, snapshot)
+    except Exception as exc:
+        # 承認後の再認可で拒否された場合も承認者IDを保持し、ツール未実行として記録してから再送出
+        log_audit("denied", reason=type(exc).__name__, approver_id=approver_id)
+        raise
     log_audit("executing", approver_id=approver_id)               # 実行前に開始を記録
     try:
-        result = run_in_sandbox(             # 承認時と同一の不変スナップショットを隔離環境・最小権限で実行
+        result = run_in_sandbox(             # 承認時と同一の不変スナップショットを実行（保護対象リソース側でも現在権限を強制）
             snapshot,
             credentials=creds,
             read_only=policy.read_only,
@@ -410,13 +420,15 @@ flowchart LR
     R -- 不許可 --> D2["拒否・記録"]
     R -- 許可 --> V{"引数を不変スナップショット化し検証<br/>（型・範囲・宛先）"}
     V -- NG --> D3["拒否・記録"]
-    V -- OK --> Z{"リソース認可<br/>（対象データへの権限）"}
+    V -- OK --> Z{"事前リソース認可<br/>（対象データへの権限）"}
     Z -- 不許可 --> D4["拒否・記録"]
     Z -- 許可 --> H{"高リスク操作？<br/>（送信・削除・支払い）"}
-    H -- いいえ --> E["同一スナップショットをサンドボックスで実行"]
+    H -- いいえ --> Z2{"実行直前の再認可<br/>（最新権限・剥奪確認）"}
     H -- はい --> A["人間にスナップショットを表示して承認依頼"]
-    A -- 承認 --> E
+    A -- 承認 --> Z2
     A -- 却下 --> D5["拒否・記録"]
+    Z2 -- 不許可・剥奪済み --> D6["拒否・記録"]
+    Z2 -- 許可 --> E["同一スナップショットをサンドボックスで実行<br/>（トークン・保護対象リソースでも現在権限を検証）"]
     E --> LOG["監査ログに記録"]
 ```
 
