@@ -58,6 +58,7 @@
 | 📰 報道・二次情報 | ニュース、解説記事、個人の解析記事 | 一次情報で再確認が必要 |
 
 > 📖 **このセクションで登場した用語**
+>
 > - **依存関係（dependency）**：自分のプログラムが借りて使っている他人のコード
 > - **レジストリ**：ライブラリを公開・配布する倉庫（npm、PyPI など）
 > - **SBOM**：ソフトウェアに含まれる部品の一覧表（食品の原材料表示に相当）
@@ -96,6 +97,7 @@
 - 同カテゴリは「発生率が最も高い一方、CVE（脆弱性番号）に結びつくものが少ない」ため、**脆弱性スキャナだけでは見つけにくい**と指摘されています（🏢 Qualys、🏢 GetSafety の解説）。
 
 > 📖 **このセクションで登場した用語**
+>
 > - **ワーム**：感染先から別の感染先へ、自分で広がる悪意あるコード
 > - **タグ**：Git でコミットに付ける名前札（v1.2.3 など）。付け替え可能
 > - **コミットSHA**：コミットの内容から計算される40桁の識別子（指紋のようなもの）。付け替え不可
@@ -148,6 +150,7 @@ flowchart LR
 | AI エージェント経由 | 端末・CI | slopsquatting（AI が作り出した架空のパッケージ名を先回り登録する手口）、PromptPwnd | 8 |
 
 > 📖 **このセクションで登場した用語**
+>
 > - **CI/CD**：コードの自動ビルド・テスト・配布の流れ
 > - **typosquat**：有名パッケージに似た名前（綴り違い）を登録して誤インストールを狙う手口
 > - **RAT**：遠隔操作型のマルウェア（攻撃者が端末を外から操作できる）
@@ -195,6 +198,7 @@ flowchart TD
 | 10 | 規制・顧客要求に答える | ★★ | 中〜大 | 自社が対象になる規制を特定する |
 
 > 📖 **このセクションで登場した用語**
+>
 > - **lockfile**：使うライブラリの版と内容のハッシュを固定して記録するファイル（package-lock.json、uv.lock など）
 > - **クールダウン**：公開から一定期間が経つまで、新しい版を取り込まない仕組み
 > - **ローテーション**：認証情報（トークンやパスワード）を新しいものに交換すること
@@ -241,6 +245,7 @@ govulncheck ./...
 | 一度作ったきり更新しない | ビルドごとに自動生成する |
 
 > 📖 **このセクションで登場した用語**
+>
 > - **推移的依存**：自分が選んでいないが、依存先がさらに使っているライブラリ
 > - **CycloneDX / SPDX**：SBOM の代表的な2つの標準形式
 > - **OSV**：Open Source Vulnerabilities。オープンな脆弱性データベース
@@ -309,6 +314,7 @@ flowchart TD
 固定は「同じものを再現する」仕組みです。最初に取り込んだ版が悪意あるものなら、そのまま固定されます。だから Step 3 以降と組み合わせます。
 
 > 📖 **このセクションで登場した用語**
+>
 > - **凍結インストール**：lockfile と食い違うとエラーになる、再現専用のインストール方法
 > - **go.sum**：Go が依存の内容を検証するための暗号ハッシュ一覧
 > - **ベンダリング**：依存のコードを自分のリポジトリに取り込んで管理すること
@@ -362,7 +368,7 @@ flowchart LR
 | uv（0.9.17以降） | `pyproject.toml` の `[tool.uv]` に `exclude-newer = "7 days"`（隣接する `uv.toml` がある場合は `uv.toml` のトップレベルに設定） | 相対期間に対応。レジストリ配布物のみが対象で、新規追加の Git 依存には待機が効かないため、Git 依存は拒否するか経過時間と来歴を別途検証する |
 | pip（26.1以降） | `--uploaded-prior-to P7D` | ISO 8601 形式の日数（26.1で相対指定に対応）。リモートインデックス候補をフィルタするが、VCS 要件やローカルパッケージファイルは対象外。新規追加の VCS 依存は7日間待機を回避しうるため、これらを拒否するか経過時間と来歴を別途検証する |
 | Poetry（2.4.0以降） | `solver.min-release-age` | |
-| Bundler（4.0.13以降） | `Gemfile` に `source "https://rubygems.org", cooldown: 7`（または各環境で `BUNDLE_COOLDOWN=7` / `bundle config set cooldown 7` を必須化） | 日。未コミットの `.bundle/config` のみに依存すると別チェックアウトや CI で効かないため、コミットされた `Gemfile` の `source` 設定を使うか各環境で同等設定を必須化する。既存の `Gemfile.lock` に記録済みの版にはクールダウンを強制しないため、lockfile の生成・更新時に適用し、lockfile 変更の公開経過時間を承認前に確認する |
+| Bundler（4.0.13以降） | `Gemfile` に `source "https://rubygems.org", cooldown: 7`（または各環境で `BUNDLE_COOLDOWN=7` / `bundle config set cooldown 7` を必須化） | 日。7日間のクールダウンで新規公開版を除外するには、取得元ソースが各版の `created_at` を提供している必要がある（ソースが `created_at` を返さない・省略する場合は除外が効かないため、新版の公開経過時間を別途確認する）。未コミットの `.bundle/config` のみに依存すると別チェックアウトや CI で効かないため、コミットされた `Gemfile` の `source` 設定を使うか各環境で同等設定を必須化する。既存の `Gemfile.lock` に記録済みの版にはクールダウンを強制しないため、lockfile の生成・更新時に適用し、lockfile 変更の公開経過時間を承認前に確認する |
 | Hex（Elixir 2.5） | `mix.exs` に `hex: [cooldown: "7d"]` | 既知の勧告があるロック版では自動で解除 |
 | Cargo | 登録所側は Cargo 1.94 で整備。利用者側は Rust 1.98 で不安定版フラグ `-Zmin-publish-age` | まだ安定版ではない |
 | Go | 提案中（golang/go#76485） | Dependabot や Renovate で更新側を制御する |
@@ -410,6 +416,7 @@ exclude-newer = "7 days"
 4. **GitHub Actions の注意**：Dependabot の Actions 向けクールダウンは、タグのコミット日時を基準にする場合があり、数か月前に切ったタグを昨日リリースした場合は通過してしまいます（👤 Nesbitt が紹介）。
 
 > 📖 **このセクションで登場した用語**
+>
 > - **クールダウン（cooldown）**：公開から一定期間が経つまで新しい版を取り込まない仕組み。`minimumReleaseAge` など、ツールごとに呼び名が異なる
 > - **free-rider**：他人の負担にただ乗りすること。ここでは「誰かが先に被害を受けて検知してくれる」ことに頼る状態
 > - **Dependabot / Renovate**：依存の更新PRを自動で作るボット
@@ -438,9 +445,9 @@ npm 12 の既定動作は「**警告を出してスキップ**」で、インス
 1. **パッケージマネージャを更新する**（npm 12 以降、pnpm 10 以降）。既定値の変更だけで、守りの一部が手に入ります。
 2. **古い環境には明示設定を入れる**（下記）。
 3. **開発機と CI で同じ設定にする**。Aikido は、端末上の認証情報を守るため両方に適用するよう勧めています（🏢）。
-4. **初回は厳格モードを無効（既定）のまま `npm install --ignore-scripts` でスクリプト実行を抑止して展開し、いずれのスクリプトも実行する前に保留中の依存スクリプトに加えてルートプロジェクトの `scripts` と既存の `allowScripts` 承認をレビューして承認または明示拒否を行う**。本当に必要なパッケージ（`esbuild`、`sharp`、`bcrypt` などネイティブビルドが必要なもの）は、パッケージ名単独ではなく `npm approve-scripts <package>@<version>` でレビュー済みのバージョンを明示して承認する（パッケージ名単独だとツリー内のインストール済み全バージョンが承認される）。同一パッケージの複数バージョンを承認する場合は、同じコマンド内でバージョンごとに個別の `<package>@<version>` 引数を並べて指定する（例：`npm approve-scripts <package>@<version1> <package>@<version2>`）。承認後は必ず `package.json` の `allowScripts` エントリを確認し、`true` ではなくバージョンが固定されていることを確かめる（対象依存の lockfile エントリに `resolved` URL が無い場合は、ユーザーおよびプロジェクトの `.npmrc` で `omit-lockfile-registry-resolved` を確認して `false` に設定するか削除したうえで `npm install --ignore-scripts` でスクリプト無効のまま欠落した `resolved` URL を復元し、インストールされたパッケージのバージョンをレビューしてバージョン固定で再承認してから `npm rebuild` に進む）。ブロックしたままにするレビュー済みパッケージは `npm deny-scripts <package>` で明示的に拒否する。なお、`npm deny-scripts <package>` による拒否はパッケージの**全バージョン**に適用され、たとえば `npm deny-scripts foo` を実行すると `foo` の既存承認（バージョン固定承認を含む）が削除され、`foo@1` と `foo@2` の両方のスクリプトがブロックされる。特定バージョンを承認しつつ別バージョンを拒否するといったバージョン別の承認と拒否の競合がある場合は、パッケージ全体の拒否を適用する前に競合を解消する。すべての承認・拒否の決定とルートスクリプト・既存 `allowScripts` のレビュー完了後に `npm rebuild` で承認済み**依存パッケージ**のスクリプトを実行して反映する。ただし、通常のプロジェクトディレクトリでは `npm rebuild` はルートプロジェクトの `prepare` スクリプトを実行しないため、初回の `npm install --ignore-scripts` で抑止されたルート `prepare` スクリプトがある場合は、ルート `prepare` スクリプトをレビューしたうえで `npm run prepare` を明示実行するか、承認・拒否の反映後にレビュー済みのライフサイクルスクリプトを実行するクリーンインストール（例：`npm ci`）を行う。
+4. **初回は厳格モードを無効（既定）のまま `npm install --ignore-scripts` でスクリプト実行を抑止して展開し、いずれのスクリプトも実行する前に保留中の依存スクリプトに加えてルートプロジェクトの `scripts` と既存の `allowScripts` 承認をレビューして承認または明示拒否を行う**。本当に必要なパッケージ（`esbuild`、`sharp`、`bcrypt` などネイティブビルドが必要なもの）は、パッケージ名単独ではなく `npm approve-scripts <package>@<version>` でレビュー済みのバージョンを明示して承認する（パッケージ名単独だとツリー内のインストール済み全バージョンが承認される）。同一パッケージの複数バージョンを承認する場合は、同じコマンド内でバージョンごとに個別の `<package>@<version>` 引数を並べて指定する（例：`npm approve-scripts <package>@<version1> <package>@<version2>`）。承認後は必ず `package.json` の `allowScripts` エントリを確認し、`true` ではなくバージョンが固定されていることを確かめる（対象依存の lockfile エントリに `resolved` URL が無い場合は、ユーザーおよびプロジェクトの `.npmrc` で `omit-lockfile-registry-resolved` を確認して `false` に設定するか削除したうえで `npm install --ignore-scripts` でスクリプト無効のまま欠落した `resolved` URL を復元し、インストールされたパッケージのバージョンをレビューしてバージョン固定で再承認してから `npm rebuild` に進む）。ブロックしたままにするレビュー済みパッケージは `npm deny-scripts <package>` で明示的に拒否する。なお、`npm deny-scripts <package>` による拒否はパッケージの**全バージョン**に適用され、たとえば `npm deny-scripts foo` を実行すると `foo` の既存承認（バージョン固定承認を含む）が削除され、`foo@1` と `foo@2` の両方のスクリプトがブロックされる。特定バージョンを承認しつつ別バージョンを拒否するといったバージョン別の承認と拒否の競合がある場合は、パッケージ全体の拒否を適用する前に競合を解消する。すべての承認・拒否の決定とルートスクリプト（`preinstall`／`install`／`postinstall`／`prepare`）・既存 `allowScripts` のレビュー完了後に `npm rebuild` で承認済み**依存パッケージ**のスクリプトを実行して反映する。ただし、初回の `npm install --ignore-scripts` はルートプロジェクトの `preinstall`・`install`・`postinstall`・`prepare` もすべて抑止する一方、通常のプロジェクトディレクトリでは `npm rebuild` はこれらルート側のライフサイクルスクリプトを実行しない（また `npm run prepare` は `prepare` のみを実行し、ルートの `preinstall`・`install`・`postinstall` は復元しない）。必要なルート側ライフサイクルスクリプトがある場合は、すべての承認・拒否の反映とルートスクリプトのレビューを完了し、`package.json` と `package-lock.json` が整合した状態でクリーンインストール（`npm ci`）を実行して承認済み依存スクリプトとレビュー済みルートスクリプトを反映するか、必要なレビュー済みルートスクリプトを `npm run <script>` で明示実行する（ルートに `prepare` のみある場合に限り `npm run prepare` で足りる）。
 5. **すべての保留中パッケージの承認・拒否が完了してから、厳格モード（`strict-allow-scripts=true`）を有効にして未レビューのスクリプトを失敗させる**。
-6. **厳格モード有効化後に依存関係を追加・更新する手順**：`allowScripts` にパッケージ名単独の承認があると更新後の新版も自動的に承認扱いとなり、`npm install` 実行時に新版のスクリプトがレビュー前に実行されてしまう。バージョン変更ごとにスクリプトをレビューしたいパッケージは、必ず `pkg@version` 形式でバージョン固定したエントリにしておく。依存関係を追加・更新する際は、`--ignore-scripts` なしのインストール後に `npm approve-scripts --allow-scripts-pending` を実行するだけでは事前ゲートにならないため、まずスクリプト実行を抑止した状態で展開する（新規追加は `npm install <package>@<version> --strict-allow-scripts=false --ignore-scripts`、既存依存の更新は先に `package.json` のバージョン指定を編集して `npm install --strict-allow-scripts=false --ignore-scripts` を実行）。続いて `npm approve-scripts --allow-scripts-pending` で保留中のスクリプトを一覧表示し、展開した更新版と**推移的依存を含むすべての保留中パッケージ**のインストールスクリプトをレビューする。レビュー結果に基づき、必要なパッケージは `npm approve-scripts <package>@<version>` でパッケージ名とバージョンを指定して承認し（複数版がある場合は同一コマンドで各 `<package>@<version>` を並べて指定し、`package.json` の `allowScripts` が `true` ではなくバージョン固定になっていることも確認）、不要なパッケージは `npm deny-scripts <package>` でパッケージ単位（全バージョン対象）で拒否する（たとえば `npm deny-scripts foo` は既存の承認を削除し `foo@1` と `foo@2` の両方をブロックするため、バージョン別の承認と拒否の競合がある場合はパッケージ全体の拒否を適用する前に解消する）。**すべての承認・拒否の決定が完了してから** `npm rebuild` で承認済みパッケージのスクリプトを反映する。なお、既存依存の更新時にルートプロジェクトの `prepare` スクリプトがある場合は、`npm rebuild` ではルートの `prepare` が実行されず生成ファイルが欠落したり古いままになったりし得るため、ルート `prepare` スクリプトをレビューしたうえで `npm run prepare` を明示実行するか、承認・拒否の反映後にレビュー済みのライフサイクルスクリプトを実行するクリーンインストール（例：`npm ci`）を行う。完了後、厳格モード（`strict-allow-scripts=true`）が有効な状態に戻っていることを確認する。
+6. **厳格モード有効化後に依存関係を追加・更新する手順**：`allowScripts` にパッケージ名単独の承認があると更新後の新版も自動的に承認扱いとなり、`npm install` 実行時に新版のスクリプトがレビュー前に実行されてしまう。バージョン変更ごとにスクリプトをレビューしたいパッケージは、必ず `pkg@version` 形式でバージョン固定したエントリにしておく。依存関係を追加・更新する際は、`--ignore-scripts` なしのインストール後に `npm approve-scripts --allow-scripts-pending` を実行するだけでは事前ゲートにならないため、まずスクリプト実行を抑止した状態で展開する（新規追加は `npm install <package>@<version> --strict-allow-scripts=false --ignore-scripts`、既存依存の更新は先に `package.json` のバージョン指定を編集して `npm install --strict-allow-scripts=false --ignore-scripts` を実行）。続いて `npm approve-scripts --allow-scripts-pending` で保留中のスクリプトを一覧表示し、展開した更新版と**推移的依存を含むすべての保留中パッケージ**のインストールスクリプトをレビューする。レビュー結果に基づき、必要なパッケージは `npm approve-scripts <package>@<version>` でパッケージ名とバージョンを指定して承認し（複数版がある場合は同一コマンドで各 `<package>@<version>` を並べて指定し、`package.json` の `allowScripts` が `true` ではなくバージョン固定になっていることも確認）、不要なパッケージは `npm deny-scripts <package>` でパッケージ単位（全バージョン対象）で拒否する（たとえば `npm deny-scripts foo` は既存の承認を削除し `foo@1` と `foo@2` の両方をブロックするため、バージョン別の承認と拒否の競合がある場合はパッケージ全体の拒否を適用する前に解消する）。**すべての承認・拒否の決定とルートスクリプト（`preinstall`／`install`／`postinstall`／`prepare`）のレビューが完了してから** `npm rebuild` で承認済み依存パッケージのスクリプトを反映する。なお、追加・更新時の `npm install ... --ignore-scripts` はルートプロジェクトの `preinstall`・`install`・`postinstall`・`prepare` もすべて抑止しており、`npm rebuild` ではこれらルート側スクリプトが実行されず、`npm run prepare` でもルートの `preinstall`・`install`・`postinstall` は復元されないため、生成ファイルの欠落やセットアップ漏れが起こり得る。必要なルート側ライフサイクルスクリプトがある場合は、すべての承認・拒否とルートスクリプトのレビューを完了し、厳格モード（`strict-allow-scripts=true`）が有効な状態でクリーンインストール（`npm ci`、`--strict-allow-scripts=false` や `--ignore-scripts` は付けない）を実行して承認済み依存とレビュー済みルートスクリプトを反映するか、必要なレビュー済みルートスクリプトを個別に明示実行する（ルートに `prepare` のみある場合に限り `npm run prepare` で足りる）。完了後、厳格モード（`strict-allow-scripts=true`）が有効な状態に戻っていることを確認する。
 
 ```bash
 # 1) npm 12 以降: まずは厳格モード無効（既定）かつ --ignore-scripts 付きで展開し、
@@ -462,12 +469,16 @@ npm approve-scripts <package>@<version1> <package>@<version2>
 # 拒否はパッケージの全バージョンに適用される。たとえば `npm deny-scripts foo` は既存の承認を削除し、`foo@1` と `foo@2` の両方のスクリプトをブロックする。
 # 特定バージョンの承認と別バージョンの拒否が競合する場合は、パッケージ全体の拒否を適用する前に競合を解消すること。
 npm deny-scripts <package>                    # 全バージョンのスクリプトをブロックするレビュー済みパッケージを明示的に拒否する
-# すべての承認・拒否の決定とルートスクリプト・既存 allowScripts のレビュー後に、承認済み依存パッケージのスクリプトを実行して反映する。
-# 注意: 通常のプロジェクトディレクトリでは `npm rebuild` はルートプロジェクトの `prepare` スクリプトを実行しない。
-# 初回の `npm install --ignore-scripts` で抑止されたルート `prepare` スクリプトがある場合は、
-# ルートの `prepare` スクリプトをレビューしたうえで `npm run prepare` を明示実行するか、
-# 承認・拒否の反映後にレビュー済みライフサイクルスクリプトを実行するクリーンインストール（例: `npm ci`）を行う。
+# すべての承認・拒否の決定とルートスクリプト（preinstall/install/postinstall/prepare）・既存 allowScripts のレビュー後に、
+# 承認済み依存パッケージのスクリプトを実行して反映する。
 npm rebuild
+# 注意: 初回の `npm install --ignore-scripts` はルートプロジェクトの `preinstall`・`install`・`postinstall`・`prepare` もすべて抑止する。
+# 通常のプロジェクトディレクトリでは `npm rebuild` はこれらルート側ライフサイクルスクリプトを実行せず、
+# `npm run prepare` でもルートの `preinstall`・`install`・`postinstall` は復元されない。
+# 必要なルート側ライフサイクルスクリプトがある場合は、すべての承認・拒否とルートスクリプトのレビューを完了し、
+# package.json と package-lock.json が整合した状態でクリーンインストール（例: `npm ci`）を実行して
+# 承認済み依存スクリプトとレビュー済みルートスクリプトを反映するか、必要なレビュー済みルートスクリプトを `npm run <script>` で明示実行する
+# （ルートに `prepare` のみある場合に限り `npm run prepare` で足りる）。
 ```
 
 ```ini
@@ -485,18 +496,21 @@ strict-allow-scripts=true
 #       また、`--ignore-scripts` なしでインストールした後に `npm approve-scripts --allow-scripts-pending` を実行しても更新前のゲートにはならない。
 # 追加する例: --ignore-scripts を併用し、スクリプト実行を抑止した状態で展開する
 # 既存依存を更新する場合は、先に package.json のバージョン指定を編集してから `npm install --strict-allow-scripts=false --ignore-scripts` を実行する
-# （ルートプロジェクトに `prepare` スクリプトがある場合、`--ignore-scripts` で抑止され、後続の `npm rebuild` でも実行されない点に注意）
+# （ルートプロジェクトに `preinstall`・`install`・`postinstall`・`prepare` がある場合、`--ignore-scripts` で抑止され、
+#  後続の `npm rebuild` でも実行されず、`npm run prepare` でも `preinstall`・`install`・`postinstall` は復元されない点に注意）
 npm install <package>@<version> --strict-allow-scripts=false --ignore-scripts
 npm approve-scripts --allow-scripts-pending   # --ignore-scripts 後の保留中スクリプトを一覧表示する
-# 一覧に出たすべての保留中パッケージ（推移的依存を含む）および展開した更新版のインストールスクリプトを実行前にレビューする
+# 一覧に出たすべての保留中パッケージ（推移的依存を含む）、展開した更新版のインストールスクリプト、およびルート scripts を実行前にレビューする
 npm approve-scripts <package>@<version>       # レビュー済みの必要なパッケージのみパッケージ名@バージョンで承認（複数版は同一コマンドで並べて指定）
 npm deny-scripts <unneeded-package>           # 全バージョンのスクリプトをブロックするレビュー済みパッケージを明示拒否（既存承認を削除し全版を拒否するため、バージョン別の承認/拒否の競合は事前に解消）
 # 承認後、package.json の allowScripts エントリが `true` ではなくバージョン固定（pkg@version）になっていることを確認する
-# すべての保留中パッケージの承認・拒否を決定してから、承認済みパッケージのスクリプトのみ実行して反映する
+# すべての保留中パッケージの承認・拒否とルートスクリプトのレビューを決定してから、承認済み依存パッケージのスクリプトを反映する
 npm rebuild
-# 既存依存の更新でルートプロジェクトに `prepare` スクリプトがある場合は、`npm rebuild` では実行されず生成ファイルが欠落・古いままになり得るため、
-# ルートの `prepare` スクリプトをレビューしたうえで `npm run prepare` を明示実行するか、
-# 承認・拒否の反映後にレビュー済みライフサイクルスクリプトを実行するクリーンインストール（例: `npm ci`）を行う
+# 追加・更新時の `--ignore-scripts` で抑止されたルートプロジェクトの `preinstall`・`install`・`postinstall`・`prepare` が必要な場合は、
+# `npm rebuild` や `npm run prepare` だけでは `preinstall`・`install`・`postinstall` が復元されず、生成ファイル欠落やセットアップ漏れが起こり得る。
+# すべての承認・拒否とルートスクリプトのレビューを完了し、.npmrc の `strict-allow-scripts=true` が有効な状態で
+# クリーンインストール（`npm ci`、`--strict-allow-scripts=false` や `--ignore-scripts` を付けずに実行）を行うか、
+# 必要なレビュー済みルートスクリプトを個別に明示実行する（ルートに `prepare` のみある場合に限り `npm run prepare` で足りる）。
 # 完了後、.npmrc の strict-allow-scripts=true が有効な状態に戻っていることを確認する
 ```
 
@@ -507,6 +521,7 @@ npm rebuild
 - Python でも、インストール時（sdist のビルド時など）にコードが動く場合があります（🏛 NCSC は Node.js と Python の両方でインストール時スクリプトが動く点を指摘）。可能な範囲でビルド済みの配布物（wheel）だけを使うよう、`--only-binary :all:` の利用を検討してください（本ガイドの補足）。
 
 > 📖 **このセクションで登場した用語**
+>
 > - **postinstall**：パッケージのインストール直後に自動実行されるスクリプト
 > - **node-gyp**：Node.js のネイティブ拡張を、インストール時にビルドする仕組み
 > - **optional dependencies**：OS ごとの追加部品を、必要なものだけ取得するための依存の書き方
@@ -560,6 +575,7 @@ flowchart LR
 上の図は、2026年5月の TanStack 事件で報告された連鎖です。TanStack 自身のポストモーテムは、OIDC の信頼関係には公開ごとのレビューがなく、設定後はワークフロー内のどのコードでも公開用トークンを取得できてしまう点を挙げています（📰 appsecsanta による引用）。**だから Step 6（CI の堅牢化）が必要になります。**
 
 > 📖 **このセクションで登場した用語**
+>
 > - **FIDO2 / パスキー**：公開鍵暗号でログインする仕組み。偽サイトにはコードを渡せない
 > - **TOTP**：30秒ごとに変わるワンタイムコード
 > - **Trusted Publishing**：CI の OIDC 身元でレジストリに公開する仕組み。長期トークン不要
@@ -661,6 +677,7 @@ FROM node:22-alpine@sha256:<ダイジェスト値>
 - 「SHA 固定した Action 自体」が最初から悪意あるコミットを指していれば守れません。Step 3 のクールダウンと併用します。
 
 > 📖 **このセクションで登場した用語**
+>
 > - **ワークフロー**：GitHub Actions の自動処理の定義ファイル（YAML）
 > - **pull_request_target**：フォークからのPRでも、ベース側の権限・秘密情報でワークフローを動かすトリガ。扱いを誤ると危険
 > - **キャッシュ汚染**：CI の高速化キャッシュに悪意あるデータを混ぜ、後続のジョブに実行させる攻撃
@@ -754,6 +771,7 @@ TanStack の事件で公開された悪意ある版は、**正規の OIDC 公開
 > 💡 **補足（Go の透明性ログ）**：Go のチェックサムデータベースは透明性ログであり、検証済みのツリーヘッドを持つクライアントは整合性証明（consistency proof）によって記録の削除や改ざんを検出できます。ただし、運営者が利用者ごとに異なるログ履歴を見せるスプリットビュー（split view）の検出には、複数のクライアントや第三者監査人が観測したログビューを比較する仕組みが必要です。また、コードホスト（GitHub の Web UI など）で見えるソースが、実際にビルドに使われるものと同じとは限りません。Filippo Valsorda は、ローカルでレビューするときは `go mod download -json` で取得した実体を見るよう勧めています（👤 words.filippo.io）。
 
 > 📖 **このセクションで登場した用語**
+>
 > - **SLSA**：ビルドの信頼度を段階的に定める枠組み（Build L1〜L3）
 > - **Sigstore**：長期の鍵管理なしで署名・検証できる仕組み（Fulcio・Rekor などで構成）
 > - **in-toto 証明（attestation）**：成果物に関する主張を署名付きで記録する形式
@@ -807,6 +825,7 @@ flowchart LR
 > 💡 **補足**：Willison は、「ガードレール」製品が攻撃の95%を止めても合格点ではないという趣旨も述べています（📰 AI Weekly の要約）。**設計で脚を1本切る**方が確実です。
 
 > 📖 **このセクションで登場した用語**
+>
 > - **EDR**：端末上の不審な動きを検知・対応する製品群
 > - **MCP**：AI エージェントが外部ツールと連携するための共通の接続方式
 > - **プロンプトインジェクション**：外部の文章に紛れた命令を、AI に実行させる攻撃
@@ -848,6 +867,7 @@ flowchart TD
 5. **悪意ある版が削除されても、盗まれた認証情報は有効なまま**であることを覚えておきます。
 
 > 📖 **このセクションで登場した用語**
+>
 > - **SIEM**：複数のログを集めて検索・アラートする基盤
 > - **ポストモーテム**：事件後の振り返りと再発防止の文書
 > - **永続化**：再起動やロールバックの後も、攻撃者が居座るための仕掛け
@@ -872,6 +892,7 @@ flowchart TD
 > ⚠️ **確認が必要な点**：CRA の「オープンソース・スチュワード」の報告義務の開始時期は、情報源により記述が異なります（2027年12月11日とする法律事務所の解説がある一方、2026年9月からとする解説もあります）。自社が製造者・スチュワードのどちらに当たるかを含めて、公式文書で確認してください。
 
 > 📖 **このセクションで登場した用語**
+>
 > - **SSDF**：NIST の「セキュア・ソフトウェア開発フレームワーク」
 > - **CRA**：EU サイバーレジリエンス法。デジタル要素を持つ製品のセキュリティを義務づける規則
 > - **ENISA**：欧州連合サイバーセキュリティ機関
