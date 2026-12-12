@@ -1119,14 +1119,19 @@ git commit --allow-empty -m &quot;chore: AI作業開始前のスナップショ�
                             <tr>
                                 <td>完全自動（YOLO／権限確認のスキップ）</td>
                                 <td>全承認。生産性は最大、危険も最大</td>
-                                <td><strong>サンドボックス内かつ最小資格情報のときだけ</strong></td>
+                                <td>
+                                    <strong
+                                        >ツールから独立して強制される隔離環境内かつ最小資格情報のときだけ</strong
+                                    >（ツール内蔵サンドボックスのみは不可）
+                                </td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
                 <p>
                     Willison
-                    はこの完全自動モードを、生産性の鍵であり同時に非常に危険なものと位置づけ、<strong>安全に使う条件</strong>（隔離環境、最小限の資格情報、予算上限）を整理しています。
+                    はこの完全自動モードを、生産性の鍵であり同時に非常に危険なものと位置づけ、<strong>安全に使う条件</strong>（隔離環境、最小限の資格情報、予算上限）を整理しています。権限確認をスキップするモード（例：<code>--dangerously-skip-permissions</code>）を使う前には、エージェントやツール側の権限設定では解除できない<strong>独立して強制される隔離環境</strong>（VM／microVM、使い捨て環境、適切に制限したコンテナ等＋外向き通信制限・最小資格情報）を必ず用意してください（Step
+                    4）。ツール内蔵サンドボックスは権限チェックと併用する前提であり、権限確認スキップ時の単独の隔離にはなりません。
                 </p>
                 <blockquote>
                     <p>
@@ -1236,7 +1241,7 @@ git commit --allow-empty -m &quot;chore: AI作業開始前のスナップショ�
                         <label
                             ><input type="checkbox" /><span class="box"></span
                             ><span class="txt"
-                                >完全自動モードは、サンドボックス外では使っていない</span
+                                >完全自動モード（権限確認のスキップ）は、ツールから独立して強制される隔離環境の外では使っていない</span
                             ></label
                         >
                     </li>
@@ -1263,8 +1268,16 @@ git commit --allow-empty -m &quot;chore: AI作業開始前のスナップショ�
                 </p>
                 <blockquote>
                     <p>
-                        <strong>注意</strong>: Claude Code
-                        のサンドボックスは<strong>シェル（Bash）とその子プロセス</strong>が対象です。読み取り・編集などの組み込みツールは権限システム側で制御されます。どこまでがどちらの管理下かを、使うツールの公式ドキュメントで確認しましょう。
+                        <strong>注意（Claude Code 内蔵サンドボックスの運用）</strong>:
+                        Claude Code
+                        の内蔵サンドボックスは<strong>シェル（Bash）とその子プロセス</strong>が対象で、読み取り・編集などの組み込みツールは権限システム側で制御されます。また既定では、コマンドがサンドボックス外での実行を要求できる抜け道（<code>dangerouslyDisableSandbox</code>）が許可されています（<code>sandbox.allowUnsandboxedCommands</code>
+                        の既定が <code>true</code>）。内蔵サンドボックスを安全に使うには、設定ファイルで
+                        <code>{"sandbox": {"enabled": true, "allowUnsandboxedCommands": false}}</code>
+                        のように指定して<strong>サンドボックス外での実行要求を無効化</strong>し、さらに<strong>権限チェックを維持</strong>してください（<code>--dangerously-skip-permissions</code>
+                        等の権限確認スキップと組み合わせず、<code>deny</code>／<code>ask</code>
+                        ルールや
+                        <code>sandbox.autoAllowBashIfSandboxed</code>
+                        の挙動を含めて公式ドキュメントで確認しましょう）。
                     </p>
                 </blockquote>
                 <h4>4-2. 隔離レベルの比較</h4>
@@ -1289,7 +1302,9 @@ git commit --allow-empty -m &quot;chore: AI作業開始前のスナップショ�
                                 <td>ツール内蔵のOSサンドボックス</td>
                                 <td>中</td>
                                 <td>高い</td>
-                                <td>ローカルでの日常開発</td>
+                                <td>
+                                    ローカルでの日常開発（権限チェック併用・非サンドボックス実行を無効化。完全自動モード単独の隔離には不十分）
+                                </td>
                             </tr>
                             <tr>
                                 <td>devcontainer／Docker</td>
@@ -1313,7 +1328,8 @@ git commit --allow-empty -m &quot;chore: AI作業開始前のスナップショ�
                     </table>
                 </div>
                 <p>
-                    Anthropic の公式サポート記事（Agent containment best
+                    完全自動モード（権限確認のスキップ）を使う前提条件は、ツールの権限設定から独立して強制される隔離（ハードウェア仮想化VM／microVM、クラウドの使い捨て環境、あるいは適切に制限したコンテナ等）と最小資格情報・外向き通信制限の確保であり、ツール内蔵サンドボックスだけで完全自動モードを運用してはいけません。Anthropic
+                    の公式サポート記事（Agent containment best
                     practices）は、自律エージェントには<strong>ハードウェア仮想化されたカーネルを間に挟む強い隔離</strong>を推奨し、<strong>素のDocker/runcの利用、<code>--privileged</code>、ホストネットワークは使わない</strong>ことを挙げています。また、<strong>外向き通信は既定で拒否</strong>し、<strong>クラウドのメタデータサービスにエージェントから到達させない</strong>構成を例示しています。
                 </p>
                 <h4>4-3. ネットワーク（egress）制限と「許可リストの落とし穴」</h4>
@@ -1368,7 +1384,7 @@ git commit --allow-empty -m &quot;chore: AI作業開始前のスナップショ�
                         <label
                             ><input type="checkbox" /><span class="box"></span
                             ><span class="txt"
-                                >自動実行する場合は、サンドボックスか使い捨て環境の中だけ</span
+                                >完全自動モード（権限確認のスキップ）を使う場合は、ツールから独立して強制される隔離環境（VM・microVM・使い捨て環境等）の中だけ（ツール内蔵サンドボックスは権限チェック維持＋非サンドボックス実行無効で併用）</span
                             ></label
                         >
                     </li>
@@ -2265,7 +2281,7 @@ ignore-scripts=true
                         <label
                             ><input type="checkbox" /><span class="box"></span
                             ><span class="txt"
-                                >サンドボックス／使い捨て環境を使っている（自動実行する場合）</span
+                                >ツール内蔵サンドボックス（非サンドボックス実行無効・権限チェック維持）、完全自動モードなら独立して強制される隔離環境を使っている</span
                             ></label
                         >
                     </li>
