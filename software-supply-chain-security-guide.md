@@ -371,7 +371,7 @@ flowchart LR
 | npm（11.10.0以降） | `.npmrc` に `min-release-age=7` | 日。バージョンの公式ドキュメントで確認。`npm ci` は lockfile に記録済みの版にはクールダウンを強制しないため、lockfile の生成・更新時に適用し、lockfile 変更の公開経過時間を承認前に確認する |
 | pnpm（10.16以降） | `pnpm-workspace.yaml` に `minimumReleaseAge: 10080` と `minimumReleaseAgeIgnoreMissingTime: false`（v11 で必須） | 分（10080分＝7日）。v11 は既定24時間だが、レジストリメタデータに公開時刻が欠落している場合は既定で経過時間チェックを通過させるため、v11 では `minimumReleaseAgeIgnoreMissingTime: false` を必須としてフェイルクローズにする（代替として、新版の公開経過時間を別途検証する） |
 | Yarn（4.10以降） | `.yarnrc.yml` に `npmMinimalAgeGate: 10080` | 分 |
-| Bun | `bunfig.toml` に `minimumReleaseAge` | 設定名は公式ドキュメントで確認 |
+| Bun | `bunfig.toml` に `minimumReleaseAge` | 設定名は公式ドキュメントで確認。レジストリメタデータに公開時刻が欠落している版は `minimumReleaseAge` チェックを通過しうるため、新版の公開経過時間を別途確認する |
 | uv（0.9.17以降） | `pyproject.toml` の `[tool.uv]` に `exclude-newer = "7 days"`（隣接する `uv.toml` がある場合は `uv.toml` のトップレベルに設定） | 相対期間に対応。レジストリ配布物のみが対象で、新規追加の Git 依存には待機が効かないため、Git 依存は拒否するか経過時間と来歴を別途検証する |
 | pip（26.1以降） | `--uploaded-prior-to P7D` | ISO 8601 形式の日数（26.1で相対指定に対応）。リモートインデックス候補をフィルタするが、VCS 要件やローカルパッケージファイルは対象外。新規追加の VCS 依存は7日間待機を回避しうるため、これらを拒否するか経過時間と来歴を別途検証する |
 | Poetry（2.4.0以降） | `solver.min-release-age` | |
@@ -758,6 +758,8 @@ flowchart LR
 npm audit signatures
 
 # GitHub の Artifact Attestation を検証する（OWNER/REPO・ワークフロー・ref は期待値に置き換える）
+# 前提: GitHub CLI（gh）は 2.102.0 以上を必須とする（2.101.0 以前には --signer-workflow の前方一致や
+#       --source-ref の大文字・小文字無視により検証が緩む不具合があるため）。
 # なぜ: 既定の検証は来歴（provenance）のみを対象とするため、ビルド済み成果物から生成した CycloneDX 形式の
 #       SBOM 証明（--predicate-type https://cyclonedx.org/bom）も別途検証し、両方の成功を必須とする
 #       （SPDX 形式の SBOM を検証する場合は https://spdx.dev/Document/v2.3 等を指定）。
