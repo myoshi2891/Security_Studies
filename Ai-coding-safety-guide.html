@@ -1272,8 +1272,10 @@ git commit --allow-empty -m &quot;chore: AI作業開始前のスナップショ�
                         Claude Code
                         の内蔵サンドボックスは<strong>シェル（Bash）とその子プロセス</strong>が対象で、読み取り・編集などの組み込みツールは権限システム側で制御されます。また既定では、コマンドがサンドボックス外での実行を要求できる抜け道（<code>dangerouslyDisableSandbox</code>）が許可されています（<code>sandbox.allowUnsandboxedCommands</code>
                         の既定が <code>true</code>）。内蔵サンドボックスを安全に使うには、設定ファイルで
-                        <code>{"sandbox": {"enabled": true, "allowUnsandboxedCommands": false}}</code>
-                        のように指定して<strong>サンドボックス外での実行要求を無効化</strong>し、さらに<strong>権限チェックを維持</strong>してください（<code>--dangerously-skip-permissions</code>
+                        <code>{"sandbox": {"enabled": true, "failIfUnavailable": true, "allowUnsandboxedCommands": false}}</code>
+                        のように指定して<strong>サンドボックス外での実行要求を無効化</strong>し、使用環境でサンドボックスが利用できない場合にコマンド実行がブロックされる（起動またはコマンド実行が拒否される）ことを事前に検証してください。あわせて、サンドボックスによる隔離に依存する前に、適用される設定全体の有効なコマンド除外（<code>sandbox.excludedCommands</code>）を確認し、該当する除外を削除してください。<code>sandbox.allowUnsandboxedCommands: false</code>
+                        はサンドボックス外での再実行要求をブロックしますが、除外対象コマンドが権限承認後にサンドボックス外で実行されることは防げず、<code>sandbox.failIfUnavailable: true</code>
+                        単独でもこのケースには対処できません。さらに<strong>権限チェックを維持</strong>してください（<code>--dangerously-skip-permissions</code>
                         等の権限確認スキップと組み合わせず、<code>deny</code>／<code>ask</code>
                         ルールや
                         <code>sandbox.autoAllowBashIfSandboxed</code>
@@ -2139,7 +2141,7 @@ ignore-scripts=true
                                 <td>4</td>
                                 <td><strong>環境の分離</strong></td>
                                 <td>
-                                    開発・ステージング・本番でDBと資格情報を分ける。AIの調査には<strong>読み取り専用レプリカ</strong>を使う
+                                    開発・ステージング・本番でDBと資格情報を分ける。AIの調査には<strong>合成データまたは機密情報・個人情報を除去したデータ</strong>を使う。読み取り専用レプリカでも本番データの漏えいは防げない。本番データをAIサービスに共有する前に、データポリシーに基づく明示的なレビューと承認を必須とする
                                 </td>
                             </tr>
                             <tr>
