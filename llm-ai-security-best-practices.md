@@ -290,7 +290,7 @@ flowchart TD
 | 対象範囲 | 全顧客のデータにアクセス | 呼び出したユーザーの権限に連動（ユーザー単位で認可） |
 | 実行環境 | ホスト上で直接実行 | サンドボックス／コンテナ／deny-by-default の外部通信 |
 
-**ポイント：認可は「プロンプト」ではなく「コード」で行う**。「危険な操作はしないでください」とシステムプロンプトに書いても、攻撃者の指示と同じ土俵（自然言語）で競合するだけで、強制力がありません。以下の例では、検証・承認の後に `call.args` が書き換えられて承認内容と異なる操作が実行されるのを防ぐため、検証前に `call.args` の不変スナップショットを作成し、検証・認可・承認者への提示（`approve_fn(snapshot)`）・サンドボックス実行（`run_in_sandbox(snapshot, ...)`）のすべてで同一のスナップショットを使用します。さらに、承認待ちやクレデンシャル発行の間にユーザーのツールロール（例：`send_email` に必要な `"admin"` ロール）や対象リソースへの権限が降格・剥奪され得るため、**クレデンシャル発行前の事前チェックや対象リソース単体の確認だけでは不十分**です。承認後・トークン発行前および副作用を伴うツール呼び出しの直前に最新のユーザー状態を取得して `policy.allowed_roles` と `authorize_resource` の両方を再検証するとともに、実行時強制点（サンドボックス実行基盤・発行されたトークン・`send_email` 等の下流保護対象リソース）側でも実行時点の `policy.allowed_roles` と現在権限を検証し、権限剥奪後の呼び出しを拒否します。また Step 10 の監査要件を満たすため、`approve_fn(snapshot)` は承認時に承認者 ID（例：`"admin-42"`）、却下時に `None` を返す契約とし、承認・トークン発行前の試行、承認／トークン発行・実行直前の再認可の失敗（承認後の失敗時は承認者 ID を保持）、実行開始、実行中の例外結果（副作用不明）まで監査ログへ記録します。加えて、副作用の実行前に操作ID（`call.idempotency_key`）を呼び出しユーザーと不変スナップショットへアトミックに紐付け予約し（`claim_execution` およびサービス側の実行境界）、別ユーザーまたは別スナップショットで同じキーを使う後続要求は拒否して保持済み結果を絶対に返さないようにします。また、副作用の実行成功後に完了レコードの永続化（`record_completed_execution`）や `executed` 監査ログの書き込みが失敗しても例外送出で失敗扱いにせず、既知の成功結果を保持して返しつつ `executed` 監査の記録と監査突合キュー（`enqueue_audit_reconciliation`）への登録を行います。ただし、`idempotency_key` を渡すことやアプリ側の記録だけでは実行と永続化の間のクラッシュや結果不明（`unknown_outcome`）に対するクラッシュセーフな重複排除は保証されないため、副作用を実行するサービス側でも操作IDを呼び出しユーザーとスナップショットに永続的かつアトミックに紐付けて重複排除を行い（不一致時は拒否し保持済み結果も返さない）、結果不明時のリカバリ（状態照会・収束）まで備えることを必須とします。再試行時はこの永続記録を参照し、ユーザーとスナップショットの一致および呼び出しユーザーの最新のツールロールと対象リソース権限を `verify_current_authorization` で再検証したうえで、完了済みの認可ユーザーにのみ副作用を再実行せず保持済みの成功結果を返します（未記録監査の補完も試みます）。
+**ポイント：認可は「プロンプト」ではなく「コード」で行う**。「危険な操作はしないでください」とシステムプロンプトに書いても、攻撃者の指示と同じ土俵（自然言語）で競合するだけで、強制力がありません。以下の例では、検証・承認の後に `call.args` が書き換えられて承認内容と異なる操作が実行されるのを防ぐため、検証前に `call.args` の不変スナップショットを作成し、検証・認可・承認者への提示（`approve_fn(snapshot)`）・サンドボックス実行（`run_in_sandbox(snapshot, ...)`）のすべてで同一のスナップショットを使用します。さらに、承認待ちやクレデンシャル発行の間にユーザーのツールロール（例：`send_email` に必要な `"admin"` ロール）や対象リソースへの権限が降格・剥奪され得るため、**クレデンシャル発行前の事前チェックや対象リソース単体の確認だけでは不十分**です。承認後・トークン発行前および副作用を伴うツール呼び出しの直前に最新のユーザー状態を取得して `policy.allowed_roles` と `authorize_resource` の両方を再検証するとともに、実行時強制点（サンドボックス実行基盤・発行されたトークン・`send_email` 等の下流保護対象リソース）側でも実行時点の `policy.allowed_roles` と現在権限を検証し、権限剥奪後の呼び出しを拒否します。また Step 10 の監査要件を満たすため、`approve_fn(snapshot)` は承認時に承認者 ID（例：`"admin-42"`）、却下時に `None` を返す契約とし、承認・トークン発行前の試行、承認／トークン発行・実行直前の再認可の失敗（承認後の失敗時は承認者 ID を保持）、実行開始、実行中の例外結果（副作用不明）まで監査ログへ記録します。加えて、副作用の実行前に操作ID（`call.idempotency_key`）を呼び出しユーザーと不変スナップショットへアトミックに紐付け予約し（`claim_execution` およびサービス側の実行境界）、別ユーザーまたは別スナップショットで同じキーを使う後続要求は拒否して保持済み結果を絶対に返さないようにします。予約後・サンドボックス実行前に実行開始の監査ログ書き込みが失敗した場合は副作用未発生のため、予約した操作IDを `in_progress` のまま残さず再試行可能な未実行状態（`aborted_before_execution`）へ解放・遷移させ、同一ユーザー・同一スナップショットによる同じ操作IDでの安全な再試行を可能にします。また、副作用の実行成功後に完了レコードの永続化（`record_completed_execution`）や `executed` 監査ログの書き込みが失敗しても例外送出で失敗扱いにせず、既知の成功結果を保持して返しつつ `executed` 監査の記録と監査突合キュー（`enqueue_audit_reconciliation`）への登録を行います。ただし、`idempotency_key` を渡すことやアプリ側の記録だけでは実行と永続化の間のクラッシュや結果不明（`unknown_outcome`）に対するクラッシュセーフな重複排除は保証されないため、副作用を実行するサービス側でも操作IDを呼び出しユーザーとスナップショットに永続的かつアトミックに紐付けて重複排除を行い（不一致時は拒否し保持済み結果も返さない）、結果不明時のリカバリ（状態照会・収束）まで備えることを必須とします。再試行時はこの永続記録を参照し、ユーザーとスナップショットの一致および呼び出しユーザーの最新のツールロールと対象リソース権限を `verify_current_authorization` で再検証したうえで、完了済みの認可ユーザーにのみ副作用を再実行せず保持済みの成功結果を返します（未記録監査の補完も試みます）。
 
 ```python
 # 悪い例：承認が「プロンプトのお願い」だけ
@@ -408,9 +408,15 @@ def execute_tool(call, user, approve_fn):
 
     # 再試行・衝突チェック：すでに予約・実行済みの操作IDは承認前に検査し、
     # 別ユーザー／別スナップショットの再利用を拒否する（完了済みの同一操作は再認可後に保持済み結果を返す）
+    # 実行前に中断・解放された未実行予約（aborted_before_execution）は同一ユーザー・同一スナップショットのみ再試行へ進む
     existing = get_recorded_execution(op_id)
     if existing is not None:
-        return handle_existing_execution(existing)
+        if existing.status == "aborted_before_execution":
+            if existing.user_id != user.id or existing.snapshot != snapshot:
+                log_audit("denied", reason="idempotency_key_conflict")
+                raise ValueError("idempotency key conflict")
+        else:
+            return handle_existing_execution(existing)
 
     log_audit("attempted")                   # 承認やトークン発行の呼び出し前に試行を記録（未実行）
     approver_id = None
@@ -454,7 +460,8 @@ def execute_tool(call, user, approve_fn):
         raise
     try:
         # 実行境界：副作用の実行前に操作ID（op_id）を呼び出しユーザーと不変スナップショットへアトミックに紐付け予約する。
-        # すでに別リクエストが同一キーを予約・完了している場合は既存レコードを返し、未予約時のみ None を返して実行権を得る。
+        # 未予約、または同一ユーザー・同一スナップショットの実行前中断（aborted_before_execution）のときのみ
+        # in_progress へアトミックに遷移し None を返して実行権を得る。すでに別リクエストが予約・完了している場合は既存レコードを返す。
         existing = claim_execution(
             op_id,
             user_id=user.id,
@@ -466,7 +473,24 @@ def execute_tool(call, user, approve_fn):
         raise
     if existing is not None:
         return handle_existing_execution(existing, approver_id=approver_id)
-    log_audit("executing", approver_id=approver_id)               # 実行前に開始を記録
+    try:
+        log_audit("executing", approver_id=approver_id)               # 実行前に開始を記録
+    except Exception as exc:
+        # run_in_sandbox 呼び出し前の失敗（副作用未発生）のため、予約した op_id を in_progress のまま残さず
+        # 同一ユーザー・同一スナップショットで再試行可能な未実行状態（aborted_before_execution）へ遷移・解放してから再送出する
+        try:
+            release_execution_claim(
+                op_id,
+                user_id=user.id,
+                snapshot=snapshot,
+                status="aborted_before_execution",
+                reason=type(exc).__name__,
+            )
+        except Exception:
+            # 解放自体も失敗した場合は、サービス側の未実行確認を含む定期突合・回収ジョブで
+            # aborted_before_execution へ収束させ、永続的な in_progress 固着を防ぐ
+            pass
+        raise
     try:
         result = run_in_sandbox(             # 承認時と同一の不変スナップショットを実行（実行時強制点・下流サービスでも policy.allowed_roles と現在権限を強制し、op_id を user_id・snapshot とアトミックに紐付けて重複排除する）
             snapshot,
@@ -552,7 +576,7 @@ flowchart LR
     IDEM -- 既登録 --> Z_RETRY{"ユーザー・スナップショット一致＋<br/>再認可（現在のツールロール・権限）"}
     Z_RETRY -- 不一致・不許可・実行中 --> D7["拒否・記録<br/>（保持結果は返さない）"]
     Z_RETRY -- 一致・完了済み --> RET["再実行せず保持結果を返却<br/>（未記録監査は補完試行）"]
-    IDEM -- 未登録 --> H{"高リスク操作？<br/>（送信・削除・支払い）"}
+    IDEM -- 未登録・未実行解放（一致時） --> H{"高リスク操作？<br/>（送信・削除・支払い）"}
     H -- いいえ --> Z2{"実行直前の再認可<br/>（現在のツールロール policy.allowed_roles・<br/>対象リソース権限・剥奪確認）"}
     H -- はい --> A["人間にスナップショットを表示して承認依頼"]
     A -- 承認 --> Z2
@@ -560,7 +584,9 @@ flowchart LR
     Z2 -- 不許可・剥奪済み --> D6["拒否・記録"]
     Z2 -- 許可 --> CLAIM{"操作IDをユーザー・スナップショットへ<br/>アトミックに紐付け予約"}
     CLAIM -- 衝突・既登録 --> Z_RETRY
-    CLAIM -- 予約成功 --> E["同一スナップショットをサンドボックスで実行<br/>（実行時強制点・下流サービスでも現在権限と<br/>op_id＋user_id＋snapshot の重複排除を強制）"]
+    CLAIM -- 予約成功 --> PRELOG{"executing 監査ログ記録"}
+    PRELOG -- 失敗（未実行） --> REL["予約を未実行状態へ解放<br/>（同一IDで安全に再試行可能）"]
+    PRELOG -- 成功 --> E["同一スナップショットをサンドボックスで実行<br/>（実行時強制点・下流サービスでも現在権限と<br/>op_id＋user_id＋snapshot の重複排除を強制）"]
     E --> REC["完了結果を永続化<br/>（失敗しても成功結果を保持し継続）"]
     REC --> LOG{"executed 監査ログ記録"}
     LOG -- 永続化・監査とも成功 --> DONE["監査済みとして結果返却"]
