@@ -226,7 +226,10 @@ flowchart TD
 #       ソースディレクトリ（dir:.）だけではビルド時に追加・組み込まれる部品が漏れるため、
 #       Step 7 で成果物に証明（attest）する sbom.cdx.json はビルド後のリリース成果物から生成する
 #       （ソース由来の SBOM を併用する場合も、ビルド後成果物の解析結果で補完してから証明する）。
-syft file:./app.tar.gz -o cyclonedx-json=sbom.cdx.json
+#       なお syft の file: スキャンは既定で directory タグのカタロガーのみを使うため、
+#       lockfile を含まない成果物内のインストール済み JS パッケージも拾えるよう +javascript-package-cataloger を追加する
+#       （他の言語エコシステムでインストール済みパッケージのみを含む場合も同様に該当カタロガーを選択し、証明前に SBOM の網羅性を検証する）。
+syft file:./app.tar.gz --select-catalogers +javascript-package-cataloger -o cyclonedx-json=sbom.cdx.json
 
 # 例: 既知の脆弱性と照合する（OSV-Scanner v2 系の書式）
 # なぜ: 公開済みの脆弱性データベース(OSV)と突き合わせ、既知の問題を先に潰すため。
@@ -552,7 +555,7 @@ npm rebuild
 4. **公開前に人の承認を入れる（staged publishing）**
    - npm は2026年5月に、パッケージをいったん公開待ちにし、メンテナが2FAで承認してから公開する **staged publishing** を導入しました（📰 GIGAZINE）。ただし **staged publishing を利用するだけでは直接公開を防げません**。直接公開権限を持つ認証情報が残っていれば承認を迂回できるため、Trusted Publisher には **staging-only（stage-only）権限**のみを付与し、直接公開を許す他の認証情報（トークン等）は削除・無効化する必要があります。
 5. **npm の 2FA バイパス型トークンの廃止予定に備える**
-   - 2FA をバイパスする細粒度トークンは、アカウント・パッケージ管理などの重要操作ができなくなる変更が**2026年8月初旬**に予定され、直接公開できなくなる変更が**2027年1月**に予定されています。GitHub は、自動公開を Trusted Publishing か、人の承認付きの staged publishing へ移すよう案内しています（📰 The Hacker News）。
+   - 2FA をバイパスする細粒度トークンは、アカウント・パッケージ管理などの重要操作を制限する変更が**2026年8月初旬に適用済み**（本ガイドの情報時点である2026年11月15日現在で既に発効）となっており、直接公開できなくなる変更が**2027年1月**を目標に予定されています。GitHub は、自動公開を Trusted Publishing か、人の承認付きの staged publishing へ移すよう案内しています（📰 The Hacker News）。
 6. **登録メールを最新にして監視する**
    - npm は影響の大きいアカウントで、メール変更や2FA復旧の後に72時間凍結し、通知を**以前のメール宛**に送ります（🏢 Aikido）。
 
@@ -732,8 +735,10 @@ flowchart LR
 #       来歴と SBOM を ./app.tar.gz に暗号的に結びつけ、後続の gh attestation verify で両方検証できるようにする。
 # ジョブには id-token: write / attestations: write / contents: read 権限を付与する。
 # （syft は事前にバージョン・チェックサムまたはコミットSHAを固定した手順で導入しておく）
+# （file: スキャンは既定で directory カタロガーのみを使うため、lockfile 無しのインストール済み JS パッケージも含めるよう
+#   +javascript-package-cataloger を追加し、証明前に SBOM のコンポーネント網羅性も検証する）
 - name: Generate CycloneDX SBOM from built artifact
-  run: syft file:./app.tar.gz -o cyclonedx-json=sbom.cdx.json
+  run: syft file:./app.tar.gz --select-catalogers +javascript-package-cataloger -o cyclonedx-json=sbom.cdx.json
 
 - name: Attest build provenance
   uses: actions/attest@<40桁のコミットSHA>
@@ -937,11 +942,11 @@ flowchart TD
 | B1 | **クールダウンを3層で重ねる**：レジストリ側、クライアント側、更新ボット側 | gem.coop はインデックス側で48時間保留。Cargo は登録所側の基盤を先に整備。Dependabot/Renovate は更新側で制御 | https://nesbitt.io/2026/03/04/package-managers-need-to-cool-down.html |
 | B2 | **クールダウン設定の検証を自動化する** | zizmor の `dependabot-cooldown` 監査、StepSecurity のPRチェック、pinact の `--min-age` | https://nesbitt.io/2026/03/04/package-managers-need-to-cool-down.html |
 | B3 | **脆弱性通知は到達可能性で選別する** | Dependabot が影響のないリポジトリへ大量のPRを出した経験から、`govulncheck` のようにシンボル単位で絞るツールを推奨 | https://words.filippo.io/dependabot |
-| B4 | **外部依存をフォーク・ベンダリングした場合は上流CVEを継続評価する** | フォークや同梱（vendoring）を行うと自動更新・標準スキャナの追跡から外れやすいため、上流のCVEを自社の利用文脈で継続的に評価し、パッチ適用・自社アドバイザリ公開・既存CVE IDとの紐付けを行う（OpenSSF Best Practices、NIST SP 800-218 PW.4/RV.1） | https://best.openssf.org/BestPractices/vulnerabilities-in-vendored-dependencies.html |
+| B4 | **外部依存をフォーク・ベンダリングした場合は上流CVEを継続評価する** | フォークや同梱（vendoring）を行うと自動更新・標準スキャナの追跡から外れやすいため、上流のCVEを自社の利用文脈で継続的に評価し、パッチ適用・自社アドバイザリ公開・既存CVE IDとの紐付けを行う（OpenSSF Best Practices、NIST SP 800-218 PW.4/RV.1） | https://best.openssf.org/Vendored-Dependencies-Guide.html |
 | B5 | **レビュー対象のソースは「実際にビルドされるもの」を見る** | GitHub の Web UI は、正規のソースを検証して表示するわけではない | https://words.filippo.io/go-source |
 | B6 | **Action はSHA固定し、公開側は immutable releases にする** | tj-actions の事件。immutable releases は2025年10月28日にGA | https://dev.classmethod.jp/en/articles/github-actions-secure-action-pinning/ |
 | B7 | **公開には、人の承認（staged publishing）を入れ、直接公開できる認証情報を制限する** | 2026年5月導入。staged publishing の保護は stage-only トークンにのみ適用され、直接公開権限を持つトークンは承認を迂回できる。自動化には stage-only トークンを用いるか、対話的なメンテナには「2FA 必須かつトークン禁止（require two-factor authentication and disallow tokens）」を設定するなど、直接公開可能な認証情報を制限する必要がある | https://gigazine.net/news/20260715-github-dependabot-cooldown/ |
-| B8 | **2FA バイパス型トークンから、Trusted Publishing か staged publishing へ移行する** | npm 12 での段階的廃止（2026年8月初旬、2027年1月） | https://thehackernews.com/2026/07/npm-12-disables-install-scripts-by.html |
+| B8 | **2FA バイパス型トークンから、Trusted Publishing か staged publishing へ移行する** | npm 12 での段階的廃止（2026年8月初旬に管理操作を制限済み、2027年1月に直接公開廃止予定） | https://thehackernews.com/2026/07/npm-12-disables-install-scripts-by.html |
 | B9 | **新しいパッケージは少なくとも3時間待つ（緊急時の最低ライン）** | CISA の公式助言（2026年5月28日） | https://content.govdelivery.com/accounts/USDHSCISA/bulletins/419668f |
 | B10 | **依存の導入・更新の方法そのものを見直す。自動採用せず、パッチ速度と更新遅延のバランスを取る** | NCSC の助言。ガイダンスは Software Security Code of Practice に基づく | https://www.ncsc.gov.uk/sites/default/files/2026-07/Software-supply-chain-attacks-check-your-dependencies.pdf |
 | B11 | **MCP サーバ・スキルは、依存関係として固定・審査する** | postmark-mcp の事件。npm はハッシュ、git はSHAで固定 | https://www.aikido.dev/blog/software-supply-chain-security-best-practices |
@@ -1017,7 +1022,7 @@ flowchart TD
 | CISA 速報：Nx Console と GitHub リポジトリの侵害（2026年5月28日） | https://content.govdelivery.com/accounts/USDHSCISA/bulletins/419668f |
 | CISA / NIST：Defending Against Software Supply Chain Attacks | https://cisa.gov/resources-tools/resources/defending-against-software-supply-chain-attacks |
 | NIST SP 800-218 (SSDF v1.1)：Secure Software Development Framework | https://csrc.nist.gov/pubs/sp/800/218/v1/1/final |
-| OpenSSF Best Practices：Vulnerabilities in Vendored Dependencies | https://best.openssf.org/BestPractices/vulnerabilities-in-vendored-dependencies.html |
+| OpenSSF Best Practices：Vulnerabilities in Vendored Dependencies | https://best.openssf.org/Vendored-Dependencies-Guide.html |
 | OWASP Top 10:2025 A03 Software Supply Chain Failures（日本語） | https://owasp.org/Top10/2025/ja/A03_2025-Software_Supply_Chain_Failures/ |
 | OWASP Top 10:2025 はじめに | https://owasp.org/Top10/2025/0x00_2025-Introduction |
 | 経済産業省：SBOM 導入の手引 ver2.0（案）概要 | https://www.meti.go.jp/press/2024/04/20240426001/20240426001-1.pdf |
@@ -1071,7 +1076,7 @@ flowchart TD
 | OPSWAT：CISA's 2026 SBOM Minimum Elements Now Require Post-Build Data | https://www.opswat.com/blog/cisas-2026-sbom-minimum-elements-now-require-post-build-data |
 | Veracode：Top Software Supply Chain Security Best Practices | https://www.veracode.com/blog/top-software-supply-chain-security-best-practices |
 | Qualys：What Changed in OWASP Top 10 2025 | https://blog.qualys.com/qualys-insights/2026/06/15/what-changed-in-owasp-top-10-2025-and-recommendations-for-each-category |
-| Snyk：Enable automatic upgrade PRs for new dependency upgrades（21日基準） | https://docs.snyk.io/scan-using-snyk/pull-requests/snyk-fix-pull-requests/enable-automatic-upgrade-prs-for-new-dependency-upgrades |
+| Snyk：Enable automatic upgrade PRs for new dependency upgrades（21日基準） | https://docs.snyk.io/scan-fix-and-prevent/fix/snyk-pull-or-merge-requests/enable-automatic-upgrade-prs-for-new-dependency-upgrades |
 
 ### 報道・二次情報（📰：一次情報で再確認してください）
 
