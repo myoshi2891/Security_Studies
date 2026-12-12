@@ -290,7 +290,7 @@ flowchart TD
 | 対象範囲 | 全顧客のデータにアクセス | 呼び出したユーザーの権限に連動（ユーザー単位で認可） |
 | 実行環境 | ホスト上で直接実行 | サンドボックス／コンテナ／deny-by-default の外部通信 |
 
-**ポイント：認可は「プロンプト」ではなく「コード」で行う**。「危険な操作はしないでください」とシステムプロンプトに書いても、攻撃者の指示と同じ土俵（自然言語）で競合するだけで、強制力がありません。以下の例では、検証・承認の後に `call.args` が書き換えられて承認内容と異なる操作が実行されるのを防ぐため、検証前に `call.args` の不変スナップショットを作成し、検証・認可・承認者への提示（`approve_fn(snapshot)`）・サンドボックス実行（`run_in_sandbox(snapshot, ...)`）のすべてで同一のスナップショットを使用します。さらに、承認待ちやクレデンシャル発行の間にユーザーの権限が剥奪され得るため、**クレデンシャル発行前の事前チェックだけでは不十分**です。承認後かつ副作用を伴うツール呼び出しの直前に対象リソースへの現在権限を `authorize_resource` で再検証するとともに、発行されたトークンおよび保護対象リソース（下流API・データストア）側でも実行時点の最新権限を検証し、アクセス剥奪後の呼び出しを拒否する強制点を設けます。また Step 10 の監査要件を満たすため、`approve_fn(snapshot)` は承認時に承認者 ID（例：`"admin-42"`）、却下時に `None` を返す契約とし、承認・トークン発行前の試行、承認／トークン発行・実行直前の再認可の失敗（承認後の失敗時は承認者 ID を保持）、実行開始、実行中の例外結果（副作用不明）まで監査ログへ記録します。
+**ポイント：認可は「プロンプト」ではなく「コード」で行う**。「危険な操作はしないでください」とシステムプロンプトに書いても、攻撃者の指示と同じ土俵（自然言語）で競合するだけで、強制力がありません。以下の例では、検証・承認の後に `call.args` が書き換えられて承認内容と異なる操作が実行されるのを防ぐため、検証前に `call.args` の不変スナップショットを作成し、検証・認可・承認者への提示（`approve_fn(snapshot)`）・サンドボックス実行（`run_in_sandbox(snapshot, ...)`）のすべてで同一のスナップショットを使用します。さらに、承認待ちやクレデンシャル発行の間にユーザーのツールロール（例：`send_email` に必要な `"admin"` ロール）や対象リソースへの権限が降格・剥奪され得るため、**クレデンシャル発行前の事前チェックや対象リソース単体の確認だけでは不十分**です。承認後・トークン発行前および副作用を伴うツール呼び出しの直前に最新のユーザー状態を取得して `policy.allowed_roles` と `authorize_resource` の両方を再検証するとともに、実行時強制点（サンドボックス実行基盤・発行されたトークン・`send_email` 等の下流保護対象リソース）側でも実行時点の `policy.allowed_roles` と現在権限を検証し、権限剥奪後の呼び出しを拒否します。また Step 10 の監査要件を満たすため、`approve_fn(snapshot)` は承認時に承認者 ID（例：`"admin-42"`）、却下時に `None` を返す契約とし、承認・トークン発行前の試行、承認／トークン発行・実行直前の再認可の失敗（承認後の失敗時は承認者 ID を保持）、実行開始、実行中の例外結果（副作用不明）まで監査ログへ記録します。加えて、副作用の実行成功後に `executed` 監査ログの書き込みだけが失敗した場合に例外で未実行扱いとして再試行による二重実行を起こさないよう、副作用成功直後に操作ID（`call.idempotency_key`）と結果を `completed_unlogged`（完了済み・監査未記録）として永続化し、監査書き込み失敗時も成功結果を保持して返しつつ監査突合キューへ記録します。再試行時はこの永続記録を参照して既実行と認識し、副作用を再実行せず保持済みの成功結果を返します（未記録監査の補完も試みます）。
 
 ```python
 # 悪い例：承認が「プロンプトのお願い」だけ
@@ -333,14 +333,26 @@ POLICIES = {
     "delete_record":ToolPolicy("delete_record",False, True,  {"admin"}),
 }
 
+def verify_current_authorization(user_id, policy, snapshot):
+    # 承認待ちやクレデンシャル発行の間のロール降格・権限剥奪を検知するため、
+    # 最新のユーザー状態を取得し、ツールのロール要件（policy.allowed_roles）と対象リソース権限の両方を再検証する
+    current_user = get_current_user(user_id)
+    if current_user is None or current_user.role not in policy.allowed_roles:
+        raise PermissionError("role not allowed")
+    authorize_resource(current_user, snapshot)
+    return current_user
+
 def execute_tool(call, user, approve_fn):
     # approve_fn(snapshot) は承認時に承認者ID（str）、却下時に None を返す契約
+    # call.idempotency_key は再試行時に既実行を判別するための一意な操作ID（str）
     tool_name = call.name
+    op_id = getattr(call, "idempotency_key", None)
     snapshot = None
 
     def log_audit(status, reason=None, result=None, approver_id=None):
-        # Step 10に従い、承認者を含め、機密情報を含みうる引数・結果はマスキングして記録する
+        # Step 10に従い、操作ID・承認者を含め、機密情報を含みうる引数・結果はマスキングして記録する
         audit_log(
+            op_id=op_id,
             user_id=user.id,
             approver_id=approver_id,
             tool=snapshot.name if snapshot is not None else tool_name,
@@ -354,10 +366,12 @@ def execute_tool(call, user, approve_fn):
     if policy is None:                       # 未登録ツールは拒否（deny by default）
         log_audit("denied", reason="unknown tool")
         raise PermissionError("unknown tool")
-    if user.role not in policy.allowed_roles:  # 呼び出しユーザーのロールで判定
+    if user.role not in policy.allowed_roles:  # 呼び出しユーザーのロールで事前判定
         log_audit("denied", reason="role not allowed")
         raise PermissionError("role not allowed")
     try:
+        if not isinstance(op_id, str) or not op_id:
+            raise ValueError("call.idempotency_key must be a non-empty str")
         if not isinstance(call.args, Mapping):
             raise TypeError("call.args must be a mapping")
         # 検証・承認の前に call.args の不変スナップショットを作成し、以降はこの同一内容のみを使う
@@ -367,6 +381,22 @@ def execute_tool(call, user, approve_fn):
     except Exception as exc:
         log_audit("denied", reason=type(exc).__name__)
         raise
+
+    # 再試行チェック：すでに副作用が完了済みの操作（完了済み・監査未記録 completed_unlogged を含む）は
+    # 未実行扱いにして再実行せず、保持済みの成功結果を返す
+    existing = get_recorded_execution(op_id)
+    if existing is not None:
+        if existing.user_id != user.id or existing.snapshot != snapshot:
+            log_audit("denied", reason="idempotency_key_conflict")
+            raise ValueError("idempotency key conflict")
+        if existing.audit_status == "completed_unlogged":
+            # 未記録の監査ログ補完をベストエフォートで試み、失敗しても既実行として保持済み結果を返す
+            try:
+                reconcile_unlogged_audit(op_id)
+            except Exception:
+                pass
+        return existing.result
+
     log_audit("attempted")                   # 承認やトークン発行の呼び出し前に試行を記録（未実行）
     approver_id = None
     if policy.needs_approval:
@@ -380,33 +410,76 @@ def execute_tool(call, user, approve_fn):
             log_audit("denied", reason="approval denied")
             raise PermissionError("approval denied")
     try:
+        # 承認待ちの間に send_email 等のツールロール（policy.allowed_roles）や対象リソース権限が
+        # 降格・剥奪されていないか、クレデンシャル発行前に最新状態で再検証する
+        current_user = verify_current_authorization(user.id, policy, snapshot)
+    except Exception as exc:
+        log_audit("denied", reason=type(exc).__name__, approver_id=approver_id)
+        raise
+    try:
         # 権限に応じた短命クレデンシャルを発行（発行前のチェックだけでは不十分。
-        # トークンおよび保護対象リソース側でも実行時点の最新権限を検証し、剥奪後の呼び出しを拒否する）
-        creds = issue_scoped_token(user, read_only=policy.read_only)
+        # 実行時強制点・トークン・下流リソース側でも policy.allowed_roles と現在権限を検証し、剥奪後の呼び出しを拒否する）
+        creds = issue_scoped_token(
+            current_user,
+            tool=policy.name,
+            allowed_roles=policy.allowed_roles,
+            read_only=policy.read_only,
+        )
     except Exception as exc:
         # 承認後にトークン発行が失敗した場合も承認者IDを保持し、ツール未実行として記録してから再送出
         log_audit("token_issuance_failed", reason=type(exc).__name__, approver_id=approver_id)
         raise
     try:
-        # 強制点：承認待ちやクレデンシャル発行の間の権限剥奪を検知するため、
-        # 副作用を伴うツール呼び出しの直前に最新の権限状態で対象リソースを再認可する
-        authorize_resource(user, snapshot)
+        # 強制点：クレデンシャル発行の間の権限剥奪も検知するため、
+        # 副作用を伴うツール呼び出しの直前に最新のツールロール（policy.allowed_roles）と対象リソース権限を再検証する
+        verify_current_authorization(user.id, policy, snapshot)
     except Exception as exc:
         # 承認後の再認可で拒否された場合も承認者IDを保持し、ツール未実行として記録してから再送出
         log_audit("denied", reason=type(exc).__name__, approver_id=approver_id)
         raise
     log_audit("executing", approver_id=approver_id)               # 実行前に開始を記録
     try:
-        result = run_in_sandbox(             # 承認時と同一の不変スナップショットを実行（保護対象リソース側でも現在権限を強制）
+        result = run_in_sandbox(             # 承認時と同一の不変スナップショットを実行（実行時強制点・下流リソースでも policy.allowed_roles と現在権限を強制）
             snapshot,
             credentials=creds,
+            allowed_roles=policy.allowed_roles,
             read_only=policy.read_only,
+            idempotency_key=op_id,
         )
     except Exception as exc:
         # タイムアウトや途中失敗時は副作用の有無が確定しないため、状態不明として記録してから再送出
         log_audit("unknown_outcome", reason=type(exc).__name__, approver_id=approver_id)
         raise
-    log_audit("executed", result=result, approver_id=approver_id)
+    # 副作用成功直後に完了済み・監査未記録（completed_unlogged）として結果と操作IDを永続化
+    # （監査書き込み失敗や途中クラッシュ後の再試行でも未実行と誤認させない）
+    record_completed_execution(
+        op_id,
+        user_id=user.id,
+        snapshot=snapshot,
+        result=result,
+        approver_id=approver_id,
+        audit_status="completed_unlogged",
+    )
+    try:
+        log_audit("executed", result=result, approver_id=approver_id)
+    except Exception as exc:
+        # 副作用は成功しているため未実行扱い（例外送出）にせず、
+        # 完了済み・監査未記録（completed_unlogged）として突合・補完キューへ記録し、成功結果を保持して返す
+        try:
+            enqueue_audit_reconciliation(
+                op_id,
+                reason=type(exc).__name__,
+                approver_id=approver_id,
+            )
+        except Exception:
+            # 永続化済みの completed_unlogged 記録から定期突合ジョブが監査ログを補完する
+            pass
+        return result
+    try:
+        mark_execution_audited(op_id)
+    except Exception:
+        # 監査書き込み自体は成功済み。状態更新失敗時も成功結果を失わず、後続の突合処理で収束させる
+        pass
     return result
 ```
 
@@ -422,14 +495,19 @@ flowchart LR
     V -- NG --> D3["拒否・記録"]
     V -- OK --> Z{"事前リソース認可<br/>（対象データへの権限）"}
     Z -- 不許可 --> D4["拒否・記録"]
-    Z -- 許可 --> H{"高リスク操作？<br/>（送信・削除・支払い）"}
-    H -- いいえ --> Z2{"実行直前の再認可<br/>（最新権限・剥奪確認）"}
+    Z -- 許可 --> IDEM{"既実行の操作ID？<br/>（再試行の確認）"}
+    IDEM -- 既実行 --> RET["再実行せず保持結果を返却<br/>（未記録監査は補完試行）"]
+    IDEM -- 未実行 --> H{"高リスク操作？<br/>（送信・削除・支払い）"}
+    H -- いいえ --> Z2{"実行直前の再認可<br/>（現在のツールロール policy.allowed_roles・<br/>対象リソース権限・剥奪確認）"}
     H -- はい --> A["人間にスナップショットを表示して承認依頼"]
     A -- 承認 --> Z2
     A -- 却下 --> D5["拒否・記録"]
     Z2 -- 不許可・剥奪済み --> D6["拒否・記録"]
-    Z2 -- 許可 --> E["同一スナップショットをサンドボックスで実行<br/>（トークン・保護対象リソースでも現在権限を検証）"]
-    E --> LOG["監査ログに記録"]
+    Z2 -- 許可 --> E["同一スナップショットをサンドボックスで実行<br/>（実行時強制点・トークン・下流リソースでも<br/>policy.allowed_roles と現在権限を検証）"]
+    E --> REC["完了結果を永続化<br/>（既定：completed_unlogged）"]
+    REC --> LOG{"executed 監査ログ記録"}
+    LOG -- 成功 --> DONE["監査済みとして結果返却"]
+    LOG -- 失敗 --> RECON["completed_unlogged として<br/>突合記録・成功結果を返却"]
 ```
 
 ---
