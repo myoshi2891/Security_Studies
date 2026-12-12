@@ -87,6 +87,7 @@
 | 2026年7月 | レジストリ側の対策が集中 | npm 12（7/8）でインストールスクリプトが既定オフ、Dependabot が既定で3日待機（7/14）、PyPI が公開後14日を過ぎたリリースへのファイル追加を禁止（🏗 公式） | プラットフォーム側の既定値が「安全寄り」に移行中 | 3, 4 |
 
 > 🔎 **読み取りのポイント**：個々の事件は違っても、攻撃者が狙っているのは次の3か所に集約できます。
+>
 > 1. **人とアカウント**（メンテナのトークン・端末）
 > 2. **CI/CD**（タグ付け替え、キャッシュ汚染、OIDCトークン）
 > 3. **自動更新の速さ**（公開直後の悪意ある版を、人が見る前に取り込んでしまう）
@@ -220,9 +221,12 @@ flowchart TD
 5. **生成物を保管し、新しい事件が出たら検索できるようにする**。
 
 ```bash
-# 例: ソースディレクトリから CycloneDX 形式の SBOM を生成する
+# 例: ビルド済みリリース成果物（./app.tar.gz）から CycloneDX 形式の SBOM を生成する
 # なぜ: 後で「この版を使っているか」を機械的に検索できる在庫表を作るため。
-syft dir:. -o cyclonedx-json=sbom.cdx.json
+#       ソースディレクトリ（dir:.）だけではビルド時に追加・組み込まれる部品が漏れるため、
+#       Step 7 で成果物に証明（attest）する sbom.cdx.json はビルド後のリリース成果物から生成する
+#       （ソース由来の SBOM を併用する場合も、ビルド後成果物の解析結果で補完してから証明する）。
+syft file:./app.tar.gz -o cyclonedx-json=sbom.cdx.json
 
 # 例: 既知の脆弱性と照合する（OSV-Scanner v2 系の書式）
 # なぜ: 公開済みの脆弱性データベース(OSV)と突き合わせ、既知の問題を先に潰すため。
@@ -362,7 +366,7 @@ flowchart LR
 | ツール | 設定の書き方（例） | 単位・備考 |
 |---|---|---|
 | npm（11.10.0以降） | `.npmrc` に `min-release-age=7` | 日。バージョンの公式ドキュメントで確認。`npm ci` は lockfile に記録済みの版にはクールダウンを強制しないため、lockfile の生成・更新時に適用し、lockfile 変更の公開経過時間を承認前に確認する |
-| pnpm（10.16以降） | `pnpm-workspace.yaml` に `minimumReleaseAge: 10080` | 分（10080分＝7日）。v11 は既定24時間 |
+| pnpm（10.16以降） | `pnpm-workspace.yaml` に `minimumReleaseAge: 10080` と `minimumReleaseAgeIgnoreMissingTime: false`（v11 で必須） | 分（10080分＝7日）。v11 は既定24時間だが、レジストリメタデータに公開時刻が欠落している場合は既定で経過時間チェックを通過させるため、v11 では `minimumReleaseAgeIgnoreMissingTime: false` を必須としてフェイルクローズにする（代替として、新版の公開経過時間を別途検証する） |
 | Yarn（4.10以降） | `.yarnrc.yml` に `npmMinimalAgeGate: 10080` | 分 |
 | Bun | `bunfig.toml` に `minimumReleaseAge` | 設定名は公式ドキュメントで確認 |
 | uv（0.9.17以降） | `pyproject.toml` の `[tool.uv]` に `exclude-newer = "7 days"`（隣接する `uv.toml` がある場合は `uv.toml` のトップレベルに設定） | 相対期間に対応。レジストリ配布物のみが対象で、新規追加の Git 依存には待機が効かないため、Git 依存は拒否するか経過時間と来歴を別途検証する |
@@ -717,15 +721,20 @@ flowchart LR
 
 ### 7-1. 手順
 
-1. **ビルドごとに SBOM を生成し、署名・証明して成果物と結びつけて保管する**：生成した SBOM（例：`sbom.cdx.json`）に署名して成果物と同じ場所に保管する（Aikido は、署名でビルドと暗号的に結びつけ、レジストリで成果物と同期させるよう勧めています。🏢）のに加え、GitHub Actions では `actions/attest` の `sbom-path` に `sbom.cdx.json`、`subject-path` に成果物（例：`./app.tar.gz`）を指定して GitHub の SBOM 証明（SBOM attestation）も作成し、SBOM と成果物を暗号的に結びつける（後続の `gh attestation verify ... --predicate-type https://cyclonedx.org/bom` で検証できるようにする）。
+1. **ビルドごとに SBOM を生成し、署名・証明して成果物と結びつけて保管する**：ソースディレクトリだけに頼らず、ビルド後のリリース成果物（例：`./app.tar.gz`）から生成（またはビルド時に追加された部品を反映して補完）した SBOM（例：`sbom.cdx.json`）に署名して成果物と同じ場所に保管する（Aikido は、署名でビルドと暗号的に結びつけ、レジストリで成果物と同期させるよう勧めています。🏢）のに加え、GitHub Actions では `actions/attest` の `sbom-path` に `sbom.cdx.json`、`subject-path` に成果物（例：`./app.tar.gz`）を指定して GitHub の SBOM 証明（SBOM attestation）も作成し、SBOM と成果物を暗号的に結びつける（後続の `gh attestation verify ... --predicate-type https://cyclonedx.org/bom` で検証できるようにする）。
 2. **来歴（provenance）を生成する**（GitHub Actions の `actions/attest` による Artifact Attestations など。Sigstore を利用）
 3. **利用・デプロイ時に検証する**：成果物のダイジェストと来歴の対象が一致するか、期待するリポジトリ・ワークフロー・ブランチから作られたか、必要な種類の証明（来歴、SBOM）がそろっているか、を**ポリシーとして固定**します（📰 解説記事）。
 4. **コンテナは、可変のタグではなくダイジェストでデプロイする**。
 
 ```yaml
-# .github/workflows/release.yml（抜粋: 成果物に対する来歴証明と SBOM 証明の生成）
-# なぜ: 来歴と SBOM を成果物 ./app.tar.gz に暗号的に結びつけ、後続の gh attestation verify で両方検証できるようにする。
+# .github/workflows/release.yml（抜粋: ビルド済み成果物からの SBOM 生成と来歴・SBOM 証明）
+# なぜ: ビルド時に追加された部品を含む SBOM をビルド済みリリース成果物 ./app.tar.gz から生成し、
+#       来歴と SBOM を ./app.tar.gz に暗号的に結びつけ、後続の gh attestation verify で両方検証できるようにする。
 # ジョブには id-token: write / attestations: write / contents: read 権限を付与する。
+# （syft は事前にバージョン・チェックサムまたはコミットSHAを固定した手順で導入しておく）
+- name: Generate CycloneDX SBOM from built artifact
+  run: syft file:./app.tar.gz -o cyclonedx-json=sbom.cdx.json
+
 - name: Attest build provenance
   uses: actions/attest@<40桁のコミットSHA>
   with:
@@ -744,7 +753,7 @@ flowchart LR
 npm audit signatures
 
 # GitHub の Artifact Attestation を検証する（OWNER/REPO・ワークフロー・ref は期待値に置き換える）
-# なぜ: 既定の検証は来歴（provenance）のみを対象とするため、Step 1 で生成した CycloneDX 形式の
+# なぜ: 既定の検証は来歴（provenance）のみを対象とするため、ビルド済み成果物から生成した CycloneDX 形式の
 #       SBOM 証明（--predicate-type https://cyclonedx.org/bom）も別途検証し、両方の成功を必須とする
 #       （SPDX 形式の SBOM を検証する場合は https://spdx.dev/Document/v2.3 等を指定）。
 gh attestation verify ./app.tar.gz \
