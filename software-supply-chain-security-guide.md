@@ -370,7 +370,7 @@ flowchart LR
 |---|---|---|
 | npm（11.10.0以降） | `.npmrc` に `min-release-age=7` | 日。バージョンの公式ドキュメントで確認。`npm ci` は lockfile に記録済みの版にはクールダウンを強制しないため、lockfile の生成・更新時に適用し、lockfile 変更の公開経過時間を承認前に確認する |
 | pnpm（10.16以降） | `pnpm-workspace.yaml` に `minimumReleaseAge: 10080` と `minimumReleaseAgeIgnoreMissingTime: false`（v11 で必須） | 分（10080分＝7日）。v11 は既定24時間だが、レジストリメタデータに公開時刻が欠落している場合は既定で経過時間チェックを通過させるため、v11 では `minimumReleaseAgeIgnoreMissingTime: false` を必須としてフェイルクローズにする（代替として、新版の公開経過時間を別途検証する） |
-| Yarn（4.10以降） | `.yarnrc.yml` に `npmMinimalAgeGate: 10080` | 分。経過時間フィルタは新規解決時に適用されるため、すでに `yarn.lock` に記録済みの新しい版は `yarn install --immutable` を通過しうる。lockfile の生成・更新時に適用し、lockfile 変更の公開経過時間を承認前に確認する |
+| Yarn（4.10以降） | `.yarnrc.yml` に `npmMinimalAgeGate: 10080` | 分。経過時間フィルタは新規解決時に適用されるため、すでに `yarn.lock` に記録済みの新しい版は `yarn install --immutable` を通過しうる。また、バージョンごとの公開時刻が取得できない版は、Yarn 4.10.0〜4.10.1 では時刻欠落時に、4.10.2以降（欠落／`undefined` は隔離）でも `null`・空文字・不正形式など日時解釈できない値の場合に年齢ゲートを通過しうる（有効な公開時刻を持つ新しい版はフィルタされる）ため、公開時刻がない版を使う前は解決後の lockfile レビューに頼らず別途公開経過時間を確認する。さらにタグ指定では `foo@npm:latest` は年齢ゲートの対象だが、`foo@npm:next` のような `latest` 以外のタグは新規解決時に年齢チェックをバイパスする（4.19.0時点。後からの lockfile レビューでその解決にフィルタが遡及適用されるわけではないため、タグ指定に頼らず公開経過時間を別途確認する）。lockfile の生成・更新時に適用し、lockfile 変更の公開経過時間を承認前に確認する |
 | Bun | `bunfig.toml` に `minimumReleaseAge` | 設定名は公式ドキュメントで確認。レジストリメタデータに公開時刻が欠落している版は `minimumReleaseAge` チェックを通過しうるため、新版の公開経過時間を別途確認する |
 | uv（0.9.17以降） | `pyproject.toml` の `[tool.uv]` に `exclude-newer = "7 days"`（隣接する `uv.toml` がある場合は `uv.toml` のトップレベルに設定） | 相対期間に対応。レジストリ配布物のみが対象で、新規追加の Git 依存には待機が効かないため、Git 依存は拒否するか経過時間と来歴を別途検証する |
 | pip（26.1以降） | `--uploaded-prior-to P7D` | ISO 8601 形式の日数（26.1で相対指定に対応）。リモートインデックス候補をフィルタするが、VCS 要件やローカルパッケージファイルは対象外。新規追加の VCS 依存は7日間待機を回避しうるため、これらを拒否するか経過時間と来歴を別途検証する |
