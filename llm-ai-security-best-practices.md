@@ -482,10 +482,13 @@ def execute_tool(call, user, approve_fn):
         # 実行境界：副作用の実行前に操作ID（op_id）を呼び出しユーザーと不変スナップショットへアトミックに紐付け予約する。
         # 未予約、または同一ユーザー・同一スナップショットの実行前中断（aborted_before_execution）のときのみ
         # in_progress へアトミックに遷移し None を返して実行権を得る。すでに別リクエストが予約・完了している場合は既存レコードを返す。
+        # 保存するのは canonicalize_snapshot で再計算可能な ToolCallSnapshot のまま、
+        # 既存予約との一致判定は事前チェックと同じ正規形（snapshot_canonical）で行う
         existing = claim_execution(
             op_id,
             user_id=user.id,
             snapshot=snapshot,
+            snapshot_canonical=snapshot_canonical,
             approver_id=approver_id,
         )
     except Exception as exc:
