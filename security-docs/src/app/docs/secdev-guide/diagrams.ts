@@ -1,0 +1,87 @@
+// Source-verbatim Mermaid definitions and per-diagram configuration.
+export const diagramConfig = {
+  "securityLevel": "strict",
+  "theme": "base",
+  "fontFamily": "\"Noto Sans JP\",\"Hiragino Sans\",\"Hiragino Kaku Gothic ProN\",\"Yu Gothic\",Meiryo,system-ui,sans-serif",
+  "flowchart": {
+    "useMaxWidth": false,
+    "htmlLabels": true,
+    "nodeSpacing": 45,
+    "rankSpacing": 45,
+    "curve": "basis",
+    "padding": 12
+  },
+  "sequence": {
+    "useMaxWidth": false,
+    "actorFontSize": 16,
+    "messageFontSize": 16,
+    "noteFontSize": 16
+  },
+  "gantt": {
+    "useMaxWidth": false,
+    "useWidth": 880,
+    "fontSize": 16,
+    "sectionFontSize": 16,
+    "barHeight": 28,
+    "leftPadding": 150,
+    "rightPadding": 40
+  },
+  "themeVariables": {
+    "fontSize": "16px",
+    "background": "#FFFFFF",
+    "primaryColor": "#EEF1F8",
+    "primaryBorderColor": "#2E3F72",
+    "primaryTextColor": "#161B26",
+    "secondaryColor": "#FAF1DF",
+    "secondaryBorderColor": "#B8802A",
+    "secondaryTextColor": "#161B26",
+    "tertiaryColor": "#EAF4EC",
+    "tertiaryBorderColor": "#2F6B3D",
+    "tertiaryTextColor": "#161B26",
+    "lineColor": "#2E3F72",
+    "textColor": "#161B26",
+    "mainBkg": "#EEF1F8",
+    "nodeBorder": "#2E3F72",
+    "clusterBkg": "#F6F7F9",
+    "clusterBorder": "#B7C0D2",
+    "edgeLabelBackground": "#FFFFFF",
+    "titleColor": "#161B26",
+    "actorBkg": "#EEF1F8",
+    "actorBorder": "#2E3F72",
+    "actorTextColor": "#161B26",
+    "actorLineColor": "#B7C0D2",
+    "signalColor": "#2E3F72",
+    "signalTextColor": "#161B26",
+    "noteBkgColor": "#FAF1DF",
+    "noteBorderColor": "#B8802A",
+    "noteTextColor": "#161B26",
+    "sectionBkgColor": "#F6F7F9",
+    "altSectionBkgColor": "#FFFFFF",
+    "gridColor": "#D5DAE5",
+    "taskBkgColor": "#EEF1F8",
+    "taskBorderColor": "#2E3F72",
+    "taskTextColor": "#161B26",
+    "taskTextDarkColor": "#161B26",
+    "taskTextOutsideColor": "#161B26",
+    "taskTextLightColor": "#161B26",
+    "activeTaskBkgColor": "#FAF1DF",
+    "activeTaskBorderColor": "#B8802A",
+    "doneTaskBkgColor": "#EAF4EC",
+    "doneTaskBorderColor": "#2F6B3D",
+    "todayLineColor": "#8C3A5C"
+  }
+} as const;
+
+export const diagrams: Record<string, string> = {
+  "d1": "flowchart TD\naccTitle: ガイドの全体マップ\naccDescr: ソフトウェア開発セキュリティをSecure SDLC、OWASP Top 10、AI、サプライチェーン、PQCの5領域で学び、それぞれを第7章の統合ロードマップに結び付ける。\nA[\"ソフトウェア開発セキュリティ\"] --> B[\"第2章 Secure SDLC<br/>いつ・誰が・何をするか\"]\nA --> C[\"第3章 OWASP Top 10:2025<br/>何を防ぐか\"]\nA --> D[\"第4章 AI<br/>AI生成コード・エージェント・MCP\"]\nA --> E[\"第5章 サプライチェーン<br/>依存関係・CI/CD・SBOM\"]\nA --> F[\"第6章 PQC<br/>暗号の世代交代\"]\nB --> G[\"第7章 統合ロードマップ\"]\nC --> G\nD --> G\nE --> G\nF --> G",
+  "d2": "flowchart LR\naccTitle: 攻撃者が狙う開発の手前\naccDescr: 攻撃者はアプリへの直接攻撃に加え、ライブラリ保守者、CI/CDのトークンと秘密情報、AIへの入力を狙う。後者3つへの侵害は多数の下流へ波及しうる。\nX[\"攻撃者\"] --> P1[\"あなたのアプリを直接攻撃<br/>(難しい・守られている)\"]\nX --> P2[\"あなたが使うライブラリ<br/>の保守者アカウントを攻撃\"]\nX --> P3[\"あなたの CI/CD<br/>トークン・秘密情報を攻撃\"]\nX --> P4[\"あなたの AI エージェント<br/>に読ませる文章に命令を仕込む\"]\nP2 --> Y[\"1回の侵害で<br/>何千もの下流に波及\"]\nP3 --> Y\nP4 --> Y",
+  "d3": "flowchart LR\naccTitle: セキュリティゲート付き開発ライフサイクル\naccDescr: 要件、設計、実装、ビルドとCI、テスト、リリース、運用の順に進む。ビルドまたはテストに重大な指摘があればゲートで停止して実装へ戻る。指摘がなければ次へ進み、運用の学びは要件に反映する。\nR[\"1 要件<br/>セキュリティ要件・規制\"] --> D[\"2 設計<br/>脅威モデリング\"]\nD --> C[\"3 実装<br/>安全なコーディング・AI利用ルール\"]\nC --> B[\"4 ビルド/CI<br/>SAST・SCA・秘密情報検査\"]\nB -- \"重大な指摘なし\" --> T[\"5 テスト<br/>DAST・ファジング・認可テスト\"]\nT -- \"重大な指摘なし\" --> RL[\"6 リリース<br/>署名・SBOM・来歴\"]\nRL --> O[\"7 運用<br/>監視・脆弱性対応・更新\"]\nO -. \"学びを反映\" .-> R\nB -- \"重大な指摘\" --> G1{\"ゲート:<br/>修正するまで止める\"}\nT -- \"重大な指摘\" --> G1\nG1 --> C",
+  "d4": "flowchart TD\naccTitle: 脅威モデリングの4つの問い\naccDescr: データフローで何を作るかを整理し、STRIDEで問題を洗い出し、回避・軽減・転嫁・受容を選び、レビューと検証で十分か確認する。設計変更時は最初に戻る。\nQ1[\"問1: 何を作っているか?<br/>データフロー図を描く\"] --> Q2[\"問2: 何がうまくいかなくなりうるか?<br/>STRIDE で洗い出す\"]\nQ2 --> Q3[\"問3: それにどう対処するか?<br/>回避・軽減・転嫁・受容\"]\nQ3 --> Q4[\"問4: 十分にできたか?<br/>レビューと検証\"]\nQ4 -. \"設計が変わったら\" .-> Q1",
+  "d5": "flowchart TD\naccTitle: 監視から脆弱性対応へ\naccDescr: 兆候がなければ監視を続ける。兆候があれば影響範囲と悪用状況をトリアージし、修正・緩和と並行して報告対象か判断する。対象なら期限内に顧客や規制当局へ通知する。対応後に根本原因と再発防止をSDLCへ反映し監視へ戻る。\nM[\"監視・ログ・アラート\"] --> V{\"脆弱性/インシデントの<br/>兆候?\"}\nV -- \"いいえ\" --> M\nV -- \"はい\" --> TR[\"トリアージ<br/>影響範囲・悪用状況の確認\"]\nTR --> FX[\"修正・緩和<br/>(パッチ、設定変更、ロールバック)\"]\nTR -- \"修正・緩和と並行\" --> RP{\"報告・通知の対象か?\"}\nRP -- \"はい\" --> NT[\"期限内に通知<br/>顧客・規制当局(CRA 等)\"]\nRP -- \"いいえ\" --> RC\nFX --> RC\nNT --> RC[\"根本原因分析<br/>再発防止をSDLCへ反映\"]\nRC --> M",
+  "d6": "flowchart TD\naccTitle: AIセッションの権限と履歴の判断\naccDescr: 機密データやシステムへのアクセスと既読の機密、信頼できない入力の読み取り履歴、外部通信や状態変更の能力をそれぞれ数える。2つ以下ならログと最小権限を条件に自律動作を許可する。3つなら自律動作を禁止し、安全な遷移と新しいコンテキストで再評価するか実行ごとに人間が承認する。\nS[\"セッション履歴と権限を評価する\"] --> Q1{\"[B] 機密データへのアクセス・既読の機密、<br/>または本番等の機密システムへの<br/>アクセス・操作があるか?\"}\nQ1 -- \"はい\" --> C1[\"カウント +1\"]\nQ1 -- \"いいえ\" --> Q2\nC1 --> Q2{\"[A] 信頼できないコンテンツを<br/>読むか、既に読んだか?\"}\nQ2 -- \"はい\" --> C2[\"カウント +1\"]\nQ2 -- \"いいえ\" --> Q3\nC2 --> Q3{\"[C] 外部へ通信/<br/>状態変更できるか?\"}\nQ3 -- \"はい\" --> C3[\"カウント +1\"]\nQ3 -- \"いいえ\" --> R\nC3 --> R{\"合計は 3 か?\"}\nR -- \"いいえ(2以下)\" --> OK[\"自律動作を許可<br/>ログと権限最小化は必須\"]\nR -- \"はい(3つ全部)\" --> FIX[\"自律動作は禁止<br/>安全な遷移・新しいコンテキストで再評価<br/>または 実行ごとに人間が承認\"]",
+  "d7": "sequenceDiagram\naccTitle: サプライチェーンワームの拡散順序\naccDescr: 攻撃者が保守者アカウントやCIに侵入し、レジストリへ悪性バージョンを公開する。下流へ通常更新として配布され、インストール時スクリプトが秘密情報を盗む。盗んだ公開権限で別のパッケージを再公開し、さらに下流へ拡散する。\nparticipant A as 攻撃者\nparticipant M as 保守者アカウント/CI\nparticipant R as レジストリ(npm等)\nparticipant D as 下流の開発者/CI\nA->>M: フィッシング・CI設定の悪用で侵入\nM->>R: 悪性コード入りの新バージョンを公開\nR->>D: 通常の更新として配布\nD->>D: インストール時スクリプトが実行され秘密情報を窃取\nD->>R: 盗んだ公開権限で下流の別パッケージにも再公開\nR->>D: さらに多くの下流へ拡散",
+  "d8": "flowchart TD\naccTitle: サプライチェーン防御の6段階\naccDescr: 取り込み前に待機期間・固定・正規性を確認し、導入時にスクリプトを制限・検証する。ビルド時にCI権限とアクションのSHAを固定して隔離し、公開時に二要素認証・Trusted Publishing・署名を使う。利用時にSBOM・来歴・VEXで可視化し、事後の失効・再構築に備える。\nL1[\"1 取り込む前<br/>待機期間・ロックファイル・実在と正規性の確認\"] --> L2[\"2 取り込む時<br/>インストール時スクリプトの無効化・検証\"]\nL2 --> L3[\"3 ビルド時<br/>CI の権限最小化・SHA固定・隔離\"]\nL3 --> L4[\"4 公開時<br/>二要素認証・Trusted Publishing・署名\"]\nL4 --> L5[\"5 利用時<br/>SBOM・来歴・VEX で可視化\"]\nL5 --> L6[\"6 事後<br/>侵害時の失効・再構築の手順\"]",
+  "d9": "flowchart TD\naccTitle: 悪性パッケージ判明時の対応手順\naccDescr: 悪性バージョンの情報を得たら、ロックファイル・SBOM・ビルドログで影響を調べる。修正・緩和と並行して報告対象か判断し、対象なら期限内に顧客や規制当局へ報告・通知する。該当版をインストールしていなければ固定と待機期間を維持して監視を続ける。インストール済みなら端末・CIランナーをネットワークから隔離してジョブを停止し、安全な環境から秘密情報を全て失効・再発行する。新しい秘密情報を侵害環境へ置かず、再構築前に証拠を保全し、信頼できるイメージで再構築する。クリーンな版への更新・ロックファイル再生成・再ビルド後に侵害の痕跡を調べ、報告・通知と対応の結果を再発防止へ反映する。\nA[\"悪性バージョンの情報を入手\"] --> B[\"トリアージ・影響調査<br/>ロックファイル/SBOM/ビルドログで該当版を特定\"]\nB -- \"修正・緩和と並行\" --> RP{\"報告・通知の対象か?\"}\nRP -- \"はい\" --> I[\"期限内に報告・通知<br/>顧客/規制当局(CRA 等)\"]\nRP -- \"いいえ\" --> J\nB --> C{\"該当版を<br/>インストールしたか?\"}\nC -- \"いいえ\" --> D[\"固定/待機期間を維持し<br/>監視を継続\"]\nC -- \"はい\" --> E[\"隔離<br/>該当の端末・CIランナーをネットワークから隔離しジョブを停止\"]\nE --> F[\"安全な環境から秘密情報を全て失効・再発行<br/>npm/GitHub/クラウド/SSH/AIキー<br/>新しい秘密情報は侵害環境に配置しない\"]\nF --> G[\"隔離後、再構築前に必要な証拠を保全<br/>ログ・メモリ・ディスクイメージ等<br/>侵害端末・CIランナーを信頼できるイメージから再構築<br/>クリーンな版へ更新・ロックファイル再生成・再ビルド\"]\nG --> H[\"侵害の痕跡調査<br/>不審な公開・ワークフロー変更・外部通信\"]\nH --> J\nI --> J[\"再発防止をSDLCへ反映\"]",
+  "d10": "flowchart TD\naccTitle: PQC移行の8ステップ\naccDescr: 暗号を棚卸しし、データの寿命と重要度で優先順位を付ける。方式を差し替えられる設計にして鍵交換のハイブリッド化を先行し、署名の移行を計画する。ベンダーと依存の対応確認、性能・サイズ・互換性テストと段階展開を経て、旧暗号を廃止し継続的に見直す。\nS1[\"Step 1<br/>暗号の棚卸し(CBOM)\"] --> S2[\"Step 2<br/>データの寿命と重要度で優先順位付け\"]\nS2 --> S3[\"Step 3<br/>暗号アジリティの確保<br/>(アルゴリズムを設定で差し替え可能に)\"]\nS3 --> S4[\"Step 4<br/>鍵交換から先行<br/>TLS/VPN/メッセージングをハイブリッド化\"]\nS4 --> S5[\"Step 5<br/>署名の移行計画<br/>コード署名・証明書・ファームウェア\"]\nS5 --> S6[\"Step 6<br/>ベンダー・依存ライブラリの対応確認\"]\nS6 --> S7[\"Step 7<br/>テストと段階展開<br/>性能・サイズ・互換性\"]\nS7 --> S8[\"Step 8<br/>旧暗号の廃止と継続的な見直し\"]",
+  "d11": "%%{init: {\"flowchart\": {\"rankSpacing\": 12, \"nodeSpacing\": 24, \"padding\": 16, \"wrappingWidth\": 260}}}%%\nflowchart LR\naccTitle: 30日・60日・90日の統合ロードマップ\naccDescr: フェーズ1の0〜30日はCI権限とSHA固定、秘密情報の棚卸しと失効手順、依存固定と待機期間、スクリプト無効化、AI利用ルールに取り組む。フェーズ2の31〜60日はPR検査ゲート、認可・異常系テスト、エージェント権限、SBOMと署名を整える。フェーズ3の61〜90日は脅威モデリング、暗号棚卸し、報告を含む事故対応訓練、振り返りと次四半期計画を行う。\nsubgraph P1[\" \"]\ndirection TB\nh1[\"<b>フェーズ1: 止血</b><br/>0〜30日\"]\na1[\"CIの権限最小化と<br/>SHA固定<br/>11/09〜11/22\"]\na2[\"シークレット棚卸しと<br/>失効手順書<br/>11/09〜11/29\"]\na3[\"ロックファイル固定と<br/>待機期間設定<br/>11/16〜11/29\"]\na4[\"インストール時<br/>スクリプト無効化<br/>11/23〜11/29\"]\na5[\"AI利用ルール v1<br/>11/16〜11/29\"]\nh1 ~~~ a1 ~~~ a2 ~~~ a3 ~~~ a4 ~~~ a5\nend\nsubgraph P2[\" \"]\ndirection TB\nh2[\"<b>フェーズ2: 仕組み化</b><br/>31〜60日\"]\nb1[\"SAST・SCA・シークレット検査を<br/>PRゲート化<br/>12/09〜12/29\"]\nb2[\"認可テストと<br/>異常系テストの自動化<br/>12/09〜01/05\"]\nb3[\"エージェント権限の見直し<br/>(Rule of Two)<br/>12/14〜01/03\"]\nb4[\"SBOM自動生成と署名<br/>12/21〜01/10\"]\nh2 ~~~ b1 ~~~ b2 ~~~ b3 ~~~ b4\nend\nsubgraph P3[\" \"]\ndirection TB\nh3[\"<b>フェーズ3: 定着</b><br/>61〜90日\"]\nc1[\"脅威モデリングを<br/>設計レビューに組込む<br/>01/11〜01/31\"]\nc2[\"暗号の棚卸し(CBOM)<br/>01/11〜02/07\"]\nc3[\"インシデント対応訓練<br/>(CRA報告含む)<br/>01/25〜02/07\"]\nc4[\"振り返りと次四半期計画<br/>02/01〜02/07\"]\nh3 ~~~ c1 ~~~ c2 ~~~ c3 ~~~ c4\nend\nP1 ==> P2 ==> P3\nclassDef hd fill:transparent,stroke:transparent,color:#161B26\nclassDef t1 fill:#FFFFFF,stroke:#2E3F72,stroke-width:1.5px,color:#161B26\nclassDef t2 fill:#FFFFFF,stroke:#B8802A,stroke-width:1.5px,color:#161B26\nclassDef t3 fill:#FFFFFF,stroke:#1B6E6A,stroke-width:1.5px,color:#161B26\nclass h1,h2,h3 hd\nclass a1,a2,a3,a4,a5 t1\nclass b1,b2,b3,b4 t2\nclass c1,c2,c3,c4 t3\nstyle P1 fill:#EEF1F8,stroke:#2E3F72,stroke-width:2px\nstyle P2 fill:#FAF1DF,stroke:#B8802A,stroke-width:2px\nstyle P3 fill:#E4F1EF,stroke:#1B6E6A,stroke-width:2px"
+};
