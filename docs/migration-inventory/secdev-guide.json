@@ -1,0 +1,1255 @@
+{
+  "route": "/docs/secdev-guide",
+  "title": "ソフトウェア開発 セキュリティ完全ガイド（2026年11月版）",
+  "description": "SDLC・OWASP・AI・サプライチェーン・PQC を初学者向けにステップバイステップで解説",
+  "referenceDate": "2026-11-07",
+  "originals": {
+    "html": "8b1ae32c3216c92f2d1365767c3e285f004e2e428b7ff199b5afb67323a93a95",
+    "md": "006bb40d0d928570dac7a8e0275d4aa843e4d8e79a1a55f0af122232482ba8b0"
+  },
+  "counts": {
+    "section": 56,
+    "h1,h2,h3,h4,h5,h6": 99,
+    "table": 58,
+    "th,td": 1273,
+    "ul": 31,
+    "ol": 2,
+    "li": 127,
+    ".diagram[data-diagram]": 11,
+    "pre code": 8,
+    "input[type=checkbox]": 30,
+    "a[href]": 170,
+    "i.ti": 13,
+    ".callout": 12
+  },
+  "ids": [
+    "sidebar",
+    "nav",
+    "backdrop",
+    "menuBtn",
+    "s1",
+    "s2",
+    "s3",
+    "s4",
+    "s5",
+    "s6",
+    "s7",
+    "s8",
+    "s9",
+    "s10",
+    "s11",
+    "s12",
+    "s13",
+    "s14",
+    "s15",
+    "s16",
+    "s17",
+    "s18",
+    "s19",
+    "s20",
+    "s21",
+    "s22",
+    "s23",
+    "s24",
+    "s25",
+    "s26",
+    "s27",
+    "s28",
+    "s29",
+    "s30",
+    "s31",
+    "s32",
+    "s33",
+    "s34",
+    "s35",
+    "s36",
+    "s37",
+    "s38",
+    "s39",
+    "s40",
+    "s41",
+    "s42",
+    "s43",
+    "s44",
+    "s45",
+    "s46",
+    "s47",
+    "s48",
+    "s49",
+    "s50",
+    "s51",
+    "s52",
+    "s53",
+    "s54",
+    "s55",
+    "s56"
+  ],
+  "headings": [
+    "ソフトウェア開発 セキュリティ完全ガイド（2026年11月版）",
+    "第0章 このガイドの読み方と全体マップ",
+    "0.1 3行でわかる要点",
+    "0.2 全体マップ",
+    "0.3 レベル別おすすめ読み順",
+    "0.4 このガイドで使う3つの原則",
+    "第1章 2026年11月の脅威ランドスケープ",
+    "1.1 いま何が起きているか（5大トレンド）",
+    "1.2 数字で見る現状",
+    "1.3 攻撃者の視点: なぜ\"手前\"を狙うのか",
+    "第2章 Secure SDLC（安全な開発ライフサイクル）",
+    "2.1 Secure SDLC とは",
+    "2.2 全体フロー（セキュリティゲート付き）",
+    "2.3 参考にする\"公式の型\": NIST SSDF",
+    "2.4 ステップバイステップ: 各フェーズでやること",
+    "Step 1: 要件定義 —「何を守るか」を言葉にする",
+    "Step 2: 設計 — 脅威モデリングで\"壊れ方\"を先に考える",
+    "Step 3: 実装 — 安全なコーディングの基本ルール",
+    "Step 4: ビルド/CI — 自動チェックの\"安全網\"",
+    "Step 5: テスト — 「攻撃者として」確認する",
+    "Step 6: リリース — 「これは正規の成果物」と証明できる状態にする",
+    "Step 7: 運用 — 見つけて、直して、学ぶ",
+    "2.5 Secure SDLC セルフチェック（20問）",
+    "第3章 OWASP Top 10:2025 完全理解",
+    "3.1 OWASP Top 10 とは",
+    "3.2 2025年版の一覧と変化",
+    "3.3 カテゴリ別: 初学者向け解説と対策",
+    "A01: Broken Access Control（アクセス制御の不備）",
+    "A02: Security Misconfiguration（設定ミス）",
+    "A03: Software Supply Chain Failures（サプライチェーンの失敗）★新規",
+    "A04: Cryptographic Failures（暗号の失敗）",
+    "A05: Injection（インジェクション）",
+    "A06: Insecure Design（安全でない設計）",
+    "A07: Authentication Failures（認証の失敗）",
+    "A08: Software or Data Integrity Failures（完全性の失敗）",
+    "A09: Security Logging and Alerting Failures（ログとアラートの失敗）",
+    "A10: Mishandling of Exceptional Conditions（例外状況の不適切な処理）★新規",
+    "3.4 OWASP の関連資産（使い分け）",
+    "第4章 AI 時代のセキュリティ",
+    "4.1 A. AI が書いたコードを安全に使う",
+    "現状データ",
+    "ステップバイステップ: AI コーディング支援の安全な使い方",
+    "4.2 B. LLM を組み込んだアプリの基本",
+    "4.3 C. AI エージェントと「致命的三位一体（Lethal Trifecta）」",
+    "Meta の「Agents Rule of Two」（2025年10月31日公表）",
+    "OWASP Top 10 for Agentic Applications 2026（2025年12月9日公開）",
+    "ステップバイステップ: エージェントを安全に作る",
+    "4.4 MCP（Model Context Protocol）のセキュリティ",
+    "第5章 ソフトウェアサプライチェーン防御",
+    "5.1 サプライチェーン攻撃とは",
+    "5.2 2026 年の主な事件（時系列）",
+    "5.3 ワームはどう広がるか",
+    "5.4 防御の全体像（多層防御）",
+    "5.5 ステップバイステップ: 今日からできる 12 の対策",
+    "Step 1: 依存関係を固定する（ロックファイル）",
+    "Step 2: 「新しすぎる版」を取り込まない（待機期間 / クールダウン）",
+    "Step 3: インストール時スクリプトを無効にする",
+    "Step 4: CI（GitHub Actions）を固くする",
+    "Step 5: 公開側（メンテナ）の対策",
+    "Step 6: 秘密情報を守る・漏れても被害を小さくする",
+    "Step 7: SBOM を作る・使う（CISA 2026 年版）",
+    "Step 8: SLSA と来歴（Provenance）",
+    "Step 9: パッケージの実在と正規性の確認（AI 提案の依存を含む）",
+    "Step 10: 継続的な脆弱性監視",
+    "Step 11: 規制への備え（EU CRA）",
+    "Step 12: 侵害を知ったときの手順（インシデント対応）",
+    "5.6 サプライチェーン セルフチェック",
+    "第6章 PQC（耐量子計算機暗号）移行",
+    "6.1 なぜ今 PQC なのか（初学者向け）",
+    "6.2 NIST の標準化状況（2026年11月7日時点）",
+    "6.3 各社・各国の期限は\"NIST より早い\"ことがある",
+    "6.4 いま実際に広まっているもの",
+    "6.5 \"ハイブリッド\"か\"純粋 PQ\"か（専門家の論点）",
+    "6.6 ステップバイステップ: PQC 移行計画の作り方",
+    "Step 1: 暗号の棚卸し（CBOM: Cryptographic Bill of Materials）",
+    "Step 2: 優先順位付けの考え方",
+    "Step 3: 暗号アジリティ（入れ替えやすい設計）",
+    "Step 4: 鍵交換のハイブリッド化（先行して実施）",
+    "Step 5: 署名の移行計画",
+    "Step 6: ベンダー・OSS への確認事項",
+    "Step 7: テスト項目",
+    "Step 8: 旧暗号の廃止と継続的な見直し",
+    "6.7 開発者が「今週」できる PQC アクション",
+    "第7章 統合ロードマップ（30/60/90日）",
+    "7.1 優先順位の考え方",
+    "7.2 90日ロードマップ",
+    "7.3 役割別チェックリスト",
+    "7.4 成功の測り方（KPI の例）",
+    "第8章 補足ベストプラクティスと根拠ソース",
+    "8.1 AI・エージェント",
+    "8.2 サプライチェーン・CI/CD",
+    "8.3 SDLC・OWASP",
+    "8.4 PQC・暗号",
+    "第9章 用語ミニ辞典",
+    "情報の確度に関する注意",
+    "参考文献（URL一覧）",
+    "標準・公式機関",
+    "著名な開発者・研究者・企業の発信",
+    "解説・調査・報道"
+  ],
+  "structures": {
+    ".hero": "de66a626dcca0abeaa00d7aea0299b6e772d16dd0fbaab856c05388c57c9fcfc",
+    ".brand": "41da7ccaaef603c7051d7cb1161f7829bfa299474f0f92002d6b25cadc21a753",
+    "#nav": "9c1d90eb8f53a77b9ccfa9239cd7402e82684b609a03211b25849028c4cdda64",
+    ".footer": "d061cae7beea149ad2c9ea4ad20923d9b4e42a06ed8e1e65843422957425ff65",
+    "#s1": "bae5418be173299f89455d749915ba10269f7850d3e5fbccc92cfd1f9cf93cc0",
+    "#s2": "36df781ca3248bd503650d10d0ce29a2b5c7c6a3426ad1ee4617d7858e55e414",
+    "#s3": "7d4ad6cccb40930c2b1f5b968bdf46a2ab5e2e82791dd3a255cc3d9031fc277a",
+    "#s4": "e3ff6f5b9cdfb1940d9cfc6e4acb0857c7a2cc3e551c314ac3bc01f749a530bf",
+    "#s5": "45fcce83643d6e440892ba042fe21441e548fd8324ddaaeaa863db880ac388e9",
+    "#s6": "00629044d57d2af0041c9224d9c5e381dc15f0bff6915dd1e351f43ff71db522",
+    "#s7": "7d25eff818dd28293543bfc06f1bfa5b4475d87ca8889286c7ff15cc94f531a8",
+    "#s8": "49256b14370cd4ff4d6ae62ebc4ed6741ff303e0925a2e55160747d6f5590f7f",
+    "#s9": "1a65824a66455a4dc0138f1ab5bdd71f9acb42515e70241320db1cb221647df7",
+    "#s10": "222f45740d7a247767bc333c551fca2402849a2752797c2eed9318cbc53f1db0",
+    "#s11": "9536bdfba8989ff6b51a74ba26d2e1fcee8d369fa20a506e87f53af607743aab",
+    "#s12": "a5b2666b014e339a6f8ae6647961e9a30cc020ebfc736c9d62e3214c813728ad",
+    "#s13": "0a934adb7b8bbb9e3876cf450e2d073ede02d821e0fe28c2b19f430b43bd24f4",
+    "#s14": "e111e0c8a6278890562515333c4b18125acdf56f651f944d5e1e2510afc80714",
+    "#s15": "530e5b2365120b78a4d6495a039eacb9932f30e115aeba239a1179e1264f687e",
+    "#s16": "a3ca570068ad7fe614e7a934d7f57f715980fff9920341cce9c5ec521c35e6e3",
+    "#s17": "46b9127dbbcce53c6d11302ef08fd42e15d17a13c1f082244a0ef867817961c6",
+    "#s18": "e38fcd3068b85c80d5bf31ea2f8fbe3ba7b769cb1018363948b9c1bb327aa0e7",
+    "#s19": "64f9a1b3747c644afa820d925ca21d6c07803373038f8f5094f53a37bd13217b",
+    "#s20": "e193239b26536d629030b214a3b483506be3a3a55b11ddc5af1906fb5af68add",
+    "#s21": "2a2842d6111989c4d0add0579da120c02d2e97e586ae306e1f6e9b90e80f4316",
+    "#s22": "eaa6c457629c9d586dc4949a1d62d115041ad8fd7f3d9440b64b0e748f578f5c",
+    "#s23": "1f89d468ae33a155568daa59c8008936203ebcb05f85ec898b2ec9ce7ac5567c",
+    "#s24": "35cc45e9d3e47b1ef1a6c700edb1825f844f955bb6e8e4f29cf7a9a3ea26c0e8",
+    "#s25": "7d9b3d64bfe29f33fba2b04ee1b7f1daa5940df326acc294cbe38c0e73a3fcc1",
+    "#s26": "c1ac8e586052dce26a8940d48756ca67087230a5f44c0dab5c2b382eb5debed4",
+    "#s27": "93e57f56246052508e379e56e511cc9b0d079c050fd7a8229fd3c4c5d3804d29",
+    "#s28": "628effdd3e2fa50b035f10eca1935a9174882bc6acbc7b66947ce766522721e7",
+    "#s29": "be91d924708316ef9406f8de277d099bc161f766c1774ee34fe4264a82d8ef79",
+    "#s30": "6f0c8562ec3378b95595041dd4f3fc0d5d79598f349bbb3a2f79612730ab4acc",
+    "#s31": "101eb833225b289ce859066844762473bea4714c0787670d5654ef250f93e062",
+    "#s32": "b08044af557f8adc1c20cbccda292d8a0c75f72389d5ce826d7fe8bd85ed8f60",
+    "#s33": "834baf7fde6adaf24bf2e95eb0ca1129d6e8718c6f53345d16715dc2a3ad66ee",
+    "#s34": "c5788eaa85fb89419245c57d8338d05c1442bc0003fbd61c9ae667ffa5bd19d8",
+    "#s35": "4e03009ee167b8e081e15da421aaccbee05145580a86b077f43a1dd9191437ae",
+    "#s36": "03ed54daddfaac156d6b45d5f25715c8a9af652fc92124284c3f4339449c8e8e",
+    "#s37": "f494b00ea9043dd6627c8c5b6fe30fd0025cc35bb856e4418bfdf183c6dc31c6",
+    "#s38": "383e2315d7efa196459239a9862d30a3e28d78254acdd48280c3e057ef4d3fce",
+    "#s39": "28bf6746016c46ecf469948985c38b696f501bd898c2df31070cec57b03bec06",
+    "#s40": "f9adc141de75bf921204ca7d2658dda59b88019d6fa07661390cb30fde56a54b",
+    "#s41": "3e080e5864000f2da886b053ae2c730d9319794f11de7387704a4af7fec6dd92",
+    "#s42": "50bcea8f5f9e4d63a26a576df1a97a55b6965348fd39047aa1e55040cf0e6056",
+    "#s43": "bcbb12b30be274d5b746f554c0d5456d975bfb7abe0341a0ddf1828a9006b846",
+    "#s44": "f208ff1f495f715d252ec0b309249819055fffd9388012ac7259fd3bb6a928ba",
+    "#s45": "b8c64ff2ad28239f93d23b19469215f265b5020437fdcd000edda7b815e16e5f",
+    "#s46": "2958c13cc358d530a84dff8acc8ec48fd62303ce935139ae7c7926de3e65085d",
+    "#s47": "29812ba477c6b6fcee5b8dd50ea85180f087c2a88312775a916c69ebc7684786",
+    "#s48": "03770ef0df63f9f2ab6beb072a259a7ac76d60a8fa2eb48744bb04048d42f41d",
+    "#s49": "f69c2975367d771edd597af8a3f82339cfa16d5db90a6156d57b688d01b7ed8f",
+    "#s50": "3217b6371cca4c28d99c3bc709114b20de27113ecc733e85a5b4ef1a681ad003",
+    "#s51": "f7c7a33c17fd03c779b2f265ec029df48f7e8b7b1986cbbb7b997f8d41a3f85f",
+    "#s52": "04c8125a82a8cfee490bfd3351ed5e28ae673d09f7550e8129e44e78e664257d",
+    "#s53": "6e1844b9765392bc33c487b6d9b346b3b7d215e88263800859ce38a743cddd57",
+    "#s54": "09b7c494253186e025595ebab8bc548df2230e66c93c6a681e93e9d1f5cb4e17",
+    "#s55": "6f932dd469754aa51874b4d4b361e942076351218921279bb431204c941c4256",
+    "#s56": "8496076ba9107660679e2a26f32d13d6b4a5fca1ccdf128e7eee3855b45d3d2b"
+  },
+  "diagrams": {
+    "d1": "0e42079a80cf76383efd9e92eb9056a687df419c550cfc9b82239d5c2ee71470",
+    "d2": "fff17717523e2e3d08e99d566eb3657597cc1e7845e723ae53b07604dd7d09cc",
+    "d3": "e4da73c4294a759910c7c7323028054602ff91ebcacaf2247ad53c75d1cf7306",
+    "d4": "48831cf12867cd3ee1d79b8801498bdbd6b0f56f1acb2bfd83ad1542c234435b",
+    "d5": "68fb34b6f246cf5b7f454c8b02291c07ed26b375061f8dac7c38bce9d9c9730a",
+    "d6": "b1cb1f288557ded5818db8cb7f4ffc07ab00890af9f2ca9240b567e1b77844f6",
+    "d7": "5f9e285901a7132337cba7dec2d4076813ed3ce05fc8d2dff2c74db481e52ef0",
+    "d8": "c8036e4a5feb0639131a00c475979a70b6ceab048186cd5e8fad7ec1deff067a",
+    "d9": "526ab08bff64696e6157eb8d9a1de22fc2bbb097f2212166de5dcb05a6d9c42d",
+    "d10": "e14769cf2188f161f60fd69b932218004ee9bdb713a6789483b8c27a49aff70d",
+    "d11": "80b066675a09937c50182838b69fd0fc623850ac5f8229858112684a9036b9ff"
+  },
+  "icons": {
+    "ti ti-menu-2": 1,
+    "ti ti-info-circle": 8,
+    "ti ti-external-link": 1,
+    "ti ti-bulb": 3
+  },
+  "status": "inventory-recorded",
+  "cssRules": [
+    {
+      "selector": ":root",
+      "ancestry": "",
+      "declarations": [
+        "--color-paper:#F6F7F9",
+        "--color-ink:#161B26",
+        "--color-indigo:#2E3F72",
+        "--color-gold:#B8802A",
+        "--color-forest:#1B6E6A",
+        "--color-plum:#8C3A5C",
+        "--surface:#FFFFFF",
+        "--ink-2:#3A4358",
+        "--ink-3:#515B72",
+        "--border:#D5DAE5",
+        "--border-strong:#B7C0D2",
+        "--tint-indigo:#EEF1F8",
+        "--tint-gold:#FAF1DF",
+        "--tint-forest:#E4F1EF",
+        "--tint-plum:#F6E9EF",
+        "--gold-ink:#7A5212",
+        "--forest-ink:#14524F",
+        "--plum-ink:#6E2B47",
+        "--sidebar-w:288px",
+        "--font-serif:\"Source Serif 4\",\"Noto Serif JP\",\"Hiragino Mincho ProN\",\"Yu Mincho\",Georgia,serif",
+        "--font-sans:\"Noto Sans JP\",\"Hiragino Sans\",\"Hiragino Kaku Gothic ProN\",\"Yu Gothic\",Meiryo,system-ui,-apple-system,\"Segoe UI\",sans-serif",
+        "--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace",
+        "--radius-md:8px",
+        "--radius-lg:12px"
+      ]
+    },
+    {
+      "selector": "*",
+      "ancestry": "",
+      "declarations": [
+        "box-sizing:border-box"
+      ]
+    },
+    {
+      "selector": "html",
+      "ancestry": "",
+      "declarations": [
+        "font-size:16px",
+        "scroll-behavior:smooth",
+        "scroll-padding-top:24px",
+        "-webkit-text-size-adjust:100%"
+      ]
+    },
+    {
+      "selector": "body",
+      "ancestry": "",
+      "declarations": [
+        "margin:0",
+        "background:var(--color-paper)",
+        "color:var(--color-ink)",
+        "font-family:var(--font-sans)",
+        "font-size:1rem",
+        "line-height:1.75",
+        "overflow-wrap:anywhere"
+      ]
+    },
+    {
+      "selector": "a",
+      "ancestry": "",
+      "declarations": [
+        "color:var(--color-indigo)",
+        "text-decoration:underline",
+        "text-underline-offset:3px"
+      ]
+    },
+    {
+      "selector": "a:hover",
+      "ancestry": "",
+      "declarations": [
+        "color:var(--color-ink)"
+      ]
+    },
+    {
+      "selector": ":focus-visible",
+      "ancestry": "",
+      "declarations": [
+        "outline:2px solid var(--color-indigo)",
+        "outline-offset:2px",
+        "border-radius:4px"
+      ]
+    },
+    {
+      "selector": ".sidebar",
+      "ancestry": "",
+      "declarations": [
+        "position:fixed",
+        "top:0",
+        "left:0",
+        "bottom:0",
+        "width:var(--sidebar-w)",
+        "background:var(--surface)",
+        "border-right:1px solid var(--border)",
+        "overflow-y:auto",
+        "z-index:50",
+        "padding:0 0 32px"
+      ]
+    },
+    {
+      "selector": ".brand",
+      "ancestry": "",
+      "declarations": [
+        "display:flex",
+        "gap:12px",
+        "align-items:center",
+        "padding:20px 20px 16px",
+        "border-bottom:1px solid var(--border)",
+        "position:sticky",
+        "top:0",
+        "background:var(--surface)",
+        "z-index:2"
+      ]
+    },
+    {
+      "selector": ".brand svg",
+      "ancestry": "",
+      "declarations": [
+        "flex:none",
+        "width:44px",
+        "height:44px"
+      ]
+    },
+    {
+      "selector": ".brand-name",
+      "ancestry": "",
+      "declarations": [
+        "font-family:var(--font-serif)",
+        "font-weight:600",
+        "font-size:1.25rem",
+        "line-height:1.2",
+        "color:var(--color-indigo)"
+      ]
+    },
+    {
+      "selector": ".brand-sub",
+      "ancestry": "",
+      "declarations": [
+        "font-size:1rem",
+        "line-height:1.4",
+        "color:var(--ink-3)"
+      ]
+    },
+    {
+      "selector": ".sidebar nav",
+      "ancestry": "",
+      "declarations": [
+        "padding:12px 12px 0"
+      ]
+    },
+    {
+      "selector": ".nav-h1",
+      "ancestry": "",
+      "declarations": [
+        "display:block",
+        "padding:8px 10px",
+        "font-weight:500",
+        "font-size:1rem",
+        "line-height:1.5",
+        "color:var(--color-ink)",
+        "text-decoration:none",
+        "border-radius:var(--radius-md)",
+        "background:var(--tint-indigo)",
+        "margin-top:8px"
+      ]
+    },
+    {
+      "selector": ".nav-h1:hover",
+      "ancestry": "",
+      "declarations": [
+        "background:#E1E7F5"
+      ]
+    },
+    {
+      "selector": ".sidebar nav ul",
+      "ancestry": "",
+      "declarations": [
+        "list-style:none",
+        "margin:4px 0 0",
+        "padding:0"
+      ]
+    },
+    {
+      "selector": ".sidebar nav li",
+      "ancestry": "",
+      "declarations": [
+        "padding-left:0",
+        "margin:0"
+      ]
+    },
+    {
+      "selector": ".sidebar nav li::before",
+      "ancestry": "",
+      "declarations": [
+        "content:none"
+      ]
+    },
+    {
+      "selector": ".sidebar nav li a",
+      "ancestry": "",
+      "declarations": [
+        "display:block",
+        "padding:6px 10px 6px 14px",
+        "font-size:1rem",
+        "line-height:1.5",
+        "color:var(--ink-2)",
+        "text-decoration:none",
+        "border-left:3px solid transparent",
+        "border-radius:0 var(--radius-md) var(--radius-md) 0"
+      ]
+    },
+    {
+      "selector": ".sidebar nav li a:hover",
+      "ancestry": "",
+      "declarations": [
+        "background:var(--color-paper)",
+        "color:var(--color-ink)"
+      ]
+    },
+    {
+      "selector": ".sidebar nav a.active",
+      "ancestry": "",
+      "declarations": [
+        "border-left-color:var(--color-gold)",
+        "background:var(--tint-gold)",
+        "color:var(--color-ink)",
+        "font-weight:500"
+      ]
+    },
+    {
+      "selector": ".menu-btn",
+      "ancestry": "",
+      "declarations": [
+        "display:none",
+        "position:fixed",
+        "right:20px",
+        "bottom:20px",
+        "z-index:70",
+        "width:56px",
+        "height:56px",
+        "border-radius:50%",
+        "border:1px solid var(--color-indigo)",
+        "background:var(--color-indigo)",
+        "color:var(--surface)",
+        "font-size:1.5rem",
+        "cursor:pointer",
+        "align-items:center",
+        "justify-content:center"
+      ]
+    },
+    {
+      "selector": ".menu-btn:hover",
+      "ancestry": "",
+      "declarations": [
+        "background:var(--color-ink)"
+      ]
+    },
+    {
+      "selector": ".backdrop",
+      "ancestry": "",
+      "declarations": [
+        "display:none",
+        "position:fixed",
+        "inset:0",
+        "background:rgba(22,27,38,.45)",
+        "z-index:55"
+      ]
+    },
+    {
+      "selector": ".layout",
+      "ancestry": "",
+      "declarations": [
+        "display:block"
+      ]
+    },
+    {
+      "selector": "main",
+      "ancestry": "",
+      "declarations": [
+        "margin-left:var(--sidebar-w)",
+        "padding:0 48px 96px"
+      ]
+    },
+    {
+      "selector": ".hero",
+      "ancestry": "",
+      "declarations": [
+        "padding:56px 0 32px",
+        "border-bottom:1px solid var(--border)",
+        "margin-bottom:8px"
+      ]
+    },
+    {
+      "selector": ".eyebrow",
+      "ancestry": "",
+      "declarations": [
+        "display:inline-block",
+        "padding:2px 12px",
+        "border:1px solid var(--color-gold)",
+        "border-radius:999px",
+        "color:var(--gold-ink)",
+        "background:var(--tint-gold)",
+        "font-weight:500",
+        "margin-bottom:16px"
+      ]
+    },
+    {
+      "selector": ".hero h1",
+      "ancestry": "",
+      "declarations": [
+        "font-family:var(--font-serif)",
+        "font-weight:600",
+        "font-size:2.25rem",
+        "line-height:1.3",
+        "margin:0 0 16px",
+        "color:var(--color-indigo)"
+      ]
+    },
+    {
+      "selector": ".hero>p",
+      "ancestry": "",
+      "declarations": [
+        "font-size:1.125rem",
+        "color:var(--ink-2)",
+        "margin:0 0 24px"
+      ]
+    },
+    {
+      "selector": "section",
+      "ancestry": "",
+      "declarations": [
+        "padding-top:8px"
+      ]
+    },
+    {
+      "selector": ".chapter",
+      "ancestry": "",
+      "declarations": [
+        "margin-top:72px"
+      ]
+    },
+    {
+      "selector": ".chapter>h1",
+      "ancestry": "",
+      "declarations": [
+        "font-family:var(--font-serif)",
+        "font-weight:600",
+        "font-size:1.75rem",
+        "line-height:1.35",
+        "margin:0 0 16px",
+        "padding:20px 24px",
+        "background:var(--color-indigo)",
+        "color:var(--surface)",
+        "border-radius:var(--radius-lg)",
+        "border-bottom:4px solid var(--color-gold)"
+      ]
+    },
+    {
+      "selector": ".sec",
+      "ancestry": "",
+      "declarations": [
+        "margin-top:48px"
+      ]
+    },
+    {
+      "selector": ".sec>h2",
+      "ancestry": "",
+      "declarations": [
+        "font-family:var(--font-serif)",
+        "font-weight:600",
+        "font-size:1.5rem",
+        "line-height:1.4",
+        "margin:0 0 16px",
+        "padding:0 0 10px",
+        "border-bottom:2px solid var(--color-indigo)"
+      ]
+    },
+    {
+      "selector": "h3",
+      "ancestry": "",
+      "declarations": [
+        "font-size:1.1875rem",
+        "font-weight:500",
+        "line-height:1.5",
+        "margin:32px 0 12px",
+        "padding-left:12px",
+        "border-left:4px solid var(--color-gold)"
+      ]
+    },
+    {
+      "selector": "p",
+      "ancestry": "",
+      "declarations": [
+        "margin:0 0 16px"
+      ]
+    },
+    {
+      "selector": "strong",
+      "ancestry": "",
+      "declarations": [
+        "font-weight:500",
+        "color:var(--color-indigo)"
+      ]
+    },
+    {
+      "selector": "em",
+      "ancestry": "",
+      "declarations": [
+        "font-style:italic"
+      ]
+    },
+    {
+      "selector": "ul,ol",
+      "ancestry": "",
+      "declarations": [
+        "margin:0 0 16px",
+        "padding:0",
+        "list-style:none"
+      ]
+    },
+    {
+      "selector": "ul>li",
+      "ancestry": "",
+      "declarations": [
+        "position:relative",
+        "padding-left:22px",
+        "margin:6px 0"
+      ]
+    },
+    {
+      "selector": "ul>li::before",
+      "ancestry": "",
+      "declarations": [
+        "content:\"\"",
+        "position:absolute",
+        "left:5px",
+        "top:.8em",
+        "width:7px",
+        "height:7px",
+        "border-radius:50%",
+        "background:var(--color-indigo)"
+      ]
+    },
+    {
+      "selector": "ol",
+      "ancestry": "",
+      "declarations": [
+        "counter-reset:n"
+      ]
+    },
+    {
+      "selector": "ol>li",
+      "ancestry": "",
+      "declarations": [
+        "counter-increment:n",
+        "position:relative",
+        "padding-left:44px",
+        "margin:10px 0"
+      ]
+    },
+    {
+      "selector": "ol>li::before",
+      "ancestry": "",
+      "declarations": [
+        "content:counter(n)",
+        "position:absolute",
+        "left:0",
+        "top:1px",
+        "width:28px",
+        "height:28px",
+        "border-radius:50%",
+        "background:var(--color-indigo)",
+        "color:var(--surface)",
+        "font-weight:500",
+        "line-height:28px",
+        "text-align:center"
+      ]
+    },
+    {
+      "selector": "code",
+      "ancestry": "",
+      "declarations": [
+        "font-family:var(--font-mono)",
+        "font-size:1rem",
+        "background:var(--tint-indigo)",
+        "color:var(--color-indigo)",
+        "padding:1px 6px",
+        "border-radius:4px"
+      ]
+    },
+    {
+      "selector": "pre",
+      "ancestry": "",
+      "declarations": [
+        "margin:0 0 24px",
+        "padding:16px 20px",
+        "background:var(--surface)",
+        "border:1px solid var(--border)",
+        "border-radius:var(--radius-lg)",
+        "overflow-x:auto",
+        "line-height:1.6"
+      ]
+    },
+    {
+      "selector": "pre code,pre code.hljs",
+      "ancestry": "",
+      "declarations": [
+        "background:transparent",
+        "padding:0",
+        "color:var(--color-ink)",
+        "font-size:1rem",
+        "overflow-wrap:normal"
+      ]
+    },
+    {
+      "selector": ".table-wrap",
+      "ancestry": "",
+      "declarations": [
+        "overflow-x:auto",
+        "margin:0 0 24px",
+        "border:1px solid var(--border)",
+        "border-radius:var(--radius-lg)",
+        "background:var(--surface)"
+      ]
+    },
+    {
+      "selector": "table",
+      "ancestry": "",
+      "declarations": [
+        "width:100%",
+        "border-collapse:collapse",
+        "font-size:1rem",
+        "line-height:1.6"
+      ]
+    },
+    {
+      "selector": "th,td",
+      "ancestry": "",
+      "declarations": [
+        "padding:10px 16px",
+        "text-align:left",
+        "vertical-align:top",
+        "border-bottom:1px solid var(--border)"
+      ]
+    },
+    {
+      "selector": "th",
+      "ancestry": "",
+      "declarations": [
+        "background:var(--tint-indigo)",
+        "color:var(--color-indigo)",
+        "font-weight:500",
+        "white-space:nowrap"
+      ]
+    },
+    {
+      "selector": "tbody tr:last-child td",
+      "ancestry": "",
+      "declarations": [
+        "border-bottom:0"
+      ]
+    },
+    {
+      "selector": "tbody tr:nth-child(even) td",
+      "ancestry": "",
+      "declarations": [
+        "background:#FAFBFD"
+      ]
+    },
+    {
+      "selector": "td a",
+      "ancestry": "",
+      "declarations": [
+        "word-break:break-all"
+      ]
+    },
+    {
+      "selector": "td:first-child",
+      "ancestry": "",
+      "declarations": [
+        "min-width:7em"
+      ]
+    },
+    {
+      "selector": "table.num td:first-child,table.num th:first-child",
+      "ancestry": "",
+      "declarations": [
+        "min-width:2.5em"
+      ]
+    },
+    {
+      "selector": ".callout",
+      "ancestry": "",
+      "declarations": [
+        "margin:24px 0",
+        "border:1px solid var(--border)",
+        "border-left-width:5px",
+        "border-radius:var(--radius-lg)",
+        "background:var(--surface)",
+        "overflow:hidden"
+      ]
+    },
+    {
+      "selector": ".callout-title",
+      "ancestry": "",
+      "declarations": [
+        "display:flex",
+        "align-items:center",
+        "gap:10px",
+        "padding:12px 20px",
+        "font-weight:500",
+        "line-height:1.4"
+      ]
+    },
+    {
+      "selector": ".callout-title i",
+      "ancestry": "",
+      "declarations": [
+        "font-size:1.375rem",
+        "flex:none"
+      ]
+    },
+    {
+      "selector": ".callout-body",
+      "ancestry": "",
+      "declarations": [
+        "padding:16px 20px 4px",
+        "border-top:1px solid var(--border)",
+        "background:var(--surface)"
+      ]
+    },
+    {
+      "selector": ".callout.note",
+      "ancestry": "",
+      "declarations": [
+        "border-left-color:var(--color-plum)"
+      ]
+    },
+    {
+      "selector": ".callout.note .callout-title",
+      "ancestry": "",
+      "declarations": [
+        "background:var(--tint-plum)",
+        "color:var(--plum-ink)"
+      ]
+    },
+    {
+      "selector": ".callout.practice",
+      "ancestry": "",
+      "declarations": [
+        "border-left-color:var(--color-gold)"
+      ]
+    },
+    {
+      "selector": ".callout.practice .callout-title",
+      "ancestry": "",
+      "declarations": [
+        "background:var(--tint-gold)",
+        "color:var(--gold-ink)"
+      ]
+    },
+    {
+      "selector": ".callout.source",
+      "ancestry": "",
+      "declarations": [
+        "border-left-color:var(--color-forest)"
+      ]
+    },
+    {
+      "selector": ".callout.source .callout-title",
+      "ancestry": "",
+      "declarations": [
+        "background:var(--tint-forest)",
+        "color:var(--forest-ink)"
+      ]
+    },
+    {
+      "selector": ".diagram",
+      "ancestry": "",
+      "declarations": [
+        "display:flex",
+        "justify-content:center",
+        "align-items:flex-start",
+        "margin:24px 0",
+        "padding:24px",
+        "background:var(--surface)",
+        "border:1px solid var(--border)",
+        "border-radius:var(--radius-lg)",
+        "min-height:96px",
+        "overflow-x:auto"
+      ]
+    },
+    {
+      "selector": ".diagram svg",
+      "ancestry": "",
+      "declarations": [
+        "flex:0 1 auto",
+        "max-width:100%",
+        "height:auto",
+        "overflow:visible"
+      ]
+    },
+    {
+      "selector": ".diagram-error",
+      "ancestry": "",
+      "declarations": [
+        "margin:0",
+        "white-space:pre-wrap",
+        "font-family:var(--font-mono)",
+        "font-size:1rem",
+        "color:var(--plum-ink)"
+      ]
+    },
+    {
+      "selector": "ul.checklist",
+      "ancestry": "",
+      "declarations": [
+        "counter-reset:c"
+      ]
+    },
+    {
+      "selector": "ul.checklist>li",
+      "ancestry": "",
+      "declarations": [
+        "padding:0",
+        "margin:10px 0"
+      ]
+    },
+    {
+      "selector": "ul.checklist>li::before",
+      "ancestry": "",
+      "declarations": [
+        "content:none"
+      ]
+    },
+    {
+      "selector": ".checklist label",
+      "ancestry": "",
+      "declarations": [
+        "display:flex",
+        "gap:14px",
+        "align-items:flex-start",
+        "padding:12px 16px",
+        "border:1px solid var(--border)",
+        "border-radius:var(--radius-md)",
+        "background:var(--surface)",
+        "cursor:pointer"
+      ]
+    },
+    {
+      "selector": ".checklist label:hover",
+      "ancestry": "",
+      "declarations": [
+        "border-color:var(--border-strong)"
+      ]
+    },
+    {
+      "selector": ".ck-n",
+      "ancestry": "",
+      "declarations": [
+        "flex:none",
+        "width:28px",
+        "height:28px",
+        "border-radius:50%",
+        "background:var(--color-indigo)",
+        "color:var(--surface)",
+        "font-weight:500",
+        "line-height:28px",
+        "text-align:center"
+      ]
+    },
+    {
+      "selector": ".ck-n::before",
+      "ancestry": "",
+      "declarations": [
+        "counter-increment:c",
+        "content:counter(c)"
+      ]
+    },
+    {
+      "selector": ".checklist input",
+      "ancestry": "",
+      "declarations": [
+        "appearance:none",
+        "-webkit-appearance:none",
+        "flex:none",
+        "position:relative",
+        "width:24px",
+        "height:24px",
+        "margin:2px 0 0",
+        "border:2px solid var(--color-indigo)",
+        "border-radius:6px",
+        "background:var(--surface)",
+        "cursor:pointer"
+      ]
+    },
+    {
+      "selector": ".checklist input:checked",
+      "ancestry": "",
+      "declarations": [
+        "background:var(--color-forest)",
+        "border-color:var(--color-forest)"
+      ]
+    },
+    {
+      "selector": ".checklist input:checked::after",
+      "ancestry": "",
+      "declarations": [
+        "content:\"\"",
+        "position:absolute",
+        "left:6px",
+        "top:1px",
+        "width:6px",
+        "height:12px",
+        "border:solid var(--surface)",
+        "border-width:0 3px 3px 0",
+        "transform:rotate(45deg)"
+      ]
+    },
+    {
+      "selector": ".ck-text",
+      "ancestry": "",
+      "declarations": [
+        "flex:1 1 auto",
+        "min-width:0"
+      ]
+    },
+    {
+      "selector": ".checklist li:has(input:checked) label",
+      "ancestry": "",
+      "declarations": [
+        "background:var(--tint-forest)",
+        "border-color:var(--color-forest)"
+      ]
+    },
+    {
+      "selector": ".checklist li:has(input:checked) .ck-text",
+      "ancestry": "",
+      "declarations": [
+        "text-decoration:line-through",
+        "color:var(--ink-3)"
+      ]
+    },
+    {
+      "selector": ".footer",
+      "ancestry": "",
+      "declarations": [
+        "margin-top:64px",
+        "padding-top:24px",
+        "border-top:1px solid var(--border)",
+        "color:var(--ink-3)"
+      ]
+    },
+    {
+      "selector": ".sidebar",
+      "ancestry": "media (max-width:1024px)",
+      "declarations": [
+        "transform:translateX(-100%)",
+        "transition:transform .25s ease",
+        "width:min(320px,86vw)",
+        "z-index:60"
+      ]
+    },
+    {
+      "selector": ".sidebar.open",
+      "ancestry": "media (max-width:1024px)",
+      "declarations": [
+        "transform:translateX(0)"
+      ]
+    },
+    {
+      "selector": ".backdrop.show",
+      "ancestry": "media (max-width:1024px)",
+      "declarations": [
+        "display:block"
+      ]
+    },
+    {
+      "selector": ".menu-btn",
+      "ancestry": "media (max-width:1024px)",
+      "declarations": [
+        "display:flex"
+      ]
+    },
+    {
+      "selector": "main",
+      "ancestry": "media (max-width:1024px)",
+      "declarations": [
+        "margin-left:0",
+        "padding:0 24px 112px"
+      ]
+    },
+    {
+      "selector": ".hero",
+      "ancestry": "media (max-width:1024px)",
+      "declarations": [
+        "padding-top:40px"
+      ]
+    },
+    {
+      "selector": ".hero h1",
+      "ancestry": "media (max-width:1024px)",
+      "declarations": [
+        "font-size:1.875rem"
+      ]
+    },
+    {
+      "selector": ".chapter>h1",
+      "ancestry": "media (max-width:1024px)",
+      "declarations": [
+        "font-size:1.5rem",
+        "padding:16px 18px"
+      ]
+    },
+    {
+      "selector": ".sec>h2",
+      "ancestry": "media (max-width:1024px)",
+      "declarations": [
+        "font-size:1.3125rem"
+      ]
+    },
+    {
+      "selector": "main",
+      "ancestry": "media (max-width:520px)",
+      "declarations": [
+        "padding:0 16px 112px"
+      ]
+    },
+    {
+      "selector": ".diagram",
+      "ancestry": "media (max-width:520px)",
+      "declarations": [
+        "padding:12px",
+        "justify-content:flex-start"
+      ]
+    },
+    {
+      "selector": ".diagram svg",
+      "ancestry": "media (max-width:520px)",
+      "declarations": [
+        "max-width:none",
+        "flex-shrink:0"
+      ]
+    },
+    {
+      "selector": "th,td",
+      "ancestry": "media (max-width:520px)",
+      "declarations": [
+        "padding:8px 12px"
+      ]
+    },
+    {
+      "selector": ".checklist label",
+      "ancestry": "media (max-width:520px)",
+      "declarations": [
+        "padding:10px 12px"
+      ]
+    },
+    {
+      "selector": "html",
+      "ancestry": "media (prefers-reduced-motion:reduce)",
+      "declarations": [
+        "scroll-behavior:auto"
+      ]
+    },
+    {
+      "selector": ".sidebar",
+      "ancestry": "media (prefers-reduced-motion:reduce)",
+      "declarations": [
+        "transition:none"
+      ]
+    }
+  ],
+  "archive": {
+    "html": "archive/security-guides/Software-security-complete-guide-2026-11.html",
+    "md": "archive/security-guides/Software-security-complete-guide-2026-11.md"
+  },
+  "verification": {
+    "date": "2026-12-20",
+    "buildExecuted": false,
+    "visualReviewByUser": "pending"
+  }
+}
