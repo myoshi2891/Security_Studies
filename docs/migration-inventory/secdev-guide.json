@@ -266,7 +266,7 @@
     "ti ti-external-link": 1,
     "ti ti-bulb": 3
   },
-  "status": "inventory-recorded",
+  "status": "archived-and-verified",
   "cssRules": [
     {
       "selector": ":root",
@@ -1250,6 +1250,12 @@
   "verification": {
     "date": "2026-12-20",
     "buildExecuted": false,
-    "visualReviewByUser": "pending"
+    "visualReviewByUser": "pending",
+    "fullSuite": { "pass": 3485, "skip": 0, "fail": 0, "files": 382, "expects": 590981 },
+    "dedicatedSuite": { "pass": 163, "skip": 0, "fail": 0, "files": 11, "expects": 3721 },
+    "archiveFreeWorktree": { "pass": 89, "skip": 74, "fail": 0, "files": 11, "expects": 2337 },
+    "playwright": { "conditions": 10, "comparedElementsPerCondition": 2337, "hoveredCells": 1273, "diagrams": 11, "checkboxes": 30, "pageErrors": 0 },
+    "lint": "pass",
+    "typeCheck": "pass"
   }
 }

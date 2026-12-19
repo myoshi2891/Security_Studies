@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Updated 2026-11-12
+Updated 2026-12-20
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
@@ -595,3 +595,6 @@ CSSLPデザイン改善: 第13章の全10問を番号・設問・40選択肢に�
 
 
 2026-11-12 SCS最終検証完了: 全体3317成功/0skip/0失敗（369ファイル、587,139 expect）。専用221件/11ファイル成功、原本なし118成功/103skip/0失敗。修正後のChrome5幅×明暗10条件は各1456要素の構文配色/丸点/番号/カウンターと全865セルのホバーが原本一致、図/操作も成功・pageErrors0。共有highlighter干渉はRed eb20542→Green 15fa8ebで解消。npm test・npm run lint・npm run types:check成功。原本HTML/Markdownの両SHA-256は不変。ビルド禁止/未実行、目視はユーザー担当/未確認、push・公開未実施。
+
+
+2026-12-20 secdev-guide 2026年11月版HTML置換完了: `/docs/secdev-guide` を `Software-security-complete-guide-2026-11.html`（情報基準日 2026年11月7日）の本文・構成・デザインへ置換。全56節・99見出し・58表1,273セル・11図・8コード（5言語・専用 `core.newInstance()` 分離）・12コールアウト・13ローカルSVGアイコン・31ul/2ol/127li・2チェックリスト30項目・170リンク・フッターを保持。専用163件/11ファイル成功（3,721 expect）、原本なしCI隔離環境89成功/74skip/0失敗（2,337 expect）。Playwright Chromium 5幅×明暗10条件で各2,337要素の計算済みスタイル・疑似要素・全1,273セルホバー差分0、375/1440px×明暗で11図の実SVG描画/自然幅/中央寄せ/左右到達・30チェック・目次・共通ナビ・検索・reduced-motion成功（`pageErrors: []`）。原本HTML/Markdownは `archive/security-guides/` へ両SHA-256一致で保存済み（Git管理外）。検索44ページ・99見出し同期。ロジック149/149（従来145＋GuideRuntime/GuideCode/GuideIcon/MermaidFigureの4）。全体3,485成功/0skip/0失敗（382ファイル、590,981 expect）。`npm test`・`npm run lint`・`npm run types:check` 成功。台帳: `docs/migration-inventory/secdev-guide.json`。確認表: `docs/migration-inventory/secdev-guide-review.md`。npm使用、ビルド禁止/未実行、目視はユーザー担当/未確認、push・公開未実施。

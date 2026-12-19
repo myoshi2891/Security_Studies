@@ -1,6 +1,6 @@
 # Security Studies — Progress Tracker
 
-> **最終更新**: 2026-11-12（レビュー7件修正・関連354件成功・全3322テスト定義）
+> **最終更新**: 2026-12-20（`/docs/secdev-guide` 2026年11月版HTML置換・原本アーカイブ・全体3485件成功・382ファイル）
 > **ブランチ**: `dev` → `main` マージ済み (#34)
 > **デプロイ**: Netlify 自動デプロイ（`main` push トリガー）
 
@@ -12,17 +12,28 @@
 
 | 指標 | 状態 | 詳細 |
 |---|---|---|
-| テストケース総数 | **3322定義** | 今回は関連354成功/0失敗（23ファイル、7274 expect）。前回全体3317成功/0skip/0失敗（369ファイル、587139 expect）。全体再実行は今回未実施。 |
-| テストファイル数 | **371ファイル** | 原本比較・ページ移行・配色回帰を含む |
-| File Unit Coverage | **145/145 (100%)** | 従来141＋SCSの4ロジック。MDX・データは分母外。全371テストファイルとは別集計。 |
+| テストケース総数 | **3485成功/0skip/0失敗** | 全体3485成功/0skip/0失敗（382ファイル、590,981 expect）。従来3322定義＋`secdev-guide`専用163件（11ファイル、3,721 expect）。 |
+| テストファイル数 | **382ファイル** | 原本比較・ページ移行・配色回帰を含む |
+| File Unit Coverage | **149/149 (100%)** | 従来145＋`secdev-guide`の4ロジック（GuideRuntime/GuideCode/GuideIcon/MermaidFigure）。MDX・データは分母外。全382テストファイルとは別集計。 |
 | Strategy Coverage | **17.5%** | 40カテゴリ×ドメインセル中 7セル相当 |
-| CI | ✅ **稼働中** | ISSEP原本なし隔離環境62成功/30skip/0失敗。 SSCP原本なし隔離環境55成功/31skip/0失敗。 CGRC原本なし隔離環境54成功/29skip/0失敗。 ISSAP原本なし隔離環境53成功/31skip/0失敗。 ISO29100原本なし隔離環境58成功/34skip/0失敗。 Hacking原本なし隔離環境52成功/31skip/0失敗。 Ghost原本なし隔離環境は55成功/36 skip/0失敗。 Threat Modeling (Shostack) 原本なし隔離環境は60成功/38 skip/0失敗。CyberOps Professional原本なし隔離環境は173成功/155 skip/0失敗。 CyberOps原本なし隔離環境は51成功/32 skip/0失敗。lint/types/coverage設定は維持。全体の原本なしCI再実行は今回未実施。移行前1052件時点の実測は576成功/476 skip/0失敗。CISSPは原本なし隔離環境で55成功/42skip/0失敗。ISO27001は原本なし隔離環境で59成功/41skip/0失敗。CSSLPは原本なし隔離環境で62成功/34skip/0失敗。ISC2 CCはGit管理外のarchiveへ移動。原本なし隔離環境で専用30成功/29skip/0失敗を確認。 |
+| CI | ✅ **稼働中** | `secdev-guide`原本なし隔離環境89成功/74skip/0失敗（11ファイル、2,337 expect）。ISSEP原本なし隔離環境62成功/30skip/0失敗。 SSCP原本なし隔離環境55成功/31skip/0失敗。 CGRC原本なし隔離環境54成功/29skip/0失敗。 ISSAP原本なし隔離環境53成功/31skip/0失敗。 ISO29100原本なし隔離環境58成功/34skip/0失敗。 Hacking原本なし隔離環境52成功/31skip/0失敗。 Ghost原本なし隔離環境は55成功/36 skip/0失敗。 Threat Modeling (Shostack) 原本なし隔離環境は60成功/38 skip/0失敗。CyberOps Professional原本なし隔離環境は173成功/155 skip/0失敗。 CyberOps原本なし隔離環境は51成功/32 skip/0失敗。lint/types/coverage設定は維持。全体の原本なしCI再実行は今回未実施。移行前1052件時点の実測は576成功/476 skip/0失敗。CISSPは原本なし隔離環境で55成功/42skip/0失敗。ISO27001は原本なし隔離環境で59成功/41skip/0失敗。CSSLPは原本なし隔離環境で62成功/34skip/0失敗。ISC2 CCはGit管理外のarchiveへ移動。原本なし隔離環境で専用30成功/29skip/0失敗を確認。 |
 | カバレッジレポート | ✅ **設定済み** | CIはlcov生成・Codecov送信を試行（continue-on-error）。`bunfig.toml` の `coveragePathIgnorePatterns` で原本依存テスト基盤 `fidelity-helpers.ts` を対象外（CIでは構造的に未実行のため）。archive/なしworktreeでISO3ガイドのMermaidFigure未カバー行0を確認 |
 
 #### ファイル別テスト数（既存行は各移行時の記録。最新実測は上記の指標表）
 
 | ファイル | テスト数 | 備考 |
 |---|---|---|
+| `src/app/docs/secdev-guide/GuideCode.test.tsx` | 1 | ✅ 2026-12-20 5言語専用highlighter分離検証 |
+| `src/app/docs/secdev-guide/foundation.test.tsx` | 11 | ✅ 2026-12-20 2026-11 HTML原文/CSS100ルール/メタデータ検証 |
+| `src/app/docs/secdev-guide/front.test.tsx` | 40 | ✅ 2026-12-20 前半s1〜s20 構造SHA-256/原本DOM照合 |
+| `src/app/docs/secdev-guide/middle.test.tsx` | 40 | ✅ 2026-12-20 中盤s21〜s40 構造SHA-256/原本DOM照合 |
+| `src/app/docs/secdev-guide/rear.test.tsx` | 32 | ✅ 2026-12-20 後半s41〜s56 構造SHA-256/原本DOM照合 |
+| `src/app/docs/secdev-guide/styles.test.tsx` | 13 | ✅ 2026-12-20 5幅×明暗10条件/丸点/丸囲み番号/30チェック/隔離検証 |
+| `src/app/docs/secdev-guide/hydration.test.tsx` | 4 | ✅ 2026-12-20 全58表・全体Hydration回帰検証 |
+| `src/app/docs/secdev-guide/interactions.test.tsx` | 5 | ✅ 2026-12-20 モバイル目次/ハッシュ追従/30チェック独立操作 |
+| `src/app/docs/secdev-guide/runtime.test.tsx` | 8 | ✅ 2026-12-20 図自然幅/110px余白/再試行/stale/diagramConfig |
+| `src/app/docs/secdev-guide/page.test.tsx` | 4 | ✅ 2026-12-20 全件数/60ID/11図/99見出し検索/負の対照検証 |
+| `src/app/docs/secdev-guide/archive.test.ts` | 5 | ✅ 2026-12-20 HTML/MDバイト一致アーカイブ・参照先検証 |
 | `src/app/docs/architecture/GuideCode.test.tsx` | 1 | ✅ 2026-11-12 レビュー回帰追加 |
 | `src/app/docs/architecture/fidelity-helpers.test.tsx` | 2 | ✅ 2026-11-12 レビュー回帰追加 |
 | `src/app/docs/scs-evaluation-threat-analysis-guide/GuideCode.test.tsx` | 1 | ✅ 2026-11-12 レビュー回帰検証 |
@@ -444,17 +455,19 @@ form-action 'self'
 
 | ファイル | 最終更新 | 内容 |
 |---|---|---|
+| `docs/migration-inventory/secdev-guide.json` | 2026-12-20 | `/docs/secdev-guide` 2026-11版 原本ハッシュ・全60構造・100 CSSルール・11図・検証結果 |
+| `docs/migration-inventory/secdev-guide-review.md` | 2026-12-20 | `/docs/secdev-guide` 2026-11版 ユーザー目視確認表 |
 | `docs/migration-inventory/issep-guide.json` | 2026-11-06 | 原本ハッシュ・全件数・アーカイブ先・検証結果 |
 | `docs/migration-inventory/issep-guide-review.md` | 2026-11-06 | ユーザー目視確認表 |
 | `docs/migration-inventory/ccsp-study-guide.json` | 2026-10-23 | 原本ハッシュ・全件数・アーカイブ先・検証結果 |
 | `docs/migration-inventory/ccsp-study-guide-review.md` | 2026-10-23 | ユーザー目視確認表 |
-| `CLAUDE.md` | 2026-11-12 | SCS画面置換・専用220件・原本移動・全体再検証中 |
-| `GEMINI.md` | 2026-11-12 | SCS画面置換・専用220件・原本移動・全体再検証中 |
-| `README.md` | 2026-11-12 | SCS画面置換・専用220件・原本移動・全体再検証中 |
-| `security-docs/CLAUDE.md` | 2026-11-12 | SCS画面置換・専用220件・原本移動・全体再検証中 |
-| `security-docs/README.md` | 2026-11-12 | SCS画面置換・専用220件・原本移動・全体再検証中 |
-| `docs/test-coverage-dashboard.html` | 2026-11-12 | SCS画面置換・専用220件・原本移動・全体再検証中 |
-| `docs/progress.md` | 2026-11-12 | SCS画面置換・専用220件・原本移動・全体再検証中 |
+| `CLAUDE.md` | 2026-12-20 | `/docs/secdev-guide` 2026-11版HTML置換・専用163件・原本アーカイブ・全体3485件成功 |
+| `GEMINI.md` | 2026-12-20 | `/docs/secdev-guide` 2026-11版HTML置換・専用163件・原本アーカイブ・全体3485件成功 |
+| `README.md` | 2026-12-20 | `/docs/secdev-guide` 2026-11版HTML置換・専用163件・原本アーカイブ・全体3485件成功 |
+| `security-docs/CLAUDE.md` | 2026-12-20 | `/docs/secdev-guide` 2026-11版HTML置換・専用163件・原本アーカイブ・全体3485件成功 |
+| `security-docs/README.md` | 2026-12-20 | `/docs/secdev-guide` 2026-11版HTML置換・専用163件・原本アーカイブ・全体3485件成功 |
+| `docs/test-coverage-dashboard.html` | 2026-12-20 | 全体3485成功/382ファイル・ロジック149/149・`secdev-guide`移行結果を反映 |
+| `docs/progress.md` | 2026-12-20 | `/docs/secdev-guide` 2026-11版HTML置換・専用163件・全体3485件成功を反映 |
 | `security-docs/src/app/docs/approach/page.mdx` | 2026-05-27 | P-08 サプライチェーンセキュリティ＆SCS評価制度内容統合 |
 | `.claude/skills/test-dashboard-updater/SKILL.md` | 2026-05-20 | ダッシュボード更新スキル 新規作成 |
 | `.claude/skills/docs-sync/SKILL.md` | 2026-05-27 | 他プロジェクトから移植・本プロジェクト向けに調整 |
@@ -486,6 +499,7 @@ form-action 'self'
 
 | # | タスク | 完了日 |
 |---|---|---|
+| MIG-SECDEV-2026-11 | `/docs/secdev-guide` を `Software-security-complete-guide-2026-11.html` へ置換・専用163件・Playwright 10条件（各2,337要素・1,273セルホバー差分0）・原本アーカイブ・全体3,485件成功。目視はユーザー担当。 | 2026-12-20 |
 | MIG-SCS-HTML | `/docs/scs-evaluation-threat-analysis-guide` HTML置換・専用220件・Chrome10条件・原本アーカイブ。目視はユーザー担当。 | 2026-11-12 |
 | MIG-ARCHITECTURE | `/docs/architecture` 置換・専用125件/Chrome10条件・原本アーカイブ。目視はユーザー担当。 | 2026-11-12 |
 | REVIEW-1107-A11Y | **ISSEP目次・回答UIと2ガイドのレビュー修正** — ページ内検索で目次の固定を解除（Green Red `14e5f87` → Green `b3c4f36`）。クイズに `role="group"` と常設の状態領域を追加（Red `0e06dff` → Green `05ad07a`）。SCSガイド6件・Security Architectureガイド6件を一次情報に合わせて修正。全体2754件成功、Chrome 1440/375pxで動作確認。目視はユーザー担当。 | 2026-11-07 |
