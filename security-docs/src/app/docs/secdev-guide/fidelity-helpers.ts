@@ -10,7 +10,7 @@ import remarkGfm from 'remark-gfm';
 import postcss from 'postcss';
 import { expect, test } from 'bun:test';
 
-const sourcePath = resolve(import.meta.dir, '../../../../../Software-security-complete-guide-2026-11.html');
+const sourcePath = resolve(import.meta.dir, '../../../../../archive/security-guides/Software-security-complete-guide-2026-11.html');
 // 原本HTMLを遅延読み込みする。原本のないCIでは原本依存テストだけをスキップする。
 export const hasSource = existsSync(sourcePath);
 export let sourceHtml = '';
