@@ -16,7 +16,7 @@ test('loading secdev-guide syntax highlighting leaves other guides shared langua
     const samples = [
       ['language-typescript', 'const order = await db.orders.findOne({ id: 1 });'],
       ['language-python', 'def check(x):\\n    return x is not None'],
-      ['language-bash', 'npm ci --ignore-scripts'],
+      ['language-bash', '# CI ビルド\\nnpm ci --ignore-scripts'],
       ['language-json', '{"minimumReleaseAge": 1440}'],
       ['language-yaml', 'permissions:\\n  contents: read'],
     ];
