@@ -1,4 +1,5 @@
 /** Strict automated Next dev checks; no screenshots, visual review or production build. */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -27,13 +28,17 @@ const sourcePath = [
   resolve(root, 'Software-security-complete-guide-2026-11.html'),
 ].find(p => fs.existsSync(p));
 const theme = fs.readFileSync(require.resolve('highlight.js/styles/github.css'), 'utf8');
-const sourceHtml = sourcePath
-  ? fs
-      .readFileSync(sourcePath, 'utf8')
-      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '')
-      .replace(/<link\b[^>]*>/g, '')
-      .replace('<style>', '<style>' + theme + '</style><style>')
-  : null;
+let sourceHtml = null;
+if (sourcePath) {
+  const rawSource = fs.readFileSync(sourcePath);
+  const actualSha256 = createHash('sha256').update(rawSource).digest('hex');
+  assert.equal(actualSha256, inventory.originals.html, `source HTML digest mismatch for ${sourcePath}`);
+  sourceHtml = rawSource
+    .toString('utf8')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '')
+    .replace(/<link\b[^>]*>/g, '')
+    .replace('<style>', '<style>' + theme + '</style><style>');
+}
 
 const selectors =
   'h1,h2,h3,th,td,.guide-content p,.guide-content ul,.guide-content ol,.guide-content li,code,strong,em,pre code span,.hero,.eyebrow,.brand,.brand-name,.brand-sub,#nav a,.callout,.callout-title,.callout-body,.checklist label,.ck-n,.ck-text,.footer,pre';

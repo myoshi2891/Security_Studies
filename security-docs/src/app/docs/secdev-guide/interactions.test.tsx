@@ -1,10 +1,15 @@
 import { afterEach, expect, test } from 'bun:test';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { createElement } from 'react';
+import { DisclaimerModal, STORAGE_KEY } from '@/components/disclaimer-modal';
 import { evaluatedPage } from './fidelity-helpers';
+
+const savedObserver = globalThis.IntersectionObserver;
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
+  globalThis.IntersectionObserver = savedObserver;
   history.replaceState(null, '', location.pathname);
 });
 
@@ -86,4 +91,87 @@ test('a requested link outside the visible TOC scrolls its actual sidebar contai
   link.getBoundingClientRect = () => ({ top: 1300, bottom: 1330, height: 30 }) as DOMRect;
   fireEvent.click(link);
   expect(sidebar.scrollTop).toBeGreaterThan(0);
+});
+
+test('scrollbar-driven scrolling clears TOC pin after initial fragment scroll settles while preserving pin during it', async () => {
+  let notify!: (entries: IntersectionObserverEntry[]) => void;
+  globalThis.IntersectionObserver = class {
+    constructor(callback: IntersectionObserverCallback) {
+      notify = entries => callback(entries, this as unknown as IntersectionObserver);
+    }
+    observe() {}
+    disconnect() {}
+  } as unknown as typeof IntersectionObserver;
+
+  const { container } = await mount();
+  const selected = () => container.querySelector('#nav a[aria-current="location"]')?.getAttribute('href');
+  const s10 = container.querySelector<HTMLElement>('section#s10')!;
+  const s18 = container.querySelector<HTMLElement>('section#s18')!;
+  s10.getBoundingClientRect = () => ({ top: 120 }) as DOMRect;
+  s18.getBoundingClientRect = () => ({ top: 400 }) as DOMRect;
+
+  fireEvent.click(container.querySelector('#nav a[href="#s18"]')!);
+  expect(selected()).toBe('#s18');
+
+  // Initial programmatic fragment scroll keeps the clicked TOC item pinned.
+  fireEvent.scroll(window);
+  notify([{ target: s10, isIntersecting: true } as unknown as IntersectionObserverEntry]);
+  expect(selected()).toBe('#s18');
+
+  // Once the programmatic fragment scroll finishes, scrollbar-driven scrolling clears the pin.
+  fireEvent(window, new Event('scrollend'));
+  fireEvent.scroll(window);
+  expect(selected()).toBe('#s10');
+
+  // Subsequent observer updates continue tracking the visible section.
+  notify([
+    { target: s10, isIntersecting: false } as unknown as IntersectionObserverEntry,
+    { target: s18, isIntersecting: true } as unknown as IntersectionObserverEntry,
+  ]);
+  expect(selected()).toBe('#s18');
+});
+
+test('resizing past the drawer breakpoint does not cancel an active DisclaimerModal scroll lock', async () => {
+  const savedOverflow = document.body.style.overflow;
+  const savedInnerWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+  document.body.style.overflow = 'auto';
+  localStorage.setItem(STORAGE_KEY, '1');
+
+  try {
+    const { default: Page } = await evaluatedPage();
+    const view = render(createElement('div', {}, createElement(DisclaimerModal), createElement(Page, {})));
+
+    Object.defineProperty(window, 'innerWidth', { value: 375, configurable: true });
+    fireEvent.click(view.container.querySelector('#menuBtn')!);
+    expect(document.body.style.overflow).toBe('hidden');
+
+    // Another tab clears disclaimer consent while the drawer is open.
+    localStorage.removeItem(STORAGE_KEY);
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: STORAGE_KEY,
+          newValue: null,
+          oldValue: '1',
+          storageArea: localStorage,
+        }),
+      );
+    });
+    expect(view.getByRole('dialog')).toBeInTheDocument();
+    expect(document.body.style.overflow).toBe('hidden');
+
+    // Resizing past 1024px closes the drawer, but DisclaimerModal must keep scrolling locked.
+    Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true });
+    fireEvent(window, new Event('resize'));
+    expect(view.container.querySelector('#menuBtn')?.getAttribute('aria-expanded')).toBe('false');
+    expect(document.body.style.overflow).toBe('hidden');
+
+    // Accepting the disclaimer releases the final lock and restores the pre-lock overflow.
+    fireEvent.click(view.getByRole('button', { name: '同意して閲覧する' }));
+    expect(view.queryByRole('dialog')).toBeNull();
+    expect(document.body.style.overflow).toBe('auto');
+  } finally {
+    if (savedInnerWidth) Object.defineProperty(window, 'innerWidth', savedInnerWidth);
+    document.body.style.overflow = savedOverflow;
+  }
 });

@@ -9,6 +9,7 @@ import remarkMdxFrontmatter from 'remark-mdx-frontmatter';
 import remarkGfm from 'remark-gfm';
 import postcss from 'postcss';
 import { expect, test } from 'bun:test';
+import inventory from '../../../../../docs/migration-inventory/secdev-guide.json';
 
 const sourcePath = resolve(import.meta.dir, '../../../../../archive/security-guides/Software-security-complete-guide-2026-11.html');
 // 原本HTMLを遅延読み込みする。原本のないCIでは原本依存テストだけをスキップする。
@@ -18,9 +19,18 @@ export let sourceDocument: Document;
 export let definitions: Map<string, string>;
 export let sourceCss: postcss.Root;
 
+/** Verify archived HTML bytes against the fixed inventory digest before parsing or evaluating any content. */
+export function verifySourceArchive(raw: Buffer, expectedSha256 = inventory.originals.html): string {
+  const actualSha256 = createHash('sha256').update(raw).digest('hex');
+  if (actualSha256 !== expectedSha256) {
+    throw new Error(`Archived HTML digest mismatch: expected ${expectedSha256}, got ${actualSha256}`);
+  }
+  return raw.toString('utf8');
+}
+
 function loadSource() {
   if (sourceHtml) return;
-  sourceHtml = readFileSync(sourcePath, 'utf8');
+  sourceHtml = verifySourceArchive(readFileSync(sourcePath));
   sourceDocument = new DOMParser().parseFromString(
     sourceHtml.replace(/<head>[\s\S]*?<\/head>/, '').replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, ''),
     'text/html',
@@ -140,5 +150,5 @@ export function chapterContracts(ids: string[]) {
   }
 }
 
-export { default as inventory } from '../../../../../docs/migration-inventory/secdev-guide.json';
+export { inventory };
 export const structure = (node: Node) => createHash('sha256').update(JSON.stringify(canonical(node))).digest('hex');

@@ -1,6 +1,10 @@
 'use client';
 
 import { useEffect, useRef, type ReactNode } from 'react';
+import { lockBodyScroll } from '@/lib/body-scroll-lock';
+
+const PROGRAMMATIC_SCROLL_IDLE_MS = 150;
+const PROGRAMMATIC_SCROLL_MAX_MS = 1000;
 
 /** Enhance server-rendered guide content; all handlers are scoped and disposed on navigation. */
 export function GuideRuntime({ children }: { children: ReactNode }) {
@@ -15,8 +19,11 @@ export function GuideRuntime({ children }: { children: ReactNode }) {
     const content = guide.querySelector<HTMLElement>('.guide-content')!;
     const links = [...guide.querySelectorAll<HTMLAnchorElement>('#nav a[href^="#"]')];
     let open = false;
-    let previousOverflow = '';
+    let releaseScrollLock: (() => void) | null = null;
     let pinned = false;
+    let programmaticScroll = false;
+    let programmaticScrollTimer: ReturnType<typeof setTimeout> | undefined;
+    let programmaticScrollMaxTimer: ReturnType<typeof setTimeout> | undefined;
     const icon = toggle.querySelector('i')!;
     // React owns the icon subtree already; switch its visible SVG through DOM cloning instead of another root.
     const originalIcon = icon.innerHTML;
@@ -30,14 +37,14 @@ export function GuideRuntime({ children }: { children: ReactNode }) {
       toggle.setAttribute('aria-label', open ? '目次を閉じる' : '目次を開く');
       icon.className = open ? 'ti ti-x' : 'ti ti-menu-2';
       if (open) {
-        previousOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
+        releaseScrollLock ??= lockBodyScroll();
         content.inert = true;
         links[0]?.focus();
         icon.innerHTML =
           '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
       } else {
-        document.body.style.overflow = previousOverflow;
+        releaseScrollLock?.();
+        releaseScrollLock = null;
         content.inert = false;
         icon.innerHTML = originalIcon;
         if (restore) toggle.focus();
@@ -67,10 +74,61 @@ export function GuideRuntime({ children }: { children: ReactNode }) {
       }
     }
 
+    const intersecting = new Set<Element>();
+
+    function syncActive() {
+      if (pinned) return;
+      let activeSection: Element | null = null;
+      let activeTop = Infinity;
+      for (const section of intersecting) {
+        const top = section.getBoundingClientRect().top;
+        if (top < activeTop) {
+          activeSection = section;
+          activeTop = top;
+        }
+      }
+      if (activeSection) select(activeSection.id);
+    }
+
+    function clearProgrammaticScrollTimers() {
+      if (programmaticScrollTimer !== undefined) {
+        clearTimeout(programmaticScrollTimer);
+        programmaticScrollTimer = undefined;
+      }
+      if (programmaticScrollMaxTimer !== undefined) {
+        clearTimeout(programmaticScrollMaxTimer);
+        programmaticScrollMaxTimer = undefined;
+      }
+    }
+
+    function endProgrammaticScroll() {
+      programmaticScroll = false;
+      clearProgrammaticScrollTimers();
+    }
+
+    function pinForFragmentScroll() {
+      pinned = true;
+      programmaticScroll = true;
+      clearProgrammaticScrollTimers();
+      programmaticScrollTimer = setTimeout(endProgrammaticScroll, PROGRAMMATIC_SCROLL_IDLE_MS);
+      programmaticScrollMaxTimer = setTimeout(endProgrammaticScroll, PROGRAMMATIC_SCROLL_MAX_MS);
+    }
+
+    function unpin(sync = false) {
+      endProgrammaticScroll();
+      if (!pinned) return;
+      pinned = false;
+      if (sync) syncActive();
+    }
+
     const hash = () => {
       const id = decode(location.hash.slice(1));
-      pinned = !!id;
-      if (id) select(id);
+      if (id) {
+        pinForFragmentScroll();
+        select(id);
+      } else {
+        unpin();
+      }
     };
     hash();
 
@@ -88,7 +146,7 @@ export function GuideRuntime({ children }: { children: ReactNode }) {
       const link = target.closest<HTMLAnchorElement>('#nav a[href^="#"]');
       if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
         const id = decode(link.hash.slice(1));
-        pinned = true;
+        pinForFragmentScroll();
         select(id);
         if (open) {
           drawer(false, false);
@@ -118,13 +176,28 @@ export function GuideRuntime({ children }: { children: ReactNode }) {
         }
       }
       if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(e.key)) {
-        pinned = false;
+        unpin();
       }
     };
 
     const release = (event: Event) => {
       if (event.target instanceof Node && sidebar.contains(event.target)) return;
-      pinned = false;
+      unpin();
+    };
+
+    const onScroll = (event: Event) => {
+      if (event.target instanceof Node && sidebar.contains(event.target)) return;
+      if (!pinned) return;
+      if (programmaticScroll) {
+        if (programmaticScrollTimer !== undefined) clearTimeout(programmaticScrollTimer);
+        programmaticScrollTimer = setTimeout(endProgrammaticScroll, PROGRAMMATIC_SCROLL_IDLE_MS);
+        return;
+      }
+      unpin(true);
+    };
+
+    const onScrollEnd = () => {
+      if (programmaticScroll) endProgrammaticScroll();
     };
 
     const resize = () => {
@@ -133,24 +206,13 @@ export function GuideRuntime({ children }: { children: ReactNode }) {
 
     let observer: IntersectionObserver | undefined;
     if (typeof IntersectionObserver !== 'undefined') {
-      const intersecting = new Set<Element>();
       observer = new IntersectionObserver(
         entries => {
           for (const en of entries) {
             if (en.isIntersecting) intersecting.add(en.target);
             else intersecting.delete(en.target);
           }
-          if (pinned) return;
-          let activeSection: Element | null = null;
-          let activeTop = Infinity;
-          for (const section of intersecting) {
-            const top = section.getBoundingClientRect().top;
-            if (top < activeTop) {
-              activeSection = section;
-              activeTop = top;
-            }
-          }
-          if (activeSection) select(activeSection.id);
+          syncActive();
         },
         { rootMargin: `-${Math.round(window.innerHeight * 0.2)}px 0px -${Math.round(window.innerHeight * 0.7)}px 0px` },
       );
@@ -162,11 +224,15 @@ export function GuideRuntime({ children }: { children: ReactNode }) {
     window.addEventListener('hashchange', hash);
     window.addEventListener('wheel', release, { passive: true });
     window.addEventListener('touchstart', release, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('scrollend', onScrollEnd, { passive: true });
     window.addEventListener('resize', resize);
 
     return () => {
+      clearProgrammaticScrollTimers();
+      releaseScrollLock?.();
+      releaseScrollLock = null;
       if (open) {
-        document.body.style.overflow = previousOverflow;
         content.inert = false;
       }
       guide.removeEventListener('click', click);
@@ -174,6 +240,8 @@ export function GuideRuntime({ children }: { children: ReactNode }) {
       window.removeEventListener('hashchange', hash);
       window.removeEventListener('wheel', release);
       window.removeEventListener('touchstart', release);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('scrollend', onScrollEnd);
       window.removeEventListener('resize', resize);
       observer?.disconnect();
     };
