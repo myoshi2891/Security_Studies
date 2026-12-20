@@ -131,6 +131,77 @@ test('scrollbar-driven scrolling clears TOC pin after initial fragment scroll se
   expect(selected()).toBe('#s18');
 });
 
+test('viewport resize recreates IntersectionObserver with updated innerHeight, clears stale intersections, and closes open drawer past breakpoint', async () => {
+  const savedInnerWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+  const savedInnerHeight = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+  const created: Array<{
+    rootMargin?: string;
+    observed: Element[];
+    disconnected: boolean;
+    notify: (entries: IntersectionObserverEntry[]) => void;
+  }> = [];
+
+  globalThis.IntersectionObserver = class {
+    private record: (typeof created)[number];
+    constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+      this.record = {
+        rootMargin: options?.rootMargin,
+        observed: [],
+        disconnected: false,
+        notify: entries => callback(entries, this as unknown as IntersectionObserver),
+      };
+      created.push(this.record);
+    }
+    observe(target: Element) {
+      this.record.observed.push(target);
+    }
+    disconnect() {
+      this.record.disconnected = true;
+    }
+  } as unknown as typeof IntersectionObserver;
+
+  try {
+    Object.defineProperty(window, 'innerWidth', { value: 375, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+    const { container } = await mount();
+    const sectionsCount = container.querySelectorAll('section[id]').length;
+    const selected = () => container.querySelector('#nav a[aria-current="location"]')?.getAttribute('href');
+    const s10 = container.querySelector<HTMLElement>('section#s10')!;
+    const s18 = container.querySelector<HTMLElement>('section#s18')!;
+    s10.getBoundingClientRect = () => ({ top: 100 }) as DOMRect;
+    s18.getBoundingClientRect = () => ({ top: 200 }) as DOMRect;
+
+    const sectionObservers = () => created.filter(r => r.observed.some(el => el.matches('section[id]')));
+    expect(sectionObservers()).toHaveLength(1);
+    expect(sectionObservers()[0].rootMargin).toBe('-160px 0px -560px 0px');
+    expect(sectionObservers()[0].observed).toHaveLength(sectionsCount);
+
+    // Populate intersecting set with s10 before resize and open drawer.
+    sectionObservers()[0].notify([{ target: s10, isIntersecting: true } as unknown as IntersectionObserverEntry]);
+    expect(selected()).toBe('#s10');
+    fireEvent.click(container.querySelector('#menuBtn')!);
+    expect(container.querySelector('#menuBtn')?.getAttribute('aria-expanded')).toBe('true');
+
+    // Resize viewport: closes drawer and recreates observer with new rootMargin.
+    Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 1000, configurable: true });
+    fireEvent(window, new Event('resize'));
+
+    expect(container.querySelector('#menuBtn')?.getAttribute('aria-expanded')).toBe('false');
+    expect(sectionObservers()).toHaveLength(2);
+    expect(sectionObservers()[0].disconnected).toBe(true);
+    expect(sectionObservers()[1].rootMargin).toBe('-200px 0px -700px 0px');
+    expect(sectionObservers()[1].observed).toHaveLength(sectionsCount);
+
+    // If stale s10 (top 100) remained in intersecting, notifying s18 (top 200) would keep #s10 active.
+    sectionObservers()[1].notify([{ target: s18, isIntersecting: true } as unknown as IntersectionObserverEntry]);
+    expect(selected()).toBe('#s18');
+  } finally {
+    if (savedInnerWidth) Object.defineProperty(window, 'innerWidth', savedInnerWidth);
+    if (savedInnerHeight) Object.defineProperty(window, 'innerHeight', savedInnerHeight);
+  }
+});
+
 test('resizing past the drawer breakpoint does not cancel an active DisclaimerModal scroll lock', async () => {
   const savedOverflow = document.body.style.overflow;
   const savedInnerWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth');

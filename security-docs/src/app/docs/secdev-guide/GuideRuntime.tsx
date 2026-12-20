@@ -200,12 +200,12 @@ export function GuideRuntime({ children }: { children: ReactNode }) {
       if (programmaticScroll) endProgrammaticScroll();
     };
 
-    const resize = () => {
-      if (window.innerWidth > 1024 && open) drawer(false);
-    };
-
+    const sections = [...guide.querySelectorAll('section[id]')];
     let observer: IntersectionObserver | undefined;
-    if (typeof IntersectionObserver !== 'undefined') {
+    function setupObserver() {
+      if (typeof IntersectionObserver === 'undefined') return;
+      observer?.disconnect();
+      intersecting.clear();
       observer = new IntersectionObserver(
         entries => {
           for (const en of entries) {
@@ -216,8 +216,14 @@ export function GuideRuntime({ children }: { children: ReactNode }) {
         },
         { rootMargin: `-${Math.round(window.innerHeight * 0.2)}px 0px -${Math.round(window.innerHeight * 0.7)}px 0px` },
       );
-      guide.querySelectorAll('section[id]').forEach(s => observer!.observe(s));
+      sections.forEach(s => observer!.observe(s));
     }
+    setupObserver();
+
+    const resize = () => {
+      if (window.innerWidth > 1024 && open) drawer(false);
+      setupObserver();
+    };
 
     guide.addEventListener('click', click);
     document.addEventListener('keydown', key);
