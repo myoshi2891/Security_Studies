@@ -21,7 +21,11 @@ export function lockBodyScroll(): () => void {
     released = true;
     if (!activeLocks.delete(token)) return;
     if (activeLocks.size === 0) {
-      document.body.style.overflow = savedOverflow ?? '';
+      // Only restore if the body is still locked; avoids writing back a stale 'hidden'
+      // snapshot when an external/legacy overlay already restored the original overflow.
+      if (document.body.style.overflow === 'hidden') {
+        document.body.style.overflow = savedOverflow ?? '';
+      }
       savedOverflow = null;
     }
   };
