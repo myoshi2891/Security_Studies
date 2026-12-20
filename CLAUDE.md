@@ -561,40 +561,28 @@ CSSLPデザイン改善: 第13章の全10問を番号・設問・40選択肢に�
 配置: `security-docs/src/app/docs/sscp-guide/page.mdx`。台帳: `docs/migration-inventory/sscp-guide.json`。npm使用・ビルド禁止/未実行・目視はユーザー担当/未確認。
 <!-- /sscp-status -->
 
-
 2026-11-06 ISO24759継続監査: 既存移行実装は専用90件/8ファイル成功。全体2643成功/0skip/0失敗（327ファイル、571,826 expect）をnpm testで実測。19章・48見出し・24表407セル・8図・37リスト項目・20出典・Pythonコードを保持。主要集計を現行値へ修正。アーカイブRedは別実行で0成功/4失敗、未実装を検出。残作業: 原本アーカイブ、Chrome自動検証、目視確認表。ビルド禁止/未実行、目視はユーザー担当/未確認。
-
 
 2026-11-06 ISO24759移行・原本アーカイブ・自動検証完了: /docs/iso-iec-24759-2025-guide （security-docs/src/app/docs/iso-iec-24759-2025-guide/page.mdx）。19章・48見出し・24表407セル・8図・37リスト項目・7注意欄・20出典・Pythonコードを保持。固定構造SHA-256/原本DOM/全CSS/media/丸点・丸囲み番号・CSSカウンター/全表とページのHydration/目次操作を検証。全体実行2647成功/0skip/0失敗（328ファイル、571,836 expect）。全体実行開始後のフォント回帰1件追加と修正は、最終専用95成功/0skip/0失敗（9ファイル、939 expect）で検証。現行の定義総数2648件/328ファイル。原本なし隔離環境60成功/35skip/0失敗、HTMLのみ/Markdownのみのアーカイブ検証は各3成功/1skip/0失敗。Chrome5幅×明暗の10条件で本文・丸点・丸数字・カウンター・全407セルのホバー配色差分0、全件数一致、全8図の描画と左右スクロール、モバイル目次開閉と章移動、pageErrors0。共有CSSによるpreのUA monospace差分をRed d64f9a4 → Green 2874888で修正。両原本はarchive/standards/へSHA-256一致で移動済み（Git管理外、Red cf007ef → Green 0ece9d2）。ナビ・静的/動的検索41ページ、ロジック131/131。npm test・npm run lint・npm run types:check成功。台帳: docs/migration-inventory/iso-iec-24759-2025-guide.json。目視確認表: docs/migration-inventory/iso-iec-24759-2025-guide-review.md。ビルド禁止/未実行、目視はユーザー担当/未確認。
 
-
 2026-11-06 ISSEP: 開始監査で既存41ルート/328テストファイル、現行2648定義を確認。既存全体のnpm test実行中。原本は13章・120見出し・74表1080セル・22図・207リスト項目・10問/解答・6チェック・19出典・54目次リンク・4コード。表示基盤Redは0成功/5失敗（2ファイル）で未実装を検出。ビルド禁止/未実行、目視はユーザー担当。
-
 
 2026-11-06 ISSEP移行・原本アーカイブ・自動検証完了: /docs/issep-guide （security-docs/src/app/docs/issep-guide/page.mdx）。全13章・120見出し・74表1080セル・22図・207リスト項目・54注意欄・19出典・54目次リンク・76固有ID・4コードを保持。10問の全解答/解説と開閉、6チェックの入力/ラベル操作、金色7px角点（角丸1px）/順序番号/丸囲みチェックカウンターを検証。17固定構造SHA-256と原本DOM比較、4コードの空白SHA、全CSS/media、全74表/ページのHydrationを検証。専用77成功/9ファイル（1427 expect）を含む全体2725成功/0skip/0失敗（337ファイル、573,519 expect）。原本なし隔離環境48成功/29skip/0失敗、HTMLのみ/Markdownのみの各アーカイブ検証3成功/1skip/0失敗。Chrome5幅×明暗10条件で文字・角点・番号・チェックカウンター・全1080セルホバー・チェック済み装飾の差分0。375/1440pxの実ページで全件数/17構造SHA/4コードSHA一致、22図の描画・中央寄せ・左右端到達、目次/解答開閉/チェック操作成功（pageErrors0）。原本HTML/Markdownはarchive/security-certifications/へ両SHA-256一致で移動済み（Git管理外）。資格ナビ・ホーム・静的/動的検索42ページ、ロジック133/133（従来131＋GuideSidebar/MermaidFigure）。npm test・npm run lint・npm run types:check成功。ビルド禁止/未実行、目視はユーザー担当/未確認。TDD: 基盤9a698e2→ca8e27e、前半610a45b→db65a3c、後半495174b/図枠・Chrome Red33efd5f→5808ecb、アーカイブ2280956→709ad27。既存資格一覧/ISOルートの固定値同期はa4ccaa6。台帳: docs/migration-inventory/issep-guide.json。目視確認表: docs/migration-inventory/issep-guide-review.md。再検証用スクリプト: security-docs/src/app/docs/issep-guide/styles.browser.mjs と runtime.browser.mjs。
 
 2026-11-07 ISSEP 11.3回答UI: 原本の問題文・40選択肢・10解説を文字単位で固定。クリック判定、全選択肢、答え直し、各問の独立状態、解説の開閉を検証する14件を追加（Red確認）。既存42ルート/337テストファイル、前回全体2725成功を確認。npm使用・ビルド禁止・目視はユーザー担当。
 
-
 2026-11-07 ISSEP 11.3回答UI改善完了: /docs/issep-guide#h3-36。問題文・40選択肢・10解説・「解答を見る」の文言と強調を変更せず、QuizCardで選択ボタンと正誤表示を追加。選択直後に正解/不正解を色・文字・記号で示し、正しい選択肢を強調して元の解説を開く。答え直し可能で各問の状態は独立。選択済み回答だけに判定を読み上げ用に関連付ける。スマートフォン1列/PC2列、56px以上の選択領域、Tab/Enter/Spaceとフォーカス表示、動きを減らす設定に対応。全体2740成功/0skip/0失敗（338ファイル、574,292 expect）。ISSEP専用92件/10ファイルを含み、判定/原文保持の15件は単独実行でも成功（748 expect）。原本なし隔離環境62成功/30skip/0失敗。Chrome375/1440px×明暗4条件で全40選択肢の判定・原文一致・キーボード・読み上げ関連付け・解説開閉・レイアウトが成功（pageErrors0）。11.3以外の原本CSSはChrome10条件差分0、17構造SHA・22図・既存の目次/チェック操作も成功。原本比較は選択肢内の単独ボタンだけを透過し、追加/変更文字は引き続き検出する。ナビ・検索は42ページ、ロジック134/134（従来133＋QuizCard）。npm test・npm run lint・npm run types:check成功。ビルド禁止/未実行、目視はユーザー担当/未確認。TDD: Red 1fe707b/比較基盤c6696a7/判定関連付けb9e60c9 → Green db0f206、Chrome検証61bf7cb。配置: security-docs/src/app/docs/issep-guide/QuizCard.tsx。原文固定: quiz-copy.json。自動検証: QuizCard.test.tsx / quiz.browser.mjs。目視確認表: docs/migration-inventory/issep-guide-review.md。
-
 
 2026-11-11 ISSMP移行開始監査: 既存42ルート・338テストファイルを確認。前回の全体実測は2754成功（2026-11-07）；現在の全体npm testを再実行中。ダッシュボードの旧2740件表示を前回実測へ同期。原本の50節・270見出し・116表1814セル・34図・462リスト項目・79注意欄・15問60選択肢を固定台帳へ採取。実装前のRedから段階別コミットする。npm使用・ビルド禁止/未実行・目視はユーザー担当/未確認。移行先予定: /docs/issmp-guide。
 
-
 2026-11-12 Architecture移行: `/docs/architecture` を原本HTMLへ置換済み。全39節・79見出し・35表670セル・11図・10コード・184リスト項目・18チェック・41参考文献を保持。専用125件/9ファイル成功、原本なし隔離環境68成功/57skip/0失敗。Chrome5幅×明暗10条件で各1545要素の計算済みスタイルと丸点/番号が一致。375/1440px×明暗で11図の実描画/横スクロール・コピー・チェック・モバイル目次を検証しpageErrors0。代表セルのホバーも照合。npm経由のlint・型チェック成功。HTML/Markdownはarchive/security-guides/へ両SHA-256一致で移動済み（Git管理外）。固定構造/CSS台帳: docs/migration-inventory/architecture.json。目視確認表: docs/migration-inventory/architecture-review.md。検索索引44ページ・全79見出しを同期。ロジック単位141/141（従来134＋ISSMP3＋Architecture4。データとMDXは除外）。動きを減らす設定もChrome10条件で成功（Red 860320d → Green 8191313）。開始時に失敗した検索関連3ファイル25件の再実行は成功。確定状態のnpm testは全体3098成功/0skip/0失敗（359ファイル、584,719 expect）。開始時実測は2971成功/2失敗（350ファイル）で、静的索引と動的索引の比較2件が失敗した。索引再生成後の該当検証は専用テストで成功。npm使用、ビルド禁止/未実行、目視はユーザー担当/未確認。push・公開未実施。
-
 
 2026-11-12 SCS画面置換完了: `/docs/scs-evaluation-threat-analysis-guide` をHTML原本の本文・構成・デザインへ置換。全85節・86見出し・44表865セル・14図・178リスト項目・17チェック・2解答欄・2コード・195リンクを保持。専用221件/11ファイル成功、原本なし隔離環境118成功/103skip/0失敗。Chrome5幅×明暗10条件で各1456要素・丸点/丸囲み番号/チェックカウンターと全865セルホバーが原本一致。375/1440px×明暗で14図の実描画/自然幅/中央寄せ/左右到達、チェック/解答/目次/検索/reduced-motionを検証しpageErrors0。原本なしCI相当からのChrome10条件も成功。原本HTML/Markdownはarchive/security-guides/へ両SHA-256一致で保存済み（Git管理外）。ローカルのSource Serif 4フォント・GitHub構文配色・SVGアイコンへ移行。検索44ページ・SCS86見出しを同期。ロジック145/145（従来141＋GuideRuntime/GuideCode/GuideIcon/MermaidFigureの4）。npm run lint・npm run types:check成功。全体3317成功/0skip/0失敗（369ファイル、587,139 expect）。台帳: docs/migration-inventory/scs-evaluation-threat-analysis-guide.json。確認表: docs/migration-inventory/scs-evaluation-threat-analysis-guide-review.md。npm使用、ビルド禁止/未実行、目視はユーザー担当/未確認、push・公開未実施。
 
-
 2026-11-12 SCS全体回帰Red: 構文配色の全言語importが共有レジストリを変更し、既存Kubernetes GuideCode検証へ干渉。独立プロセスの再現テスト1件が失敗（共有登録0→192言語）。全体実行は停止し、SCS専用highlighterへ分離後に再実行する。専用は221定義/11ファイル（従来220成功＋新規1失敗）。npm使用・ビルド禁止/未実行・目視はユーザー担当。
-
 
 2026-11-12 SCS共有highlighter干渉を修正: Red eb20542 → Green 15fa8eb。専用インスタンスにBashだけを登録し、既存ガイドの共有言語登録を維持。専用221件/11ファイル成功（2659 expect）、原本なし118成功/103skip/0失敗、Kubernetesコード表示を含む干渉回帰12件成功。lint・型チェック成功。全体再実行中。ビルド未実行・目視はユーザー担当。
 
-
 2026-11-12 SCS最終検証完了: 全体3317成功/0skip/0失敗（369ファイル、587,139 expect）。専用221件/11ファイル成功、原本なし118成功/103skip/0失敗。修正後のChrome5幅×明暗10条件は各1456要素の構文配色/丸点/番号/カウンターと全865セルのホバーが原本一致、図/操作も成功・pageErrors0。共有highlighter干渉はRed eb20542→Green 15fa8ebで解消。npm test・npm run lint・npm run types:check成功。原本HTML/Markdownの両SHA-256は不変。ビルド禁止/未実行、目視はユーザー担当/未確認、push・公開未実施。
-
 
 2026-12-20 secdev-guide 2026年11月版HTML置換完了: `/docs/secdev-guide` を `Software-security-complete-guide-2026-11.html`（情報基準日 2026年11月7日）の本文・構成・デザインへ置換。全56節・99見出し・58表1,273セル・11図・8コード（5言語・専用 `core.newInstance()` 分離）・12コールアウト・13ローカルSVGアイコン・31ul/2ol/127li・2チェックリスト30項目・170リンク・フッターを保持。専用163件/11ファイル成功（3,721 expect）、原本なしCI隔離環境89成功/74skip/0失敗（2,337 expect）。Playwright Chromium 5幅×明暗10条件で各2,337要素の計算済みスタイル・疑似要素・全1,273セルホバー差分0、375/1440px×明暗で11図の実SVG描画/自然幅/中央寄せ/左右到達・30チェック・目次・共通ナビ・検索・reduced-motion成功（`pageErrors: []`）。原本HTML/Markdownは `archive/security-guides/` へ両SHA-256一致で保存済み（Git管理外）。検索44ページ・99見出し同期。ロジック149/149（従来145＋GuideRuntime/GuideCode/GuideIcon/MermaidFigureの4）。全体3,485成功/0skip/0失敗（382ファイル、590,981 expect）。`npm test`・`npm run lint`・`npm run types:check` 成功。台帳: `docs/migration-inventory/secdev-guide.json`。確認表: `docs/migration-inventory/secdev-guide-review.md`。npm使用、ビルド禁止/未実行、目視はユーザー担当/未確認、push・公開未実施。
