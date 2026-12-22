@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
-import { MermaidFigure, sizeSvg } from './MermaidFigure';
+import { MermaidFigure, renderDiagram, sizeSvg } from './MermaidFigure';
 import { GuideCode } from './GuideCode';
 import { diagramConfig } from './diagrams';
 import { evaluatedPage, sourceTest, sourceHtml } from './fidelity-helpers';
@@ -114,4 +114,72 @@ test('sequence diagrams retain original 110px padding even if SVG aria role uses
   const holder = document.createElement('div');
   holder.innerHTML = sizeSvg('<svg viewBox="0 0 2400 120" aria-roledescription="sequence"></svg>', 'sequenceDiagram');
   expect(holder.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 2400 230');
+});
+
+test('MermaidFigure renders into an owned temporary container and removes it even after an error SVG is appended before rejection', async () => {
+  const { default: mermaid } = await import('mermaid');
+  const seenContainers: Element[] = [];
+  const source = 'flowchart TD\n A --> ???';
+  let attempt = 0;
+  const renderSpy = spyOn(mermaid, 'render').mockImplementation(async (renderId, _text, container) => {
+    expect(container).toBeInstanceOf(HTMLDivElement);
+    expect(container!.isConnected).toBe(true);
+    expect(document.body.contains(container!)).toBe(true);
+    seenContainers.push(container!);
+    if (++attempt === 1) {
+      const errorWrapper = document.createElement('div');
+      errorWrapper.id = `d${renderId}`;
+      errorWrapper.innerHTML = `<svg id="${renderId}" class="mermaid-error-svg"><text>Syntax error in text</text></svg>`;
+      container!.appendChild(errorWrapper);
+      throw new Error('Syntax error in text');
+    }
+    return { svg, diagramType: 'flowchart-v2' };
+  });
+
+  try {
+    const { container, getByRole } = render(createElement(MermaidFigure, { id: 'cleanup', label: '図テスト', source }));
+    await waitFor(() => expect(getByRole('alert')).toBeDefined());
+    expect(container.querySelector('pre')?.textContent).toBe(source);
+    expect(seenContainers).toHaveLength(1);
+    expect(seenContainers[0].isConnected).toBe(false);
+    expect(document.body.querySelector('.mermaid-error-svg')).toBeNull();
+
+    fireEvent.click(getByRole('button', { name: '図の描画を再試行' }));
+    await waitFor(() => expect(container.querySelector('svg')).not.toBeNull());
+    expect(seenContainers).toHaveLength(2);
+    expect(seenContainers[1].isConnected).toBe(false);
+    expect(getByRole('img', { name: '図テスト' }).querySelector('svg')).not.toBeNull();
+  } finally {
+    renderSpy.mockRestore();
+  }
+});
+
+test('renderDiagram removes its temporary container in finally on both success and error-SVG rejection', async () => {
+  const { default: mermaid } = await import('mermaid');
+  const seenContainers: Element[] = [];
+  let fail = true;
+  const renderSpy = spyOn(mermaid, 'render').mockImplementation(async (renderId, _text, container) => {
+    expect(container).toBeInstanceOf(HTMLDivElement);
+    expect(container!.isConnected).toBe(true);
+    seenContainers.push(container!);
+    if (fail) {
+      container!.innerHTML = `<div id="d${renderId}"><svg class="direct-error-svg"></svg></div>`;
+      throw new Error('parse failed');
+    }
+    return { svg, diagramType: 'flowchart-v2' };
+  });
+
+  try {
+    await expect(renderDiagram('secdev-direct-fail', 'invalid')).rejects.toThrow('parse failed');
+    expect(seenContainers).toHaveLength(1);
+    expect(seenContainers[0].isConnected).toBe(false);
+    expect(document.body.querySelector('.direct-error-svg')).toBeNull();
+
+    fail = false;
+    await expect(renderDiagram('secdev-direct-ok', 'flowchart TD\nA-->B')).resolves.toMatchObject({ svg });
+    expect(seenContainers).toHaveLength(2);
+    expect(seenContainers[1].isConnected).toBe(false);
+  } finally {
+    renderSpy.mockRestore();
+  }
 });

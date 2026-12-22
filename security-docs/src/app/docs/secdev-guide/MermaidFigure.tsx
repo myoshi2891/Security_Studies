@@ -3,12 +3,33 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { diagramConfig } from './diagrams';
 
-export type DiagramRenderer = (id: string, source: string) => Promise<{ svg: string }>;
+export type DiagramRenderer = (
+  id: string,
+  source: string,
+  container?: HTMLDivElement,
+  signal?: AbortSignal,
+) => Promise<{ svg: string }>;
 
 let engine: Promise<(typeof import('mermaid'))['default']> | undefined;
 
-export const renderDiagram: DiagramRenderer = async (id, source) => {
+function createRenderContainer(): HTMLDivElement {
+  const container = document.createElement('div');
+  container.setAttribute('aria-hidden', 'true');
+  container.style.position = 'fixed';
+  container.style.top = '0';
+  container.style.left = '0';
+  container.style.width = '100%';
+  container.style.height = '0';
+  container.style.overflow = 'hidden';
+  container.style.visibility = 'hidden';
+  container.style.pointerEvents = 'none';
+  document.body.appendChild(container);
+  return container;
+}
+
+export const renderDiagram: DiagramRenderer = async (id, source, container, signal) => {
   await document.fonts?.ready;
+  if (signal?.aborted) return { svg: '' };
   engine ??= import('mermaid')
     .then(({ default: m }) => {
       m.startOnLoad = false;
@@ -18,7 +39,18 @@ export const renderDiagram: DiagramRenderer = async (id, source) => {
       engine = undefined;
       throw error;
     });
-  return (await engine).render(id, `---\nconfig: ${JSON.stringify(diagramConfig)}\n---\n${source}`);
+  const mermaid = await engine;
+  if (signal?.aborted) return { svg: '' };
+  const target = container ?? createRenderContainer();
+  try {
+    return await mermaid.render(
+      id,
+      `---\nconfig: ${JSON.stringify(diagramConfig)}\n---\n${source}`,
+      target,
+    );
+  } finally {
+    if (!container) target.remove();
+  }
 };
 
 /** Keep natural diagram width so oversized drawings remain reachable from their left edge. */
@@ -61,6 +93,7 @@ export function MermaidFigure({
 }) {
   const unique = useId().replace(/[^a-z0-9_-]/gi, '');
   const ref = useRef<HTMLDivElement>(null);
+  const renderSeq = useRef(0);
   const [near, setNear] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ source: string; svg?: string; failed?: boolean }>();
@@ -91,17 +124,23 @@ export function MermaidFigure({
 
   useEffect(() => {
     if (!near) return;
-    let active = true;
-    renderer(`secdev-${id}-${unique}`, source)
-      .then(({ svg }) => {
+    const controller = new AbortController();
+    const container = createRenderContainer();
+    const renderId = `secdev-${id}-${unique}-${++renderSeq.current}`;
+    (async () => {
+      try {
+        const { svg } = await renderer(renderId, source, container, controller.signal);
+        if (controller.signal.aborted) return;
         const sized = sizeSvg(svg, source);
-        if (active) setResult({ source, svg: sized });
-      })
-      .catch(() => {
-        if (active) setResult({ source, failed: true });
-      });
+        if (!controller.signal.aborted) setResult({ source, svg: sized });
+      } catch {
+        if (!controller.signal.aborted) setResult({ source, failed: true });
+      } finally {
+        container.remove();
+      }
+    })();
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [near, id, source, renderer, unique, attempt]);
 
