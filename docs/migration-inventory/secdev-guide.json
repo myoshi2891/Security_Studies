@@ -220,7 +220,7 @@
     "#s28": "628effdd3e2fa50b035f10eca1935a9174882bc6acbc7b66947ce766522721e7",
     "#s29": "be91d924708316ef9406f8de277d099bc161f766c1774ee34fe4264a82d8ef79",
     "#s30": "6f0c8562ec3378b95595041dd4f3fc0d5d79598f349bbb3a2f79612730ab4acc",
-    "#s31": "101eb833225b289ce859066844762473bea4714c0787670d5654ef250f93e062",
+    "#s31": "b32b179e4cbc41bcd495c6285cbb249a482ebdc61d0e255e54edfe0c5d8de55b",
     "#s32": "b08044af557f8adc1c20cbccda292d8a0c75f72389d5ce826d7fe8bd85ed8f60",
     "#s33": "834baf7fde6adaf24bf2e95eb0ca1129d6e8718c6f53345d16715dc2a3ad66ee",
     "#s34": "c5788eaa85fb89419245c57d8338d05c1442bc0003fbd61c9ae667ffa5bd19d8",
@@ -1247,6 +1247,32 @@
     "html": "archive/security-guides/Software-security-complete-guide-2026-11.html",
     "md": "archive/security-guides/Software-security-complete-guide-2026-11.md"
   },
+  "textCorrections": [
+    {
+      "section": "s31",
+      "date": "2026-12-23",
+      "reason": "Git 依存の取得・パック時 prepare はルートの allowScripts の拒否や --strict-allow-scripts では止まらない（npm 11.16.0 / 11.21.3 / 12.2.3 で再現）。承認フローをレジストリ依存に限定し、--allow-git=none で残存 Git 依存をエラーにする。拒否する Git 依存の事前除去・隔離と、残す Git 依存自身のポリシー確認を追記",
+      "test": "security-docs/src/app/docs/secdev-guide/text-corrections.test.ts",
+      "replacements": [
+        {
+          "from": "レビュー済みの依存だけをプロジェクトの",
+          "to": "レビュー済みのレジストリ依存だけをプロジェクトの"
+        },
+        {
+          "from": "<pre tabindex=\"0\" role=\"region\" aria-label=\"許可済み依存のビルドを実行するコマンド\">",
+          "to": "<p>Git 依存は、この許可設定では止められません。取得・パック時に動く <code>prepare</code> は、ルートの <code>allowScripts</code> で <code>false</code> にしても、<code>--strict-allow-scripts</code> を付けても実行されます。<strong>次のコマンドを実行する前に、拒否する Git 依存を <code>package.json</code> と lockfile から削除するか、別プロジェクトや隔離環境へ移します</strong>（11.x では削除時にも未レビューのスクリプトが動くため、<code>npm uninstall --ignore-scripts</code> で外します。推移的な Git 依存は、それを持ち込む依存ごと外します）。レビュー済みの Git 依存を残す場合だけ <code>--allow-git=root</code>（<code>package.json</code> に直接書いた Git 依存のみ許可）に変え、その依存ごとに承認ポリシー（<code>allowScripts</code> や <code>.npmrc</code>）とビルド入力（依存関係・lockfile・ビルドスクリプト）をレビューします。内部の準備処理で動くスクリプトの許可・拒否は、ルートではなく、その Git 依存自身のポリシーで決まります。</p>\n<pre tabindex=\"0\" role=\"region\" aria-label=\"許可済み依存のビルドを実行するコマンド\">"
+        },
+        {
+          "from": "# 許可済み依存のビルドを実行し、未レビューのインストール時スクリプトはエラーにする\nnpm ci --strict-allow-scripts</code>",
+          "to": "# 許可済みのレジストリ依存だけをビルドし、未レビューのスクリプトや Git 依存が残っていればエラーにする\nnpm ci --strict-allow-scripts --allow-git=none</code>"
+        },
+        {
+          "from": "明示的に拒否する依存は <code>allowScripts</code>",
+          "to": "明示的に拒否するレジストリ依存は <code>allowScripts</code>"
+        }
+      ]
+    }
+  ],
   "verification": {
     "date": "2026-12-20",
     "buildExecuted": false,
