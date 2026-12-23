@@ -28,11 +28,21 @@ export function verifySourceArchive(raw: Buffer, expectedSha256 = inventory.orig
   return raw.toString('utf8');
 }
 
+/** 原本の本文に対する許容訂正（台帳の textCorrections）を適用する。原本に1回だけ現れない訂正は拒否する */
+export function applyTextCorrections(html: string): string {
+  return inventory.textCorrections
+    .flatMap(c => c.replacements)
+    .reduce((result, { from, to }) => {
+      if (result.split(from).length !== 2) throw new Error(`Text correction must match exactly once: ${from}`);
+      return result.replace(from, () => to);
+    }, html);
+}
+
 function loadSource() {
   if (sourceHtml) return;
   sourceHtml = verifySourceArchive(readFileSync(sourcePath));
   sourceDocument = new DOMParser().parseFromString(
-    sourceHtml.replace(/<head>[\s\S]*?<\/head>/, '').replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, ''),
+    applyTextCorrections(sourceHtml).replace(/<head>[\s\S]*?<\/head>/, '').replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, ''),
     'text/html',
   );
   definitions = new Map(

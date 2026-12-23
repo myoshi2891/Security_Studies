@@ -33,8 +33,13 @@ if (sourcePath) {
   const rawSource = fs.readFileSync(sourcePath);
   const actualSha256 = createHash('sha256').update(rawSource).digest('hex');
   assert.equal(actualSha256, inventory.originals.html, `source HTML digest mismatch for ${sourcePath}`);
-  sourceHtml = rawSource
-    .toString('utf8')
+  // 台帳に登録した本文の許容訂正を適用してから比較する（fidelity-helpers.ts と同じ規則）
+  sourceHtml = inventory.textCorrections
+    .flatMap(c => c.replacements)
+    .reduce((html, { from, to }) => {
+      assert.equal(html.split(from).length, 2, `text correction must match exactly once: ${from}`);
+      return html.replace(from, () => to);
+    }, rawSource.toString('utf8'))
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '')
     .replace(/<link\b[^>]*>/g, '')
     .replace('<style>', '<style>' + theme + '</style><style>');
