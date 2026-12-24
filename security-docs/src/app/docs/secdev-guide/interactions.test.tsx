@@ -131,6 +131,64 @@ test('scrollbar-driven scrolling clears TOC pin after initial fragment scroll se
   expect(selected()).toBe('#s18');
 });
 
+test('a malformed percent-encoded fragment selects nothing and leaves the drawer usable', async () => {
+  history.replaceState(null, '', '#%E0%A4%A');
+  const { container } = await mount();
+  expect(container.querySelector('#nav a[aria-current]')).toBeNull();
+  const toggle = container.querySelector<HTMLButtonElement>('#menuBtn')!;
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+});
+
+test('choosing a chapter in the open mobile drawer closes it and moves focus to that chapter', async () => {
+  const previous = document.body.style.overflow;
+  const { container } = await mount();
+  const toggle = container.querySelector<HTMLButtonElement>('#menuBtn')!;
+  const destination = container.querySelector<HTMLElement>('section#s18')!;
+  fireEvent.click(toggle);
+  fireEvent.click(container.querySelector('#nav a[href="#s18"]')!);
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(container.querySelector<HTMLElement>('.guide-content')?.inert).toBe(false);
+  expect(document.body.style.overflow).toBe(previous);
+  expect(destination.getAttribute('tabindex')).toBe('-1');
+  expect(document.activeElement?.id).toBe('s18');
+});
+
+for (const [name, scrollManually] of [
+  ['PageDown', () => fireEvent.keyDown(document, { key: 'PageDown' })],
+  ['wheel', (content: HTMLElement) => fireEvent.wheel(content)],
+  ['touchstart', (content: HTMLElement) => fireEvent.touchStart(content)],
+] as const) {
+  test(`${name} releases a TOC pin that scrolling inside the sidebar leaves in place`, async () => {
+    let notify!: (entries: IntersectionObserverEntry[]) => void;
+    globalThis.IntersectionObserver = class {
+      constructor(callback: IntersectionObserverCallback) {
+        notify = entries => callback(entries, this as unknown as IntersectionObserver);
+      }
+      observe() {}
+      disconnect() {}
+    } as unknown as typeof IntersectionObserver;
+
+    const { container } = await mount();
+    const selected = () => container.querySelector('#nav a[aria-current="location"]')?.getAttribute('href');
+    const sidebar = container.querySelector<HTMLElement>('#sidebar')!;
+    const visible = [
+      { target: container.querySelector('section#s10')!, isIntersecting: true } as unknown as IntersectionObserverEntry,
+    ];
+    fireEvent.click(container.querySelector('#nav a[href="#s18"]')!);
+
+    // Scrolling the TOC itself is not reading the article, so the clicked chapter stays selected.
+    fireEvent.wheel(sidebar);
+    fireEvent.touchStart(sidebar);
+    notify(visible);
+    expect(selected()).toBe('#s18');
+
+    scrollManually(container.querySelector<HTMLElement>('.guide-content')!);
+    notify(visible);
+    expect(selected()).toBe('#s10');
+  });
+}
+
 test('viewport resize recreates IntersectionObserver with updated innerHeight, clears stale intersections, and closes open drawer past breakpoint', async () => {
   const savedInnerWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth');
   const savedInnerHeight = Object.getOwnPropertyDescriptor(window, 'innerHeight');

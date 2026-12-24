@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
-import { MermaidFigure, renderDiagram, sizeSvg } from './MermaidFigure';
+import { MermaidFigure, createEngineLoader, renderDiagram, sizeSvg } from './MermaidFigure';
 import { GuideCode } from './GuideCode';
 import { diagramConfig } from './diagrams';
 import { evaluatedPage, sourceTest, sourceHtml } from './fidelity-helpers';
@@ -104,6 +104,36 @@ test('an older render that finishes last cannot replace the newer diagram', asyn
     finish.get('old')?.(labelled('古い図'));
   });
   expect(view.container.querySelector('svg')?.textContent).toBe('新しい図');
+});
+
+test('a failed engine load is reported, discarded and retried, then the loaded engine is shared', async () => {
+  let loads = 0;
+  const load = createEngineLoader(async () => {
+    if (++loads === 1) throw new Error('chunk load failed');
+    return 'engine';
+  });
+  await expect(load()).rejects.toThrow('chunk load failed');
+  expect(await load()).toBe('engine');
+  expect(await load()).toBe('engine');
+  expect(loads).toBe(2);
+});
+
+test('diagrams render without IntersectionObserver support and an immediate unmount cancels the pending render', async () => {
+  globalThis.IntersectionObserver = undefined as unknown as typeof IntersectionObserver;
+  let calls = 0;
+  const renderer = async () => {
+    calls++;
+    return { svg };
+  };
+  const figure = () => createElement(MermaidFigure, { id: 'fallback', label: '図テスト', source: 'flowchart TD\nA-->B', renderer });
+
+  const { container } = render(figure());
+  await waitFor(() => expect(container.querySelector('svg')).not.toBeNull());
+  expect(calls).toBe(1);
+
+  render(figure()).unmount();
+  await act(async () => {});
+  expect(calls).toBe(1);
 });
 
 test('unsupported code languages retain literal text without unsafe markup', () => {
