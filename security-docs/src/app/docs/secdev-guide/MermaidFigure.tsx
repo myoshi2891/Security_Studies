@@ -10,7 +10,24 @@ export type DiagramRenderer = (
   signal?: AbortSignal,
 ) => Promise<{ svg: string }>;
 
-let engine: Promise<(typeof import('mermaid'))['default']> | undefined;
+/** 読み込みを1回に共有しつつ、失敗時はキャッシュを破棄して呼び出し元へ伝播し、次回の描画で再試行させる */
+export function createEngineLoader<T>(load: () => Promise<T>): () => Promise<T> {
+  let cached: Promise<T> | undefined;
+  return () => {
+    cached ??= load().catch((error: unknown) => {
+      cached = undefined;
+      throw error;
+    });
+    return cached;
+  };
+}
+
+const getEngine = createEngineLoader(() =>
+  import('mermaid').then(({ default: mermaid }) => {
+    mermaid.startOnLoad = false;
+    return mermaid;
+  }),
+);
 
 function createRenderContainer(): HTMLDivElement {
   const container = document.createElement('div');
@@ -30,16 +47,7 @@ function createRenderContainer(): HTMLDivElement {
 export const renderDiagram: DiagramRenderer = async (id, source, container, signal) => {
   await document.fonts?.ready;
   if (signal?.aborted) return { svg: '' };
-  engine ??= import('mermaid')
-    .then(({ default: m }) => {
-      m.startOnLoad = false;
-      return m;
-    })
-    .catch(error => {
-      engine = undefined;
-      throw error;
-    });
-  const mermaid = await engine;
+  const mermaid = await getEngine();
   if (signal?.aborted) return { svg: '' };
   const target = container ?? createRenderContainer();
   try {
