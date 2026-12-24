@@ -1,6 +1,6 @@
 # Security Studies — Progress Tracker
 
-> **最終更新**: 2026-12-20（`/docs/secdev-guide` 2026年11月版HTML置換・原本アーカイブ・全体3485件成功・382ファイル）
+> **最終更新**: 2026-12-24（レビュー2件対応: `secdev-guide` 図の逆順完了テスト・サプライチェーンガイドの `binding.gyp` 手順訂正。現在3499定義/384ファイル）
 > **ブランチ**: `dev` → `main` マージ済み (#34)
 > **デプロイ**: Netlify 自動デプロイ（`main` push トリガー）
 
@@ -1689,3 +1689,6 @@ CSSLPデザイン改善: 第13章の全10問を番号・設問・40選択肢に�
 
 
 2026-11-12 レビュー7件を照合・全件修正（スキップなし）。Architecture: 図定義をIDで照合し未定義IDはnull、JS/JSON/Python/YAMLの専用highlighter、DOM順のTab循環。SCS: 成功図だけ画像ロール、stale完了をawaited actで検証、閉じたモバイル目次をvisibility:hidden（デスクトップ維持）、Bash probeの実描画と共有登録不変を検証。Red 8599610 → Green 53407ba。関連354件/23ファイル成功（Architecture129/SCS222/Kubernetes3、7274 expect）。Chrome375/1024/1025/1440pxの実Tab循環/目次可視性とSCS原本比較5幅×明暗10条件が成功、pageErrors0。npm test・lint・型チェック成功。現在3322定義/371ファイル。全体再実行は今回未実施（前回全体3317成功/369ファイル）。ビルド禁止/未実行・目視はユーザー担当。
+
+
+2026-12-24 レビュー2件対応: (1) `secdev-guide` の `MermaidFigure` に、新しい図の描画後に古い描画が完了しても上書きしないことを検証するテストを1件追加（`4a12fd1`）。部品は元から正しいためRedはなく、`controller.abort()` を外す変異で追加テストが失敗し、既存のstaleテストは成功することを確認。(2) `software-supply-chain-security-guide.md` の `binding.gyp` 手順を訂正（`3a059c7`）。npm 12.2.2/12.2.3の実測で、`gypfile: false` は既定配置では有効、`install-strategy=linked`・ルート未宣言workspace・ディレクトリ直接指定の `npm rebuild` では無視される。暗黙ビルドは `npm ci` でも起きる。停止方法を `binding.gyp` の退避へ変更。全体は3499定義/384ファイルを4分割で実行し3498成功/1失敗。失敗した `issmp-guide/sidebar.test.tsx` の200ms待ちテストは再実行8回すべて成功。`web-application-hackers-handbook/cascade.test.tsx` は再実行時に既定5秒を超過（約6.2秒）することがあり、`--timeout 30000` では7件成功。いずれも今回の変更対象外。lint・型チェック成功。ビルド禁止/未実行、push未実施。
