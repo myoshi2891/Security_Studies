@@ -83,6 +83,29 @@ test('a stale asynchronous diagram result cannot overwrite a changed source', as
   });
 });
 
+test('an older render that finishes last cannot replace the newer diagram', async () => {
+  const finish = new Map<string, (value: { svg: string }) => void>();
+  const renderer = (_id: string, source: string) =>
+    new Promise<{ svg: string }>(resolve => {
+      finish.set(source, resolve);
+    });
+  const labelled = (text: string) => ({ svg: `<svg viewBox="0 0 100 50"><text>${text}</text></svg>` });
+  const view = render(createElement(MermaidFigure, { id: 'reverse', label: '図テスト', source: 'old', renderer }));
+  await waitFor(() => expect(finish.has('old')).toBe(true));
+  view.rerender(createElement(MermaidFigure, { id: 'reverse', label: '図テスト', source: 'new', renderer }));
+  await waitFor(() => expect(finish.has('new')).toBe(true));
+
+  await act(async () => {
+    finish.get('new')?.(labelled('新しい図'));
+  });
+  expect(view.container.querySelector('svg')?.textContent).toBe('新しい図');
+
+  await act(async () => {
+    finish.get('old')?.(labelled('古い図'));
+  });
+  expect(view.container.querySelector('svg')?.textContent).toBe('新しい図');
+});
+
 test('unsupported code languages retain literal text without unsafe markup', () => {
   const source = '<script>alert("x")</script>\n  & unchanged';
   const { container } = render(createElement(GuideCode, { source, className: 'language-unsupported' }));
