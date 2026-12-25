@@ -187,3 +187,20 @@ test('closed mobile TOC is hidden from focus while open and desktop sidebars sta
     await w.happyDOM.close();
   }
 });
+
+test('mobile TOC drawer stacks above its backdrop but below the shared header that hosts the search modal', async () => {
+  const w = new Window();
+  try {
+    w.document.head.innerHTML = '<style>' + css() + '</style>';
+    w.document.body.innerHTML =
+      '<header class="docs-header"></header><div class="secdev-guide secdev-guide"><aside class="sidebar open"></aside><div class="backdrop show"></div></div>';
+    const layer = (selector: string) => Number(w.getComputedStyle(w.document.querySelector(selector)!).zIndex);
+    for (const width of [375, 1024]) {
+      w.happyDOM.setWindowSize({ width, height: 900 });
+      expect(layer('.sidebar'), `${width}px above backdrop`).toBeGreaterThan(layer('.backdrop'));
+      expect(layer('.sidebar'), `${width}px below header`).toBeLessThan(layer('.docs-header'));
+    }
+  } finally {
+    await w.happyDOM.close();
+  }
+});
