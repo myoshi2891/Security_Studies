@@ -149,6 +149,8 @@ export function MermaidFigure({
     })();
     return () => {
       controller.abort();
+      // 描画が未完了でも一時コンテナを残さない（完了時の finally と重複しても無害）
+      container.remove();
     };
   }, [near, id, source, renderer, unique, attempt]);
 
