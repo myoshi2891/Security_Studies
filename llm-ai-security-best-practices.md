@@ -483,7 +483,10 @@ def execute_tool(call, user, approve_fn):
         # 未予約、または同一ユーザー・同一スナップショットの実行前中断（aborted_before_execution）のときのみ
         # in_progress へアトミックに遷移し None を返して実行権を得る。すでに別リクエストが予約・完了している場合は既存レコードを返す。
         # 保存するのは canonicalize_snapshot で再計算可能な ToolCallSnapshot のまま、
-        # 既存予約との一致判定は事前チェックと同じ正規形（snapshot_canonical）で行う
+        # 既存予約との一致判定は事前チェックと同じ正規形（snapshot_canonical）で行う。
+        # 契約：claim_execution は snapshot_canonical を受け取り、canonicalize_snapshot(既存予約の snapshot) と比較する。
+        # この引数を受け取らない旧版のヘルパーを使っている場合は、本関数と同時に更新する
+        # （片方だけの更新では新規予約が必ず claim_failed になり、再試行しても実行へ進めない）
         existing = claim_execution(
             op_id,
             user_id=user.id,
