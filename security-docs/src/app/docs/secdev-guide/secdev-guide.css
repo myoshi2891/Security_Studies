@@ -223,7 +223,8 @@
 .secdev-guide.secdev-guide .diagram { display: block; }
 .secdev-guide.secdev-guide .diagram svg { display: block; margin-inline: auto; max-width: none; }
 @media (max-width: 1024px) {
-  .secdev-guide.secdev-guide .sidebar { transition-property: transform, visibility; visibility: hidden; }
+  /* 共通ヘッダー（60）内の検索モーダルを隠さないよう、背景幕（55）より上・ヘッダーより下に重ねる。 */
+  .secdev-guide.secdev-guide .sidebar { z-index: 58; transition-property: transform, visibility; visibility: hidden; }
   .secdev-guide.secdev-guide .sidebar.open { visibility: visible; }
 }
 html:has(.secdev-guide) { scroll-behavior: smooth; scroll-padding-top: 5.5rem; }
