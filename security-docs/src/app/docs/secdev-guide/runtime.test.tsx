@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
-import { MermaidFigure, createEngineLoader, renderDiagram, sizeSvg } from './MermaidFigure';
+import { MermaidFigure, createEngineLoader, renderDiagram, sizeSvg, type DiagramRenderer } from './MermaidFigure';
 import { GuideCode } from './GuideCode';
 import { diagramConfig } from './diagrams';
 import { evaluatedPage, sourceTest, sourceHtml } from './fidelity-helpers';
@@ -104,6 +104,52 @@ test('an older render that finishes last cannot replace the newer diagram', asyn
     finish.get('old')?.(labelled('古い図'));
   });
   expect(view.container.querySelector('svg')?.textContent).toBe('新しい図');
+});
+
+test('a pending render leaves no temporary container behind after a source change or unmount', async () => {
+  const pending = new Map<string, { container: HTMLDivElement; reject: (error: Error) => void }>();
+  const renderer: DiagramRenderer = (_id, source, container) =>
+    new Promise((_resolve, reject) => {
+      if (container) pending.set(source, { container, reject });
+    });
+  const figure = (source: string) => createElement(MermaidFigure, { id: 'pending', label: '図テスト', source, renderer });
+  const view = render(figure('old'));
+  await waitFor(() => expect(pending.has('old')).toBe(true));
+  expect(pending.get('old')?.container.isConnected).toBe(true);
+
+  // 描画の Promise は未解決のまま確認する（解決後は finally が削除するため、後始末の漏れを検出できない）
+  view.rerender(figure('new'));
+  await waitFor(() => expect(pending.has('new')).toBe(true));
+  expect(pending.get('old')?.container.isConnected).toBe(false);
+  expect(pending.get('new')?.container.isConnected).toBe(true);
+
+  view.unmount();
+  expect(pending.get('new')?.container.isConnected).toBe(false);
+
+  await act(async () => {
+    for (const { reject } of pending.values()) reject(new Error('detached container'));
+  });
+});
+
+test('an older render that fails after the newer diagram is shown cannot replace it with an error', async () => {
+  let failOld: ((error: Error) => void) | undefined;
+  const renderer: DiagramRenderer = (_id, source) =>
+    source === 'old'
+      ? new Promise((_resolve, reject) => {
+          failOld = reject;
+        })
+      : Promise.resolve({ svg });
+  const figure = (source: string) => createElement(MermaidFigure, { id: 'late-failure', label: '図テスト', source, renderer });
+  const view = render(figure('old'));
+  await waitFor(() => expect(failOld).toBeDefined());
+  view.rerender(figure('new'));
+  await waitFor(() => expect(view.container.querySelector('svg')).not.toBeNull());
+
+  await act(async () => {
+    failOld?.(new Error('detached container'));
+  });
+  expect(view.queryByRole('alert')).toBeNull();
+  expect(view.container.querySelector('svg')).not.toBeNull();
 });
 
 test('a failed engine load is reported, discarded and retried, then the loaded engine is shared', async () => {
