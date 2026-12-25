@@ -342,6 +342,10 @@ def canonicalize_value(value):
     raise TypeError(f"unsupported arg type: {type(value).__name__}")
 
 def canonicalize_snapshot(snapshot):
+    # 契約：保存先は、snapshot を ToolCallSnapshot のまま、引数の型（int / float / bool など）も保って復元する。
+    # 型も比較対象のため、例えば整数 5 が 5.0 として復元されると、同じ要求でもキー衝突として拒否され、
+    # 完了済み結果の返却も、実行前中断（aborted_before_execution）からの再試行もできない。
+    # その場合は保存・復元の処理を直す。比較を緩めたり、新しい操作IDで再実行したりしない（二重実行のおそれがある）
     if not isinstance(snapshot, ToolCallSnapshot):
         return None
     return (snapshot.name, canonicalize_value(snapshot.args))
