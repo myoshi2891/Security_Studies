@@ -1,6 +1,6 @@
 # Security Studies — Progress Tracker
 
-> **最終更新**: 2026-12-25（PR #63 の `codecov/patch` 失敗に対応: `secdev-guide` の未カバー17行へテスト7件追加。現在3506定義/384ファイル）
+> **最終更新**: 2026-12-25（レビュー3件対応: `secdev-guide` モバイル目次の重なり順・npm `workspaces` 設定の事前確認・`claim_execution` の契約明記。現在3507定義/384ファイル、HEAD `11ef2b7`）
 > **ブランチ**: `dev` → `main` マージ済み (#34)
 > **デプロイ**: Netlify 自動デプロイ（`main` push トリガー）
 
@@ -12,7 +12,7 @@
 
 | 指標 | 状態 | 詳細 |
 |---|---|---|
-| テストケース総数 | **3506定義** | 2026-12-25: 3分割の並列実行で3505成功/1失敗（384ファイル、591,091 expect）。失敗1件は負荷による5秒超過で、単独再実行は成功。`secdev-guide`専用は181件/12ファイル。 |
+| テストケース総数 | **3507成功/0skip/0失敗** | 2026-12-25: 3分割の並列実行・`--timeout 30000`（384ファイル、591,095 expect）。`secdev-guide`専用は182件/12ファイル。 |
 | テストファイル数 | **384ファイル** | 原本比較・ページ移行・配色回帰を含む |
 | File Unit Coverage | **149/149 (100%)** | 従来145＋`secdev-guide`の4ロジック（GuideRuntime/GuideCode/GuideIcon/MermaidFigure）。MDX・データは分母外。全384テストファイルとは別集計。 |
 | Strategy Coverage | **17.5%** | 40カテゴリ×ドメインセル中 7セル相当 |
@@ -28,7 +28,7 @@
 | `src/app/docs/secdev-guide/front.test.tsx` | 40 | ✅ 2026-12-20 前半s1〜s20 構造SHA-256/原本DOM照合 |
 | `src/app/docs/secdev-guide/middle.test.tsx` | 40 | ✅ 2026-12-20 中盤s21〜s40 構造SHA-256/原本DOM照合 |
 | `src/app/docs/secdev-guide/rear.test.tsx` | 32 | ✅ 2026-12-20 後半s41〜s56 構造SHA-256/原本DOM照合 |
-| `src/app/docs/secdev-guide/styles.test.tsx` | 13 | ✅ 2026-12-20 5幅×明暗10条件/丸点/丸囲み番号/30チェック/隔離検証 |
+| `src/app/docs/secdev-guide/styles.test.tsx` | 14 | ✅ 2026-12-25 5幅×明暗10条件/丸点/丸囲み番号/30チェック/隔離検証/目次と共通ヘッダーの重なり順 |
 | `src/app/docs/secdev-guide/hydration.test.tsx` | 4 | ✅ 2026-12-20 全58表・全体Hydration回帰検証 |
 | `src/app/docs/secdev-guide/interactions.test.tsx` | 13 | ✅ 2026-12-25 モバイル目次/章移動フォーカス/不正ハッシュ/ピン解除/30チェック独立操作 |
 | `src/app/docs/secdev-guide/runtime.test.tsx` | 13 | ✅ 2026-12-25 図自然幅/110px余白/再試行/stale/エンジン再読込/IO非対応/diagramConfig |
@@ -466,8 +466,8 @@ form-action 'self'
 | `README.md` | 2026-12-20 | `/docs/secdev-guide` 2026-11版HTML置換・専用163件・原本アーカイブ・全体3485件成功 |
 | `security-docs/CLAUDE.md` | 2026-12-20 | `/docs/secdev-guide` 2026-11版HTML置換・専用163件・原本アーカイブ・全体3485件成功 |
 | `security-docs/README.md` | 2026-12-20 | `/docs/secdev-guide` 2026-11版HTML置換・専用163件・原本アーカイブ・全体3485件成功 |
-| `docs/test-coverage-dashboard.html` | 2026-12-25 | 3506定義/384ファイル・ロジック149/149・`codecov/patch`対応を反映 |
-| `docs/progress.md` | 2026-12-25 | `codecov/patch`対応・`secdev-guide`テスト7件追加を反映 |
+| `docs/test-coverage-dashboard.html` | 2026-12-25 | 3507成功/384ファイル・ロジック149/149・レビュー3件対応を反映 |
+| `docs/progress.md` | 2026-12-25 | レビュー3件対応・`secdev-guide`テスト1件追加を反映 |
 | `security-docs/src/app/docs/approach/page.mdx` | 2026-05-27 | P-08 サプライチェーンセキュリティ＆SCS評価制度内容統合 |
 | `.claude/skills/test-dashboard-updater/SKILL.md` | 2026-05-20 | ダッシュボード更新スキル 新規作成 |
 | `.claude/skills/docs-sync/SKILL.md` | 2026-05-27 | 他プロジェクトから移植・本プロジェクト向けに調整 |
@@ -1694,3 +1694,7 @@ CSSLPデザイン改善: 第13章の全10問を番号・設問・40選択肢に�
 2026-12-24 レビュー2件対応: (1) `secdev-guide` の `MermaidFigure` に、新しい図の描画後に古い描画が完了しても上書きしないことを検証するテストを1件追加（`4a12fd1`）。部品は元から正しいためRedはなく、`controller.abort()` を外す変異で追加テストが失敗し、既存のstaleテストは成功することを確認。(2) `software-supply-chain-security-guide.md` の `binding.gyp` 手順を訂正（`3a059c7`）。npm 12.2.2/12.2.3の実測で、`gypfile: false` は既定配置では有効、`install-strategy=linked`・ルート未宣言workspace・ディレクトリ直接指定の `npm rebuild` では無視される。暗黙ビルドは `npm ci` でも起きる。停止方法を `binding.gyp` の退避へ変更。全体は3499定義/384ファイルを4分割で実行し3498成功/1失敗。失敗した `issmp-guide/sidebar.test.tsx` の200ms待ちテストは再実行8回すべて成功。`web-application-hackers-handbook/cascade.test.tsx` は再実行時に既定5秒を超過（約6.2秒）することがあり、`--timeout 30000` では7件成功。いずれも今回の変更対象外。lint・型チェック成功。ビルド禁止/未実行、push未実施。
 
 2026-12-25 PR #63 の `codecov/patch` 失敗（96.60%、目標99.54%、未カバー17行）に対応: 未カバーは `secdev-guide` の `GuideRuntime` 9行と `MermaidFigure` 8行。原本非依存のテストを7件追加（不正な%エンコードのハッシュ、モバイル目次からの章移動とフォーカス、PageDown/wheel/touchstart による目次ピン解除、図エンジン読み込み失敗後の再試行、IntersectionObserver 非対応時の描画）。`MermaidFigure` の読み込み処理は他ガイドと同じ `createEngineLoader` へ抽出（表示・動作の変更なし）。しきい値・除外設定は変更なし。検証: 原本なしworktree＋CIと同じBun 1.5.0で2065成功/1441skip/0失敗、対象2ファイルの行カバレッジ100%。ローカル（原本あり）は3506定義/384ファイルを3分割で並列実行し3505成功/1失敗（591,091 expect）。失敗した `applied-cryptography-guide/cascade.test.tsx` の1件は並列負荷で既定5秒を超過（約5.6秒）したもので、単独再実行は4件成功（3.25秒）。該当処理を外す変異8種のうち7種を追加テストが検出（残る1種はアンマウント後のstate更新をReactが無視するため外部から観測できない）。`secdev-guide` 専用は181件/12ファイル成功。lint・型チェック成功。ビルド禁止/未実行。`codecov/patch` の再評価はpush後。
+
+2026-12-25 レビュー3件対応: (1) `secdev-guide` のモバイル目次が共通ヘッダーと同じ重なり順60で、ヘッダー内の検索モーダルを隠していた問題を修正。原本の宣言は変えず、適応用ブロックで58へ上書き（背景幕55＜目次58＜ヘッダー60）。Red `ff7c638` → Green `e84a9f6`。Chromeの375/1024pxで、目次を開いたまま検索を開くと検索画面が前面になること、60へ戻す対照では目次が前面に残ることを確認（pageErrors0）。(2) `software-supply-chain-security-guide.md` に有効な `workspaces` 設定の事前確認を追加（`34ace6a`）。npm 12.2.2/12.2.3の実測で、`workspaces=false` は終了コード0・lockfile不変のまま workspace とその専用依存・スクリプトを漏らし、`npm query .workspace` にも表示されない。`npm_config_workspaces=null` で解消する。`--workspaces` はルート専用依存を落とすため代替にしない。「`--workspaces=false` でも `npm ci` は workspace のフックを実行する」という既存記述は、4配置方式×2版で再現しなかったため訂正。(3) `llm-ai-security-best-practices.md` に、`claim_execution` が `snapshot_canonical` を受け取る契約と、旧ヘルパーとの同時更新を明記（`11ef2b7`）。旧ヘルパーでは `claim_failed` となりサンドボックス実行へ進まないことを、例のコードを動かして確認。全体3507成功/0skip/0失敗（384ファイル、591,095 expect）、`secdev-guide` の原本なし環境107成功/75skip/0失敗。lint・型チェック成功。ビルド禁止/未実行、push未実施。
+
+再開プロンプト: 「`docs/progress.md` 末尾の2026-12-25の記録を確認し、HEAD `11ef2b7` 以降の状態から再開してください。未対応の候補は、SCSガイドのモバイル目次（重なり順60）とArchitectureガイドのモバイル目次（同80）が検索モーダルを隠す可能性の確認と、`secdev-guide` の目次ボタン（同70）が検索モーダルの上に残る点です。npm使用・ビルド禁止、目視はユーザー担当です。」
