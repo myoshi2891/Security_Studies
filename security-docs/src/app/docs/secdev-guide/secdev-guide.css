@@ -1,0 +1,231 @@
+.secdev-guide.secdev-guide pre code.hljs {
+  display: block;
+  overflow-x: auto;
+  padding: 1em
+}
+.secdev-guide.secdev-guide code.hljs {
+  padding: 3px 5px
+}
+/*!
+  Theme: GitHub
+  Description: Light theme as seen on github.com
+  Author: github.com
+  Maintainer: @Hirse
+  Updated: 2021-05-15
+
+  Outdated base version: https://github.com/primer/github-syntax-light
+  Current colors taken from GitHub's CSS
+*/
+.secdev-guide.secdev-guide .hljs {
+  color: #24292e;
+  background: #ffffff
+}
+.secdev-guide.secdev-guide .hljs-doctag, .secdev-guide.secdev-guide .hljs-keyword, .secdev-guide.secdev-guide .hljs-meta .hljs-keyword, .secdev-guide.secdev-guide .hljs-template-tag, .secdev-guide.secdev-guide .hljs-template-variable, .secdev-guide.secdev-guide .hljs-type, .secdev-guide.secdev-guide .hljs-variable.language_ {
+  /* prettylights-syntax-keyword */
+  color: #d73a49
+}
+.secdev-guide.secdev-guide .hljs-title, .secdev-guide.secdev-guide .hljs-title.class_, .secdev-guide.secdev-guide .hljs-title.class_.inherited__, .secdev-guide.secdev-guide .hljs-title.function_ {
+  /* prettylights-syntax-entity */
+  color: #6f42c1
+}
+.secdev-guide.secdev-guide .hljs-attr, .secdev-guide.secdev-guide .hljs-attribute, .secdev-guide.secdev-guide .hljs-literal, .secdev-guide.secdev-guide .hljs-meta, .secdev-guide.secdev-guide .hljs-number, .secdev-guide.secdev-guide .hljs-operator, .secdev-guide.secdev-guide .hljs-variable, .secdev-guide.secdev-guide .hljs-selector-attr, .secdev-guide.secdev-guide .hljs-selector-class, .secdev-guide.secdev-guide .hljs-selector-id {
+  /* prettylights-syntax-constant */
+  color: #005cc5
+}
+.secdev-guide.secdev-guide .hljs-regexp, .secdev-guide.secdev-guide .hljs-string, .secdev-guide.secdev-guide .hljs-meta .hljs-string {
+  /* prettylights-syntax-string */
+  color: #032f62
+}
+.secdev-guide.secdev-guide .hljs-built_in, .secdev-guide.secdev-guide .hljs-symbol {
+  /* prettylights-syntax-variable */
+  color: #e36209
+}
+.secdev-guide.secdev-guide .hljs-comment, .secdev-guide.secdev-guide .hljs-code, .secdev-guide.secdev-guide .hljs-formula {
+  /* prettylights-syntax-comment */
+  color: #6a737d
+}
+.secdev-guide.secdev-guide .hljs-name, .secdev-guide.secdev-guide .hljs-quote, .secdev-guide.secdev-guide .hljs-selector-tag, .secdev-guide.secdev-guide .hljs-selector-pseudo {
+  /* prettylights-syntax-entity-tag */
+  color: #22863a
+}
+.secdev-guide.secdev-guide .hljs-subst {
+  /* prettylights-syntax-storage-modifier-import */
+  color: #24292e
+}
+.secdev-guide.secdev-guide .hljs-section {
+  /* prettylights-syntax-markup-heading */
+  color: #005cc5;
+  font-weight: bold
+}
+.secdev-guide.secdev-guide .hljs-bullet {
+  /* prettylights-syntax-markup-list */
+  color: #735c0f
+}
+.secdev-guide.secdev-guide .hljs-emphasis {
+  /* prettylights-syntax-markup-italic */
+  color: #24292e;
+  font-style: italic
+}
+.secdev-guide.secdev-guide .hljs-strong {
+  /* prettylights-syntax-markup-bold */
+  color: #24292e;
+  font-weight: bold
+}
+.secdev-guide.secdev-guide .hljs-addition {
+  /* prettylights-syntax-markup-inserted */
+  color: #22863a;
+  background-color: #f0fff4
+}
+.secdev-guide.secdev-guide .hljs-deletion {
+  /* prettylights-syntax-markup-deleted */
+  color: #b31d28;
+  background-color: #ffeef0
+}
+.secdev-guide.secdev-guide .hljs-char.escape_, .secdev-guide.secdev-guide .hljs-link, .secdev-guide.secdev-guide .hljs-params, .secdev-guide.secdev-guide .hljs-property, .secdev-guide.secdev-guide .hljs-punctuation, .secdev-guide.secdev-guide .hljs-tag {
+  /* purposely ignored */
+  
+}
+/* Bundle the original serif face locally rather than depending on a remote stylesheet. */
+@font-face { font-family:'Source Serif 4'; font-style:normal; font-display:swap; font-weight:200 900; src:url('@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2') format('woff2'); }
+
+
+.secdev-guide.secdev-guide{
+  --color-paper:#F6F7F9;--color-ink:#161B26;--color-indigo:#2E3F72;--color-gold:#B8802A;--color-forest:#1B6E6A;--color-plum:#8C3A5C;
+  --surface:#FFFFFF;--ink-2:#3A4358;--ink-3:#515B72;--border:#D5DAE5;--border-strong:#B7C0D2;
+  --tint-indigo:#EEF1F8;--tint-gold:#FAF1DF;--tint-forest:#E4F1EF;--tint-plum:#F6E9EF;
+  --gold-ink:#7A5212;--forest-ink:#14524F;--plum-ink:#6E2B47;--sidebar-w:288px;
+  --font-serif:"Source Serif 4","Noto Serif JP","Hiragino Mincho ProN","Yu Mincho",Georgia,serif;
+  --font-sans:"Noto Sans JP","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--radius-md:8px;--radius-lg:12px;
+}
+.secdev-guide.secdev-guide *{box-sizing:border-box}
+.secdev-guide.secdev-guide{font-size:16px;scroll-behavior:smooth;scroll-padding-top:24px;-webkit-text-size-adjust:100%}
+.secdev-guide.secdev-guide{margin:0;background:var(--color-paper);color:var(--color-ink);font-family:var(--font-sans);font-size:1rem;line-height:1.75;overflow-wrap:anywhere}
+.secdev-guide.secdev-guide a{color:var(--color-indigo);text-decoration:underline;text-underline-offset:3px}
+.secdev-guide.secdev-guide a:hover{color:var(--color-ink)}
+.secdev-guide.secdev-guide :focus-visible{outline:2px solid var(--color-indigo);outline-offset:2px;border-radius:4px}
+.secdev-guide.secdev-guide .sidebar{position:fixed;top:0;left:0;bottom:0;width:var(--sidebar-w);background:var(--surface);border-right:1px solid var(--border);overflow-y:auto;z-index:50;padding:0 0 32px}
+.secdev-guide.secdev-guide .brand{display:flex;gap:12px;align-items:center;padding:20px 20px 16px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--surface);z-index:2}
+.secdev-guide.secdev-guide .brand svg{flex:none;width:44px;height:44px}
+.secdev-guide.secdev-guide .brand-name{font-family:var(--font-serif);font-weight:600;font-size:1.25rem;line-height:1.2;color:var(--color-indigo)}
+.secdev-guide.secdev-guide .brand-sub{font-size:1rem;line-height:1.4;color:var(--ink-3)}
+.secdev-guide.secdev-guide .sidebar nav{padding:12px 12px 0}
+.secdev-guide.secdev-guide .nav-h1{display:block;padding:8px 10px;font-weight:500;font-size:1rem;line-height:1.5;color:var(--color-ink);text-decoration:none;border-radius:var(--radius-md);background:var(--tint-indigo);margin-top:8px}
+.secdev-guide.secdev-guide .nav-h1:hover{background:#E1E7F5}
+.secdev-guide.secdev-guide .sidebar nav ul{list-style:none;margin:4px 0 0;padding:0}
+.secdev-guide.secdev-guide .sidebar nav li{padding-left:0;margin:0}
+.secdev-guide.secdev-guide .sidebar nav li::before{content:none}
+.secdev-guide.secdev-guide .sidebar nav li a{display:block;padding:6px 10px 6px 14px;font-size:1rem;line-height:1.5;color:var(--ink-2);text-decoration:none;border-left:3px solid transparent;border-radius:0 var(--radius-md) var(--radius-md) 0}
+.secdev-guide.secdev-guide .sidebar nav li a:hover{background:var(--color-paper);color:var(--color-ink)}
+.secdev-guide.secdev-guide .sidebar nav a.active{border-left-color:var(--color-gold);background:var(--tint-gold);color:var(--color-ink);font-weight:500}
+.secdev-guide.secdev-guide .menu-btn{display:none;position:fixed;right:20px;bottom:20px;z-index:70;width:56px;height:56px;border-radius:50%;border:1px solid var(--color-indigo);background:var(--color-indigo);color:var(--surface);font-size:1.5rem;cursor:pointer;align-items:center;justify-content:center}
+.secdev-guide.secdev-guide .menu-btn:hover{background:var(--color-ink)}
+.secdev-guide.secdev-guide .backdrop{display:none;position:fixed;inset:0;background:rgba(22,27,38,.45);z-index:55}
+.secdev-guide.secdev-guide .layout{display:block}
+.secdev-guide.secdev-guide .guide-content{margin-left:var(--sidebar-w);padding:0 48px 96px}
+.secdev-guide.secdev-guide .hero{padding:56px 0 32px;border-bottom:1px solid var(--border);margin-bottom:8px}
+.secdev-guide.secdev-guide .eyebrow{display:inline-block;padding:2px 12px;border:1px solid var(--color-gold);border-radius:999px;color:var(--gold-ink);background:var(--tint-gold);font-weight:500;margin-bottom:16px}
+.secdev-guide.secdev-guide .hero h1{font-family:var(--font-serif);font-weight:600;font-size:2.25rem;line-height:1.3;margin:0 0 16px;color:var(--color-indigo)}
+.secdev-guide.secdev-guide .hero>p{font-size:1.125rem;color:var(--ink-2);margin:0 0 24px}
+.secdev-guide.secdev-guide section{padding-top:8px}
+.secdev-guide.secdev-guide .chapter{margin-top:72px}
+.secdev-guide.secdev-guide .chapter>h1{font-family:var(--font-serif);font-weight:600;font-size:1.75rem;line-height:1.35;margin:0 0 16px;padding:20px 24px;background:var(--color-indigo);color:var(--surface);border-radius:var(--radius-lg);border-bottom:4px solid var(--color-gold)}
+.secdev-guide.secdev-guide .sec{margin-top:48px}
+.secdev-guide.secdev-guide .sec>h2{font-family:var(--font-serif);font-weight:600;font-size:1.5rem;line-height:1.4;margin:0 0 16px;padding:0 0 10px;border-bottom:2px solid var(--color-indigo)}
+.secdev-guide.secdev-guide h3{font-size:1.1875rem;font-weight:500;line-height:1.5;margin:32px 0 12px;padding-left:12px;border-left:4px solid var(--color-gold)}
+.secdev-guide.secdev-guide p{margin:0 0 16px}
+.secdev-guide.secdev-guide strong{font-weight:500;color:var(--color-indigo)}
+.secdev-guide.secdev-guide em{font-style:italic}
+/* Custom markers replace native list styling; content lists use role="list" to retain semantics. */
+.secdev-guide.secdev-guide ul, .secdev-guide.secdev-guide ol{margin:0 0 16px;padding:0;list-style:none}
+.secdev-guide.secdev-guide ul>li{position:relative;padding-left:22px;margin:6px 0}
+.secdev-guide.secdev-guide ul>li::before{content:"";position:absolute;left:5px;top:.8em;width:7px;height:7px;border-radius:50%;background:var(--color-indigo)}
+.secdev-guide.secdev-guide ol{counter-reset:n}
+.secdev-guide.secdev-guide ol>li{counter-increment:n;position:relative;padding-left:44px;margin:10px 0}
+.secdev-guide.secdev-guide ol>li::before{content:counter(n);position:absolute;left:0;top:1px;width:28px;height:28px;border-radius:50%;background:var(--color-indigo);color:var(--surface);font-weight:500;line-height:28px;text-align:center}
+.secdev-guide.secdev-guide code{font-family:var(--font-mono);font-size:1rem;background:var(--tint-indigo);color:var(--color-indigo);padding:1px 6px;border-radius:4px}
+.secdev-guide.secdev-guide pre{margin:0 0 24px;padding:16px 20px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);overflow-x:auto;line-height:1.6}
+.secdev-guide.secdev-guide pre code, .secdev-guide.secdev-guide pre code.hljs{background:transparent;padding:0;color:var(--color-ink);font-size:1rem;overflow-wrap:normal}
+.secdev-guide.secdev-guide .table-wrap{overflow-x:auto;margin:0 0 24px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--surface)}
+.secdev-guide.secdev-guide table{width:100%;border-collapse:collapse;font-size:1rem;line-height:1.6}
+.secdev-guide.secdev-guide th, .secdev-guide.secdev-guide td{padding:10px 16px;text-align:left;vertical-align:top;border-bottom:1px solid var(--border)}
+.secdev-guide.secdev-guide th{background:var(--tint-indigo);color:var(--color-indigo);font-weight:500;white-space:nowrap}
+.secdev-guide.secdev-guide tbody tr:last-child td{border-bottom:0}
+.secdev-guide.secdev-guide tbody tr:nth-child(even) td{background:#FAFBFD}
+.secdev-guide.secdev-guide td a{word-break:break-all}
+.secdev-guide.secdev-guide td:first-child{min-width:7em}
+.secdev-guide.secdev-guide table.num td:first-child, .secdev-guide.secdev-guide table.num th:first-child{min-width:2.5em}
+.secdev-guide.secdev-guide .callout{margin:24px 0;border:1px solid var(--border);border-left-width:5px;border-radius:var(--radius-lg);background:var(--surface);overflow:hidden}
+.secdev-guide.secdev-guide .callout-title{display:flex;align-items:center;gap:10px;padding:12px 20px;font-weight:500;line-height:1.4}
+.secdev-guide.secdev-guide .callout-title i{font-size:1.375rem;flex:none}
+.secdev-guide.secdev-guide .callout-body{padding:16px 20px 4px;border-top:1px solid var(--border);background:var(--surface)}
+.secdev-guide.secdev-guide .callout.note{border-left-color:var(--color-plum)}
+.secdev-guide.secdev-guide .callout.note .callout-title{background:var(--tint-plum);color:var(--plum-ink)}
+.secdev-guide.secdev-guide .callout.practice{border-left-color:var(--color-gold)}
+.secdev-guide.secdev-guide .callout.practice .callout-title{background:var(--tint-gold);color:var(--gold-ink)}
+.secdev-guide.secdev-guide .callout.source{border-left-color:var(--color-forest)}
+.secdev-guide.secdev-guide .callout.source .callout-title{background:var(--tint-forest);color:var(--forest-ink)}
+.secdev-guide.secdev-guide .diagram{display:flex;justify-content:center;align-items:flex-start;margin:24px 0;padding:24px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);min-height:96px;overflow-x:auto}
+.secdev-guide.secdev-guide .diagram svg{flex:0 1 auto;max-width:100%;height:auto;overflow:visible}
+.secdev-guide.secdev-guide .diagram-error{margin:0;white-space:pre-wrap;font-family:var(--font-mono);font-size:1rem;color:var(--plum-ink)}
+.secdev-guide.secdev-guide ul.checklist{counter-reset:c}
+.secdev-guide.secdev-guide ul.checklist>li{padding:0;margin:10px 0}
+.secdev-guide.secdev-guide ul.checklist>li::before{content:none}
+.secdev-guide.secdev-guide .checklist label{display:flex;gap:14px;align-items:flex-start;padding:12px 16px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface);cursor:pointer}
+.secdev-guide.secdev-guide .checklist label:hover{border-color:var(--border-strong)}
+.secdev-guide.secdev-guide .ck-n{flex:none;width:28px;height:28px;border-radius:50%;background:var(--color-indigo);color:var(--surface);font-weight:500;line-height:28px;text-align:center}
+.secdev-guide.secdev-guide .ck-n::before{counter-increment:c;content:counter(c)}
+.secdev-guide.secdev-guide .checklist input{appearance:none;-webkit-appearance:none;flex:none;position:relative;width:24px;height:24px;margin:2px 0 0;border:2px solid var(--color-indigo);border-radius:6px;background:var(--surface);cursor:pointer}
+.secdev-guide.secdev-guide .checklist input:checked{background:var(--color-forest);border-color:var(--color-forest)}
+.secdev-guide.secdev-guide .checklist input:checked::after{content:"";position:absolute;left:6px;top:1px;width:6px;height:12px;border:solid var(--surface);border-width:0 3px 3px 0;transform:rotate(45deg)}
+.secdev-guide.secdev-guide .ck-text{flex:1 1 auto;min-width:0}
+.secdev-guide.secdev-guide .checklist li:has(input:checked) label{background:var(--tint-forest);border-color:var(--color-forest)}
+.secdev-guide.secdev-guide .checklist li:has(input:checked) .ck-text{text-decoration:line-through;color:var(--ink-3)}
+.secdev-guide.secdev-guide .footer{margin-top:64px;padding-top:24px;border-top:1px solid var(--border);color:var(--ink-3)}
+@media (max-width:1024px){
+  .secdev-guide.secdev-guide .sidebar{transform:translateX(-100%);transition:transform .25s ease;width:min(320px,86vw);z-index:60}
+  .secdev-guide.secdev-guide .sidebar.open{transform:translateX(0)}
+  .secdev-guide.secdev-guide .backdrop.show{display:block}
+  .secdev-guide.secdev-guide .menu-btn{display:flex}
+  .secdev-guide.secdev-guide .guide-content{margin-left:0;padding:0 24px 112px}
+  .secdev-guide.secdev-guide .hero{padding-top:40px}
+  .secdev-guide.secdev-guide .hero h1{font-size:1.875rem}
+  .secdev-guide.secdev-guide .chapter>h1{font-size:1.5rem;padding:16px 18px}
+  .secdev-guide.secdev-guide .sec>h2{font-size:1.3125rem}
+}
+@media (max-width:520px){
+  .secdev-guide.secdev-guide .guide-content{padding:0 16px 112px}
+  .secdev-guide.secdev-guide .diagram{padding:12px;justify-content:flex-start}
+  .secdev-guide.secdev-guide .diagram svg{max-width:none;flex-shrink:0}
+  .secdev-guide.secdev-guide th, .secdev-guide.secdev-guide td{padding:8px 12px}
+  .secdev-guide.secdev-guide .checklist label{padding:10px 12px}
+}
+@media (prefers-reduced-motion:reduce){.secdev-guide.secdev-guide{scroll-behavior:auto}.secdev-guide.secdev-guide .sidebar{transition:none}}
+
+
+/* Isolate the original document from shared prose and landing-page rules. */
+.secdev-guide.secdev-guide { display: block; min-width: 0; }
+.docs-main:has(.secdev-guide) { padding: 0; }
+.secdev-guide.secdev-guide .sidebar { top: var(--docs-header-height, 4rem); }
+.secdev-guide.secdev-guide section { scroll-margin-top: 5.5rem; }
+.secdev-guide.secdev-guide h1, .secdev-guide.secdev-guide h2, .secdev-guide.secdev-guide h3 { letter-spacing: 0; }
+.secdev-guide.secdev-guide h2, .secdev-guide.secdev-guide h3 { color: var(--color-ink); }
+.secdev-guide.secdev-guide li { line-height: inherit; }
+.secdev-guide.secdev-guide table { margin: 0; }
+.secdev-guide.secdev-guide td { color: var(--color-ink); }
+.secdev-guide.secdev-guide tbody tr:hover td { background: transparent; }
+.secdev-guide.secdev-guide tbody tr:nth-child(even):hover td { background: #FAFBFD; }
+.secdev-guide.secdev-guide pre { font-family: monospace; color: var(--color-ink); }
+.secdev-guide.secdev-guide .brand { font-size: 1rem; font-weight: 400; letter-spacing: 0; color: var(--color-ink); text-decoration: none; }
+.secdev-guide.secdev-guide .eyebrow { font-size: 1rem; font-family: var(--font-sans); letter-spacing: 0; }
+.secdev-guide.secdev-guide i { display: inline-flex; vertical-align: middle; font-style: normal; }
+.secdev-guide.secdev-guide i svg { width: 1em; height: 1em; }
+.secdev-guide.secdev-guide .diagram { display: block; }
+.secdev-guide.secdev-guide .diagram svg { display: block; margin-inline: auto; max-width: none; }
+@media (max-width: 1024px) {
+  /* 共通ヘッダー（60）内の検索モーダルを隠さないよう、背景幕（55）より上・ヘッダーより下に重ねる。 */
+  .secdev-guide.secdev-guide .sidebar { z-index: 58; transition-property: transform, visibility; visibility: hidden; }
+  .secdev-guide.secdev-guide .sidebar.open { visibility: visible; }
+}
+html:has(.secdev-guide) { scroll-behavior: smooth; scroll-padding-top: 5.5rem; }
+@media (prefers-reduced-motion: reduce) { html:has(.secdev-guide) { scroll-behavior: auto; } }

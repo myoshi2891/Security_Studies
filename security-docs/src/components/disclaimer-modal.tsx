@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { lockBodyScroll } from '@/lib/body-scroll-lock';
 
 export const STORAGE_KEY = 'security-docs:disclaimer-acknowledged';
 
@@ -83,17 +84,10 @@ export function DisclaimerModal() {
         return () => document.removeEventListener('keydown', handleKeyDown);
     }, [consented, dismissed, handleAgree]);
 
-    // モーダル表示中のボディスクロール制御
+    // モーダル表示中のボディスクロール制御（他オーバーレイと共有のロック所有権で管理）
     useEffect(() => {
-        const prevOverflow = document.body.style.overflow;
-        if (!consented && !dismissed) {
-            document.body.style.overflow = 'hidden';
-        } else {
-            document.body.style.overflow = prevOverflow;
-        }
-        return () => {
-            document.body.style.overflow = prevOverflow;
-        };
+        if (consented || dismissed) return;
+        return lockBodyScroll();
     }, [consented, dismissed]);
 
     if (consented || dismissed) return null;

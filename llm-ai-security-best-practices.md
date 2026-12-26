@@ -327,6 +327,29 @@ def freeze_value(value):
         return value
     raise TypeError(f"unsupported arg type: {type(value).__name__}")
 
+def canonicalize_value(value):
+    # bool は int のサブクラスのため（True == 1, False == 0）、型名付きの正規表現へ変換して区別する
+    if isinstance(value, Mapping):
+        return ("mapping", frozenset((canonicalize_value(k), canonicalize_value(v)) for k, v in value.items()))
+    if isinstance(value, (list, tuple)):
+        return ("seq", tuple(canonicalize_value(v) for v in value))
+    if isinstance(value, (set, frozenset)):
+        return ("set", frozenset(canonicalize_value(v) for v in value))
+    if isinstance(value, (bytes, bytearray)):
+        return ("bytes", bytes(value))
+    if type(value) in {str, int, float, bool, type(None)}:
+        return (type(value).__name__, value)
+    raise TypeError(f"unsupported arg type: {type(value).__name__}")
+
+def canonicalize_snapshot(snapshot):
+    # 契約：保存先は、snapshot を ToolCallSnapshot のまま、引数の型（int / float / bool など）も保って復元する。
+    # 型も比較対象のため、例えば整数 5 が 5.0 として復元されると、同じ要求でもキー衝突として拒否され、
+    # 完了済み結果の返却も、実行前中断（aborted_before_execution）からの再試行もできない。
+    # その場合は保存・復元の処理を直す。比較を緩めたり、新しい操作IDで再実行したりしない（二重実行のおそれがある）
+    if not isinstance(snapshot, ToolCallSnapshot):
+        return None
+    return (snapshot.name, canonicalize_value(snapshot.args))
+
 POLICIES = {
     "search_docs":  ToolPolicy("search_docs",  True,  False, {"user", "admin"}),
     "send_email":   ToolPolicy("send_email",   False, True,  {"admin"}),
@@ -376,6 +399,7 @@ def execute_tool(call, user, approve_fn):
             raise TypeError("call.args must be a mapping")
         # 検証・承認の前に call.args の不変スナップショットを作成し、以降はこの同一内容のみを使う
         snapshot = ToolCallSnapshot(name=policy.name, args=freeze_value(call.args))
+        snapshot_canonical = canonicalize_snapshot(snapshot)
         validate_arguments(snapshot)         # 引数のスキーマ・範囲検証（Step 5参照）
         authorize_resource(user, snapshot)   # 事前チェック：承認依頼前に対象リソースへアクセス可能か確認
     except Exception as exc:
@@ -385,7 +409,7 @@ def execute_tool(call, user, approve_fn):
     def handle_existing_execution(existing, approver_id=None):
         # すでに操作ID（op_id）が予約・記録されている場合は、紐付くユーザーとスナップショットの一致を必ず検証する
         # 別ユーザーまたは別スナップショットからの同一キー要求は拒否し、保持済み結果は絶対に返さない
-        if existing.user_id != user.id or existing.snapshot != snapshot:
+        if existing.user_id != user.id or canonicalize_snapshot(existing.snapshot) != snapshot_canonical:
             log_audit("denied", reason="idempotency_key_conflict", approver_id=approver_id)
             raise ValueError("idempotency key conflict")
         try:
@@ -412,7 +436,7 @@ def execute_tool(call, user, approve_fn):
     existing = get_recorded_execution(op_id)
     if existing is not None:
         if existing.status == "aborted_before_execution":
-            if existing.user_id != user.id or existing.snapshot != snapshot:
+            if existing.user_id != user.id or canonicalize_snapshot(existing.snapshot) != snapshot_canonical:
                 log_audit("denied", reason="idempotency_key_conflict")
                 raise ValueError("idempotency key conflict")
         else:
@@ -462,10 +486,16 @@ def execute_tool(call, user, approve_fn):
         # 実行境界：副作用の実行前に操作ID（op_id）を呼び出しユーザーと不変スナップショットへアトミックに紐付け予約する。
         # 未予約、または同一ユーザー・同一スナップショットの実行前中断（aborted_before_execution）のときのみ
         # in_progress へアトミックに遷移し None を返して実行権を得る。すでに別リクエストが予約・完了している場合は既存レコードを返す。
+        # 保存するのは canonicalize_snapshot で再計算可能な ToolCallSnapshot のまま、
+        # 既存予約との一致判定は事前チェックと同じ正規形（snapshot_canonical）で行う。
+        # 契約：claim_execution は snapshot_canonical を受け取り、canonicalize_snapshot(既存予約の snapshot) と比較する。
+        # この引数を受け取らない旧版のヘルパーを使っている場合は、本関数と同時に更新する
+        # （片方だけの更新では新規予約が必ず claim_failed になり、再試行しても実行へ進めない）
         existing = claim_execution(
             op_id,
             user_id=user.id,
             snapshot=snapshot,
+            snapshot_canonical=snapshot_canonical,
             approver_id=approver_id,
         )
     except Exception as exc:

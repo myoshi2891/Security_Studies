@@ -370,7 +370,7 @@ flowchart LR
 |---|---|---|
 | npm（11.10.0以降） | `.npmrc` に `min-release-age=7` | 日。バージョンの公式ドキュメントで確認。`npm ci` は lockfile に記録済みの版にはクールダウンを強制しないため、lockfile の生成・更新時に適用し、lockfile 変更の公開経過時間を承認前に確認する |
 | pnpm（10.16以降） | `pnpm-workspace.yaml` に `minimumReleaseAge: 10080` と `minimumReleaseAgeIgnoreMissingTime: false`（v11 で必須） | 分（10080分＝7日）。v11 は既定24時間だが、レジストリメタデータに公開時刻が欠落している場合は既定で経過時間チェックを通過させるため、v11 では `minimumReleaseAgeIgnoreMissingTime: false` を必須としてフェイルクローズにする（代替として、新版の公開経過時間を別途検証する） |
-| Yarn（4.10以降） | `.yarnrc.yml` に `npmMinimalAgeGate: 10080` | 分 |
+| Yarn（4.10以降） | `.yarnrc.yml` に `npmMinimalAgeGate: 10080` | 分。経過時間フィルタは新規解決時に適用されるため、すでに `yarn.lock` に記録済みの新しい版は `yarn install --immutable` を通過しうる。また、バージョンごとの公開時刻が取得できない版は、Yarn 4.10.0〜4.10.1 では時刻欠落時に、4.10.2以降（欠落／`undefined` は隔離）でも `null`・空文字・不正形式など日時解釈できない値の場合に年齢ゲートを通過しうる（有効な公開時刻を持つ新しい版はフィルタされる）ため、公開時刻がない版を使う前は解決後の lockfile レビューに頼らず別途公開経過時間を確認する。さらにタグ指定では `foo@npm:latest` は年齢ゲートの対象だが、`foo@npm:next` のような `latest` 以外のタグは新規解決時に年齢チェックをバイパスする（4.19.0時点。後からの lockfile レビューでその解決にフィルタが遡及適用されるわけではないため、タグ指定に頼らず公開経過時間を別途確認する）。lockfile の生成・更新時に適用し、lockfile 変更の公開経過時間を承認前に確認する |
 | Bun | `bunfig.toml` に `minimumReleaseAge` | 設定名は公式ドキュメントで確認。レジストリメタデータに公開時刻が欠落している版は `minimumReleaseAge` チェックを通過しうるため、新版の公開経過時間を別途確認する |
 | uv（0.9.17以降） | `pyproject.toml` の `[tool.uv]` に `exclude-newer = "7 days"`（隣接する `uv.toml` がある場合は `uv.toml` のトップレベルに設定） | 相対期間に対応。レジストリ配布物のみが対象で、新規追加の Git 依存には待機が効かないため、Git 依存は拒否するか経過時間と来歴を別途検証する |
 | pip（26.1以降） | `--uploaded-prior-to P7D` | ISO 8601 形式の日数（26.1で相対指定に対応）。リモートインデックス候補をフィルタするが、VCS 要件やローカルパッケージファイルは対象外。新規追加の VCS 依存は7日間待機を回避しうるため、これらを拒否するか経過時間と来歴を別途検証する |
@@ -452,45 +452,109 @@ npm 12 の既定動作は「**警告を出してスキップ**」で、インス
 1. **パッケージマネージャを更新する**（npm 12 以降、pnpm 10 以降）。既定値の変更だけで、守りの一部が手に入ります。
 2. **古い環境には明示設定を入れる**（下記）。
 3. **開発機と CI で同じ設定にする**。Aikido は、端末上の認証情報を守るため両方に適用するよう勧めています（🏢）。
-4. **初回は厳格モードを無効（既定）のまま `npm install --ignore-scripts` でスクリプト実行を抑止して展開し、いずれのスクリプトも実行する前に保留中の依存スクリプトに加えてルートプロジェクトの `scripts` と既存の `allowScripts` 承認をレビューして承認または明示拒否を行う**。本当に必要なパッケージ（`esbuild`、`sharp`、`bcrypt` などネイティブビルドが必要なもの）は、パッケージ名単独ではなく `npm approve-scripts <package>@<version>` でレビュー済みのバージョンを明示して承認する（パッケージ名単独だとツリー内のインストール済み全バージョンが承認される）。同一パッケージの複数バージョンを承認する場合は、同じコマンド内でバージョンごとに個別の `<package>@<version>` 引数を並べて指定する（例：`npm approve-scripts <package>@<version1> <package>@<version2>`）。承認後は必ず `package.json` の `allowScripts` エントリを確認し、`true` ではなくバージョンが固定されていることを確かめる（対象依存の lockfile エントリに `resolved` URL が無い場合は、ユーザーおよびプロジェクトの `.npmrc` で `omit-lockfile-registry-resolved` を確認して `false` に設定するか削除したうえで `npm install --ignore-scripts` でスクリプト無効のまま欠落した `resolved` URL を復元し、インストールされたパッケージのバージョンをレビューしてバージョン固定で再承認してから `npm rebuild` に進む）。ブロックしたままにするレビュー済みパッケージは `npm deny-scripts <package>` で明示的に拒否する。なお、`npm deny-scripts <package>` による拒否はパッケージの**全バージョン**に適用され、たとえば `npm deny-scripts foo` を実行すると `foo` の既存承認（バージョン固定承認を含む）が削除され、`foo@1` と `foo@2` の両方のスクリプトがブロックされる。特定バージョンを承認しつつ別バージョンを拒否するといったバージョン別の承認と拒否の競合がある場合は、パッケージ全体の拒否を適用する前に競合を解消する。すべての承認・拒否の決定とルートスクリプト（`preinstall`／`install`／`postinstall`／`prepare`）・既存 `allowScripts` のレビュー完了後に `npm rebuild` で承認済み**依存パッケージ**のスクリプトを実行して反映する。ただし、初回の `npm install --ignore-scripts` はルートプロジェクトの `preinstall`・`install`・`postinstall`・`prepare` もすべて抑止する一方、通常のプロジェクトディレクトリでは `npm rebuild` はこれらルート側のライフサイクルスクリプトを実行しない（また `npm run prepare` は `prepare` のみを実行し、ルートの `preinstall`・`install`・`postinstall` は復元しない）。必要なルート側ライフサイクルスクリプトがある場合は、すべての承認・拒否の反映とルートスクリプトのレビューを完了し、`package.json` と `package-lock.json` が整合した状態でクリーンインストール（`npm ci`）を実行して承認済み依存スクリプトとレビュー済みルートスクリプトを反映するか、必要なレビュー済みルートスクリプトを `npm run <script>` で明示実行する（ルートに `prepare` のみある場合に限り `npm run prepare` で足りる）。
-5. **すべての保留中パッケージの承認・拒否が完了してから、厳格モード（`strict-allow-scripts=true`）を有効にして未レビューのスクリプトを失敗させる**。
-6. **厳格モード有効化後に依存関係を追加・更新する手順**：`allowScripts` にパッケージ名単独の承認があると更新後の新版も自動的に承認扱いとなり、`npm install` 実行時に新版のスクリプトがレビュー前に実行されてしまう。バージョン変更ごとにスクリプトをレビューしたいパッケージは、必ず `pkg@version` 形式でバージョン固定したエントリにしておく。依存関係を追加・更新する際は、`--ignore-scripts` なしのインストール後に `npm approve-scripts --allow-scripts-pending` を実行するだけでは事前ゲートにならないため、まずスクリプト実行を抑止した状態で展開する（新規追加は `npm install <package>@<version> --strict-allow-scripts=false --ignore-scripts`、既存依存の更新は先に `package.json` のバージョン指定を編集して `npm install --strict-allow-scripts=false --ignore-scripts` を実行）。続いて `npm approve-scripts --allow-scripts-pending` で保留中のスクリプトを一覧表示し、展開した更新版と**推移的依存を含むすべての保留中パッケージ**のインストールスクリプトをレビューする。レビュー結果に基づき、必要なパッケージは `npm approve-scripts <package>@<version>` でパッケージ名とバージョンを指定して承認し（複数版がある場合は同一コマンドで各 `<package>@<version>` を並べて指定し、`package.json` の `allowScripts` が `true` ではなくバージョン固定になっていることも確認）、不要なパッケージは `npm deny-scripts <package>` でパッケージ単位（全バージョン対象）で拒否する（たとえば `npm deny-scripts foo` は既存の承認を削除し `foo@1` と `foo@2` の両方をブロックするため、バージョン別の承認と拒否の競合がある場合はパッケージ全体の拒否を適用する前に解消する）。**すべての承認・拒否の決定とルートスクリプト（`preinstall`／`install`／`postinstall`／`prepare`）のレビューが完了してから** `npm rebuild` で承認済み依存パッケージのスクリプトを反映する。なお、追加・更新時の `npm install ... --ignore-scripts` はルートプロジェクトの `preinstall`・`install`・`postinstall`・`prepare` もすべて抑止しており、`npm rebuild` ではこれらルート側スクリプトが実行されず、`npm run prepare` でもルートの `preinstall`・`install`・`postinstall` は復元されないため、生成ファイルの欠落やセットアップ漏れが起こり得る。必要なルート側ライフサイクルスクリプトがある場合は、すべての承認・拒否とルートスクリプトのレビューを完了し、厳格モード（`strict-allow-scripts=true`）が有効な状態でクリーンインストール（`npm ci`、`--strict-allow-scripts=false` や `--ignore-scripts` は付けない）を実行して承認済み依存とレビュー済みルートスクリプトを反映するか、必要なレビュー済みルートスクリプトを個別に明示実行する（ルートに `prepare` のみある場合に限り `npm run prepare` で足りる）。完了後、厳格モード（`strict-allow-scripts=true`）が有効な状態に戻っていることを確認する。
+4. **（workspace を使うプロジェクトでは、先に下記「`workspaces` 設定の事前確認」を行う）初回は厳格モードを無効（既定）のまま `npm install --ignore-scripts` でスクリプト実行を抑止して展開し、いずれのスクリプトも実行する前に保留中の依存スクリプトに加えてルートプロジェクトと全 workspace の `scripts`、既存の `allowScripts` 承認をレビューして承認または明示拒否を行う**。本当に必要なパッケージ（`esbuild`、`sharp`、`bcrypt` などネイティブビルドが必要なもの）は、パッケージ名単独ではなく `npm approve-scripts <package>@<version>` でレビュー済みのバージョンを明示して承認する（パッケージ名単独だとツリー内のインストール済み全バージョンが承認される）。同一パッケージの複数バージョンを承認する場合は、同じコマンド内でバージョンごとに個別の `<package>@<version>` 引数を並べて指定する（例：`npm approve-scripts <package>@<version1> <package>@<version2>`）。承認後は必ず `package.json` の `allowScripts` エントリを確認し、バージョンで記録される依存については `true` ではなくバージョンが固定されていることを確かめる。なお、`file:` 依存はパッケージ名とバージョンではなくファイルパスで `allowScripts` に記録される場合があり、たとえば `npm approve-scripts foo@1.0.0` を実行すると `package.json` に絶対パスのキーが生成されることがあるため、異なるチェックアウト先でも動作する移植可能な承認にするには、`package.json` の `allowScripts` に生成された絶対パスのキーを `file:vendored/foo.tgz` のような相対パスキーに置き換え（Windows で相対 `file:` パスの承認を使うには npm 12.1.0 以降が必要であり、npm 12.0.x では動作しない）、承認を確認・維持する際はパスの一致に加えてローカル依存の中身（`package.json` のスクリプト・実装ファイル・ローカルアーカイブの差分やハッシュ等）に変更がないかレビューする（レジストリ由来の `resolved` URL が期待される依存の lockfile エントリに `resolved` URL が無い場合に限り適用し、`resolved` を省略し得る正当な workspace ソースエントリは対象外として依存グラフを再生成しない。該当する場合は、ユーザーおよびプロジェクトの `.npmrc` で `omit-lockfile-registry-resolved` を確認して `false` に設定するか削除し、環境変数 `npm_config_omit_lockfile_registry_resolved` が設定されているか確認して再生成前に解除（`unset npm_config_omit_lockfile_registry_resolved`）し、さらに `node_modules` を削除する前に、有効な `workspaces` 設定（下記「`workspaces` 設定の事前確認」）と、再生成で Git アクセスやリモート HTTPS tarball の取得が必要か（`package.json` と lockfile に Git 依存やレジストリ外の直接 HTTPS tarball 依存があるか）を確認して、レビュー済み依存が Git を必要とする場合は npm 12 の既定 `none` のままにせず必要最小限の範囲の `--allow-git` 値（直接依存のみなら `root`、推移的依存にも必要な場合に限り `all`）を、レビュー済みの HTTPS tarball 依存がある場合は同様に npm 12 の既定 `none` のままにせず必要最小限の範囲の `--allow-remote` 値（直接依存のみなら `root`、推移的依存にも必要な場合に限り `all`）をそれぞれ決めたうえで、削除前に退避先 `package.json.bak` と `package-lock.json.bak` のいずれも存在しないことを確認し（いずれかが存在する場合は上書きせずに中止し、前回の退避ファイルを確認・処理する）、`test ! -e package.json.bak && test ! -e package-lock.json.bak && cp package.json package.json.bak && cp package-lock.json package-lock.json.bak` で元の `package.json`（既存の `allowScripts` 承認状態を含む）と `package-lock.json` のコピーを一緒に退避してから、グローバル npmrc など他の設定に `omit-lockfile-registry-resolved` が残っていても上書きされ、さらに `package-lock=false`、`package-lock-only=true`、または `dry-run=true` が有効な環境でも新しい `package-lock.json` と削除した `node_modules` が確実に再作成されるよう `--omit-lockfile-registry-resolved=false --package-lock=true --package-lock-only=false --dry-run=false` を明示した `rm -rf node_modules package-lock.json && npm install --ignore-scripts --omit-lockfile-registry-resolved=false --package-lock=true --package-lock-only=false --dry-run=false`（Git アクセスが必要な場合は前述の `--allow-git=<root|all>`、レビュー済みの HTTPS tarball 依存がある場合は前述の `--allow-remote=<root|all>` をそれぞれ付与）により既存の `node_modules`（隠し lockfile を含む）と `package-lock.json` を削除してスクリプト無効のまま lockfile と `node_modules` を再生成し、欠落した `resolved` URL を復元する。再生成や後続の復元手順に失敗した場合は `cp package.json.bak package.json && cp package-lock.json.bak package-lock.json` で元の `package.json`（旧バージョン向けの `allowScripts` 承認状態を含む）と元の lockfile（既存の未コミット変更を含む）を一緒に復元し、元の `package.json`・lockfile とツリーの復旧が検証完了するまで両退避ファイル（`package.json.bak` と `package-lock.json.bak`）を削除せず保持する（検証完了後に削除する）。なお、これにより戻るのは `package.json` と lockfile のみであり、`rm -rf node_modules` で削除した元のインストール済みツリー（`node_modules`）自体は復元されない（元のツリーに戻すには、復元した `package.json`・lockfile と元の設定から別途再構築するか、削除前に退避したツリーから復元する必要がある）。再生成によって依存関係が変化し得るため、`diff -u package-lock.json.bak package-lock.json` 等で退避したコピーと比較して生じた依存関係の変更点とインストールスクリプト（Git 依存の `prepare` を含む）をすべてレビューし、バージョン固定で再承認および必要な拒否を行う。両退避ファイル（`package.json.bak` と `package-lock.json.bak`）は、後続の必要な復元手順（該当する場合の Git 依存の `prepare` 復元、`npm rebuild --ignore-scripts=false`、およびルートスクリプト復元）がすべて成功し検証が完了してから削除する）。ブロックしたままにするレビュー済みパッケージは `npm deny-scripts <package>` で明示的に拒否する。なお、`npm deny-scripts <package>` による拒否はパッケージの**全バージョン**に適用され、たとえば `npm deny-scripts foo` を実行すると `foo` の既存承認（バージョン固定承認を含む）が削除され、`foo@1` と `foo@2` の両方のスクリプトがブロックされる。特定バージョンを承認しつつ別バージョンを拒否するといったバージョン別の承認と拒否の競合がある場合は、パッケージ全体の拒否を適用する前に競合を解消する。なお、lockfile 再生成の有無にかかわらず、初回の `npm install --ignore-scripts`（および再生成時の `--ignore-scripts` 付き再インストール）は展開された Git 依存の取得・パック時 `prepare` も抑止するため、必要な `prepare` 生成ファイルが欠けたままになり、`npm rebuild --ignore-scripts=false` では復元されない。他の利用側パッケージがその生成ファイルに依存している場合に先に `npm rebuild --ignore-scripts=false` を実行すると不完全なツリーに対して失敗し得るうえ、ルート側ライフサイクルスクリプトを持たないプロジェクトでは後述のルート向けクリーンインストールを行わないため不完全なツリーのまま残ってしまう。また、Git 依存の `prepare` は取得・パック時に実行されるため `allowScripts` や `npm deny-scripts` では拒否した Git 依存を止められず、さらに保持する Git 依存の内部で実行されるネストした準備処理（ビルド・インストール）ではスクリプト承認の判定がルートプロジェクトではなくその Git 依存自身に委ねられるため、ルート側の `allowScripts`（`npm deny-scripts` による拒否や厳格モードを含む）だけでは Git 依存内部で拒否対象パッケージのスクリプトが実行されるのを止められない。そのため、lockfile が健全で再生成を行わない場合やルート側ライフサイクルスクリプトが無い場合も含め、レビュー済み Git 依存の必要な `prepare` 生成ファイルが欠けているときは、**利用側パッケージの `npm rebuild --ignore-scripts=false` を実行する前に**（lockfile 再生成を行った場合は両退避ファイル `package.json.bak` と `package-lock.json.bak` をまだ削除せず保持したまま）、すべての承認・拒否の決定とルート・全 workspace のスクリプト（`preinstall`／`install`／`postinstall`／`prepare`）・既存 `allowScripts` のレビューを完了し、まず拒否した Git 依存を `package.json` と lockfile から削除するか別のプロジェクトや隔離環境へ分離したうえで、保持する Git 依存自身の承認ポリシー（`allowScripts` や `.npmrc` 等）とビルド入力（依存関係・lockfile・ビルドスクリプト等）をレビューし `package.json` と `package-lock.json` が整合した状態で `--ignore-scripts=false --dry-run=false --package-lock-only=false` を明示した `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false`（`dry-run=true` や `package-lock-only=true` が設定に残っていると、`npm ci` は依存を展開せず Git 依存の `prepare` と依存スクリプトも実行しないまま終了コード 0 で終わり、成功と誤認し得るため必ず上書きする。必要最小限の `--allow-git=<root|all>`、レビュー済み HTTPS tarball 依存もある場合は `--allow-remote=<root|all>` を付与）を実行して Git 依存の展開時 `prepare` と生成ファイルを先に復元するか、あるいはその準備処理自体を隔離環境へ移してビルド済み出力を先に復元する。`npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` が成功した場合は承認済み依存パッケージとレビュー済みルートスクリプトもこの段階で既に実行されているため、依存スクリプトの重複実行を避けて後続の `npm rebuild --ignore-scripts=false` とルートスクリプト復元手順は省略する。一方、上記の `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` を実行しない経路（Git 依存の `prepare` 復元が不要な場合、または Git 依存の準備処理を隔離環境へ移してビルド済み出力を先に復元した場合）では、すべての承認・拒否の決定とルート・全 workspace のスクリプト・既存 `allowScripts` のレビュー完了後（および隔離環境からのビルド済み出力復元後）に、`.npmrc` や環境変数（`npm_config_ignore_scripts`）で `ignore-scripts=true` が設定されていても承認済みスクリプトがスキップされないよう設定を確認しつつ **`npm rebuild --ignore-scripts=false`** で明示的に上書きして承認済み**依存パッケージ**のスクリプトを実行して反映する（全 workspace のスクリプトも、承認の有無にかかわらず同時に実行される）。ただし、初回の `npm install --ignore-scripts` はルートプロジェクトの `preinstall`・`install`・`postinstall`・`prepare` もすべて抑止する一方、通常のプロジェクトディレクトリでは `npm rebuild` はこれらルート側のライフサイクルスクリプトを実行しない（また `npm run prepare` は `prepare` のみを実行し、ルートの `preinstall`・`install`・`postinstall` は復元しない）。必要なルート側ライフサイクルスクリプトがあり、かつ上記で `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` を実行していない場合は、`npm rebuild --ignore-scripts=false` の代わりにクリーンインストール（`npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false`。すべての承認・拒否の反映とルート・全 workspace のスクリプトのレビュー、および Git 依存がある場合は前述の拒否済み Git 依存の削除・隔離と保持する Git 依存自身の承認ポリシー・ビルド入力のレビューを完了し、`package.json` と `package-lock.json` が整合した状態で、必要最小限の `--allow-git=<root|all>` や `--allow-remote=<root|all>` を付与）を実行して承認済み依存スクリプトとレビュー済みルートスクリプトをまとめて反映するか、`npm rebuild --ignore-scripts=false` の後に必要なレビュー済みルートスクリプトを `npm run <script>` で明示実行する（ルートに `prepare` のみある場合に限り `npm run prepare` で足りる）。
+   - **workspace のスクリプトは承認ゲートを通らないため、実行前に別途レビューする**（npm 12.2.2 / 12.2.3 で確認）：npm は workspace を所有者が管理するコードとして扱う。そのため `npm approve-scripts --allow-scripts-pending` に表示されず、`npm deny-scripts`・`allowScripts` の `false`・厳格モードのいずれでも止まらない。一方、この手順の `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` と `npm rebuild --ignore-scripts=false` は、`ignore-scripts=true` で抑止していた環境でも、全 workspace の `preinstall`・`install`・`postinstall`・`prepare` を実行者（開発機や CI ジョブ）の権限で実行する。
+   - **`workspaces` 設定の事前確認**（npm 12.2.2 / 12.2.3 で確認）：最初の展開、`node_modules` の削除、復元（`npm ci`／`npm rebuild`）の前に、`npm config get workspaces` で有効な値を確認する。
+     - `null`（既定）：そのまま進む。
+     - `false`：`npm install` と `npm ci` は workspace とその専用依存を展開しない場合があり、`npm rebuild` はそれらのスクリプトを実行しない。どれも終了コード 0 で終わり、lockfile には workspace の項目が残るため、lockfile の差分では気付けない。この設定で展開したツリーでは `npm query .workspace` にも workspace が表示されない場合があり、レビュー漏れになる。workspace のスクリプトや依存の復元が必要なら、`export npm_config_workspaces=null` で既定に戻してから、展開・レビュー・復元のすべてを同じシェルで行う（`.npmrc` より優先される。作業後に `unset npm_config_workspaces` で解除する）。復元が不要なら、設定を変えずに進む。
+     - `ENOWORKSPACES` エラー：対象が workspace だけに絞られており、そのまま展開するとルートだけが使う依存が抜ける。workspace の中ではなくプロジェクトルートで実行し、`workspaces=true` が原因なら同じく `null` に戻す。`workspace=<name>` の絞り込みは `npm_config_workspaces=null` では解除されないため、設定から外す。
+     - `--workspaces` の付与では代用しない。ルートだけが使う依存が抜け、`--include-workspace-root` を併用しても、`npm install <package>` が全 workspace の `package.json` に依存を追加する。
+   - **workspace のレビュー方法**：`npm query .workspace` で全 workspace の場所（`location`）と `scripts` を一覧し、上記 4 つのフックと、その呼び出し先のコードを確認する。`binding.gyp` がある workspace では、`preinstall` と `install` が未定義でも、`npm ci` と `npm rebuild` が `node-gyp rebuild` を暗黙に実行する場合がある（`package.json` の `scripts` キーの有無や `node_modules/.package-lock.json` の状態で変わる）。この一覧には出ないため、`binding.gyp` の有無も各 workspace で確認する。
+   - **実行させたくない workspace のフックがある場合**：復元コマンドの前に、その workspace の `package.json` から該当フックを外すか、復元処理全体を秘密情報のない隔離環境で行う。`binding.gyp` の暗黙ビルドは、復元が終わるまで `binding.gyp` 自体を別名に変えて止める（`install-strategy=linked` では、別名に変えた後に `npm install --ignore-scripts` を再実行する。省くと復元コマンドが厳格モードのエラーで止まる場合がある）。`"gypfile": false` だけには頼らない。`install-strategy=linked` で、ルートの依存に宣言していない workspace を `npm rebuild ./packages/foo` のように直接指定すると、この設定が無視されてビルドが実行される（npm 12.2.2 / 12.2.3 で確認）。`--workspaces=false` は代わりにならない（`npm ci` では workspace とその専用依存が展開されない場合があり、`npm rebuild` では workspace だけが使う承認済み依存のビルドまで省かれる）。
+5. **すべての保留中パッケージの承認・拒否が完了してから、厳格モード（`strict-allow-scripts=true`）を有効にして未レビューの依存スクリプトを失敗させる**（ルートと workspace のスクリプトは対象外）。
+6. **厳格モード有効化後に依存関係を追加・更新する手順**：`allowScripts` にパッケージ名単独の承認があると更新後の新版も自動的に承認扱いとなり、`npm install` 実行時に新版のスクリプトがレビュー前に実行されてしまう。バージョン変更ごとにスクリプトをレビューしたいパッケージは、必ず `pkg@version` 形式でバージョン固定したエントリにしておく。依存関係を追加・更新する際は、`--ignore-scripts` なしのインストール後に `npm approve-scripts --allow-scripts-pending` を実行するだけでは事前ゲートにならないため、まず手順 4 と同様に有効な `workspaces` 設定を確認し、スクリプト実行を抑止した状態で展開する（新規追加は `npm install <package>@<version> --strict-allow-scripts=false --ignore-scripts`、既存依存の更新は先に `package.json` のバージョン指定を編集して `npm install --strict-allow-scripts=false --ignore-scripts` を実行）。続いて `npm approve-scripts --allow-scripts-pending` で保留中のスクリプトを一覧表示し、展開した更新版と**推移的依存を含むすべての保留中パッケージ**のインストールスクリプト、展開された Git 依存の `prepare`、および一覧に出ないルート・全 workspace のスクリプト（workspace の確認方法は手順 4 を参照）をレビューする。レビュー結果に基づき、必要なパッケージは `npm approve-scripts <package>@<version>` でパッケージ名とバージョンを指定して承認し（複数版がある場合は同一コマンドで各 `<package>@<version>` を並べて指定し、バージョンで記録される依存については `package.json` の `allowScripts` が `true` ではなくバージョン固定になっていることを確認する。`file:` 依存はファイルパスで記録される場合があり、`npm approve-scripts foo@1.0.0` で `package.json` に絶対パスのキーが生成されることがあるため、チェックアウト先をまたいで動作するよう `package.json` 内の絶対パスキーを `file:vendored/foo.tgz` のような相対パスキーに置き換える。なお、Windows で相対 `file:` パスの承認を使うには npm 12.1.0 以降が必要であり、npm 12.0.x では動作しない。承認確認時はローカル依存の中身の変更もレビューする）、不要なパッケージは `npm deny-scripts <package>` でパッケージ単位（全バージョン対象）で拒否する（たとえば `npm deny-scripts foo` は既存の承認を削除し `foo@1` と `foo@2` の両方をブロックするため、バージョン別の承認と拒否の競合がある場合はパッケージ全体の拒否を適用する前に解消する）。なお、追加・更新時の `npm install ... --ignore-scripts` は展開された Git 依存の取得・パック時 `prepare` も抑止するため、必要な `prepare` 生成ファイルが欠けたままになり、`npm rebuild --ignore-scripts=false` では復元されない。他の利用側パッケージがその生成ファイルに依存している場合に先に `npm rebuild --ignore-scripts=false` を実行すると失敗し得るうえ、ルート側ライフサイクルスクリプトを持たないプロジェクトでは後述のルート向けクリーンインストールを行わないため不完全なツリーのまま残ってしまう。また、Git 依存の取得・パック時 `prepare` はルート側の `strict-allow-scripts=true` や `allowScripts`／`npm deny-scripts` では止められず、保持する Git 依存内部のネストした準備処理ではルート側ではなくその Git 依存自身の承認ポリシーが適用される。そのため、レビュー済み Git 依存の `prepare` 生成ファイルが必要な場合は、**ルート側ライフサイクルスクリプトの有無にかかわらず、利用側パッケージの `npm rebuild --ignore-scripts=false` を実行する前に**、すべての承認・拒否の決定とルート・全 workspace のスクリプト（`preinstall`／`install`／`postinstall`／`prepare`）のレビューを完了し、手順 4 と同様に拒否した Git 依存を `package.json` と `package-lock.json` から削除または隔離したうえで、保持する Git 依存自身の承認ポリシー（`allowScripts`・`.npmrc` 等）とビルド入力（依存関係・lockfile・ビルドスクリプト等）をレビューし `package.json` と `package-lock.json` が整合し厳格モード（`strict-allow-scripts=true`）が有効な状態でクリーンインストール（`npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false`、`--strict-allow-scripts=false` や `--ignore-scripts` は付けず、手順 4 と同じ理由で `--dry-run=false --package-lock-only=false` を省略せず、必要な `--allow-git=<root|all>`、レビュー済み HTTPS tarball 依存もある場合は `--allow-remote=<root|all>` を付与）を実行するか、その準備処理を隔離環境へ移してビルド済み出力を復元し、Git 依存の `prepare` 出力を先に復元する。ここで `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` が成功した場合は承認済み依存・利用側パッケージとレビュー済みルートスクリプトもこの段階で既に反映されているため、依存スクリプトの重複実行を避けて後続の `npm rebuild --ignore-scripts=false` とルートスクリプト復元手順は省略する。一方、上記で `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` を実行しない経路（Git 依存の `prepare` 復元が不要な場合、または Git 依存の準備処理を隔離環境へ移してビルド済み出力を先に復元した場合）では、**すべての承認・拒否の決定とルート・全 workspace のスクリプト（`preinstall`／`install`／`postinstall`／`prepare`）のレビューが完了してから**、`.npmrc` や環境変数（`npm_config_ignore_scripts`）に `ignore-scripts=true` が設定されていても承認済みスクリプトがスキップされないよう設定を確認しつつ **`npm rebuild --ignore-scripts=false`** で明示的に上書きして承認済み依存・利用側パッケージのスクリプトを反映する（全 workspace のスクリプトも、承認の有無にかかわらず同時に実行される）。なお、追加・更新時の `npm install ... --ignore-scripts` はルートプロジェクトの `preinstall`・`install`・`postinstall`・`prepare` もすべて抑止しており、`npm rebuild` ではこれらルート側スクリプトが実行されず、`npm run prepare` でもルートの `preinstall`・`install`・`postinstall` は復元されないため、生成ファイルの欠落やセットアップ漏れが起こり得る。上記で `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` を実行していない場合で必要なルート側ライフサイクルスクリプトがあるときは、`npm rebuild --ignore-scripts=false` の代わりにクリーンインストール（`npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false`、すべての承認・拒否とルート・全 workspace のスクリプトのレビューを完了し、`package.json` と `package-lock.json` が整合し厳格モード（`strict-allow-scripts=true`）が有効な状態で、`--strict-allow-scripts=false` や `--ignore-scripts` は付けず、Git 依存やレビュー済み HTTPS tarball 依存がある場合は必要最小限の `--allow-git=<root|all>`・`--allow-remote=<root|all>` を付与）を実行して承認済み依存とレビュー済みルートスクリプトをまとめて反映するか、`npm rebuild --ignore-scripts=false` の後に必要なレビュー済みルートスクリプトを個別に明示実行する（ルートに `prepare` のみある場合に限り `npm run prepare` で足りる）。なお、プロジェクトが Git 依存の取得を許可している環境でルートスクリプト復元のため `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` を実行する場合も、上記と同様に拒否した Git 依存を事前に削除または隔離し、保持する Git 依存自身の承認ポリシーとビルド入力をレビューしたうえで実行する（準備処理を隔離環境へ移す場合やクリーンインストールを避ける場合は、必要なレビュー済みルートスクリプトを `npm run <script>` で個別に明示実行する）。完了後、厳格モード（`strict-allow-scripts=true`）が有効な状態に戻っていることを確認する。
 
 ```bash
 # 1) npm 12 以降: まずは厳格モード無効（既定）かつ --ignore-scripts 付きで展開し、
-#    いずれのスクリプトも実行する前に保留中のスクリプト・ルートスクリプト・既存の allowScripts 承認をレビューする
+#    いずれのスクリプトも実行する前に保留中のスクリプト・ルートと全 workspace のスクリプト・既存の allowScripts 承認をレビューする
 # なぜ: 先に strict-allow-scripts=true を入れると未判定スクリプトでインストールが失敗するため。
 #       また、--ignore-scripts なしではルートのライフサイクルスクリプトや既存の allowScripts 承認済みパッケージがレビュー前に実行され得るため。
 #       許可・拒否リストを PR に残すことで、誰が何を判断したかをレビューできる。
+# 事前確認: `false` だと、workspace とその専用依存・スクリプトが、展開・レビュー・復元から終了コード 0 のまま漏れる場合がある。
+npm config get workspaces   # プロジェクトルートで実行し、null（既定）ならそのまま進む。ENOWORKSPACES エラーの対処は、上の手順 4「`workspaces` 設定の事前確認」を参照
+# workspace の復元が必要なのに `false` の場合だけ、次を実行する（以降の全コマンドに効く。作業後に `unset npm_config_workspaces`）:
+#   export npm_config_workspaces=null
 npm install --ignore-scripts
 npm approve-scripts --allow-scripts-pending   # 保留中の一覧を確認するのみ（package.json は更新されない）
 # いずれのスクリプトも実行する前に、保留中の依存スクリプトに加えて
-# ルート package.json の scripts と既存の allowScripts 承認（バージョン未固定の許可など）もレビューする。
+# ルートと全 workspace の package.json の scripts、既存の allowScripts 承認（バージョン未固定の許可など）もレビューする。
+# workspace のスクリプトは上の一覧に出ず、allowScripts・npm deny-scripts・厳格モードでも止まらないため、ここで必ず確認する。
+npm query .workspace   # 全 workspace の location と scripts を一覧する（暗黙の node-gyp ビルドは出ないため、binding.gyp の有無も別途確認する）
 # レビュー済みの特定バージョンを明示して承認（名前単独だとインストール済み全版が承認される）。
 # 同一パッケージに複数のレビュー済み版がある場合は、同じコマンド内でバージョンごとに <package>@<version> 引数を指定する。
 npm approve-scripts <package>@<version1> <package>@<version2>
-# 承認後は package.json の allowScripts エントリを確認し、`true` ではなくバージョン固定になっていることを確かめる。
-# 依存の lockfile エントリに resolved URL が無い場合は、ユーザーおよびプロジェクトの .npmrc で
-# `omit-lockfile-registry-resolved` を確認し、`false` に設定するか削除してから `npm install --ignore-scripts` でスクリプト無効のまま欠落した resolved URL を復元し、
-# インストールされたパッケージバージョンをレビューしてバージョン固定で再承認してから `npm rebuild` に進む。
+# 承認後は package.json の allowScripts エントリを確認し、バージョンで記録される依存については `true` ではなくバージョン固定になっていることを確かめる。
+# なお、`file:` 依存はパッケージ名・バージョンではなくファイルパスで allowScripts に記録される場合があり、
+# たとえば `npm approve-scripts foo@1.0.0` を実行すると `package.json` に絶対パスのキーが生成されることがある。
+# 異なるチェックアウト先でも動作させるには、`package.json` の allowScripts に生成された絶対パスキーを `file:vendored/foo.tgz` のような相対パスキーに置き換え
+# （Windows で相対 `file:` パスの承認を使うには npm 12.1.0 以降が必要。npm 12.0.x では動作しない）、
+# 承認を確認する際はパスの一致に加えて、ローカル依存の中身（スクリプト・ソース・アーカイブの差分やハッシュ等）に変更がないかレビューする。
+# レジストリ由来の resolved URL が期待される依存の lockfile エントリに resolved URL が無い場合に限り
+# （resolved を省略し得る正当な workspace ソースエントリは除外し、これらに対して依存グラフを再生成しない）、
+# ユーザーおよびプロジェクトの .npmrc で `omit-lockfile-registry-resolved` を確認して `false` に設定するか削除し、
+# 環境変数 `npm_config_omit_lockfile_registry_resolved` が設定されているか確認して再生成前に解除したうえで、
+# 再生成や後続の復元手順に失敗した際に元の未コミット lockfile と `package.json` の `allowScripts` 承認状態を一緒に復元できるよう、
+# 退避先 `package.json.bak` と `package-lock.json.bak` のいずれも存在しないことを確認してから
+# （いずれかが存在する場合は上書きせずに中止し、前回の退避ファイルを確認・処理する）事前に `package.json` と `package-lock.json` のコピーをセットで退避し、
+# 既存の `node_modules` と `package-lock.json` を削除してから lockfile を再生成する（既存の lockfile や `node_modules/.package-lock.json` を残したまま `npm install --ignore-scripts` を再実行しても欠落した resolved URL は復元されない）。
+# グローバル npmrc など他の設定に `omit-lockfile-registry-resolved` が残っていても上書きされ、
+# さらに `package-lock=false`、`package-lock-only=true`、または `dry-run=true` が有効な環境でも新しい `package-lock.json` と削除した `node_modules` が確実に再作成されるよう、
+# `npm install` には `--omit-lockfile-registry-resolved=false --package-lock=true --package-lock-only=false --dry-run=false` を明示する。
+# `node_modules` を削除する前に、冒頭の事前確認どおり `npm config get workspaces` が意図した値であることを確かめ、再生成で Git アクセスやリモート HTTPS tarball の取得が必要か
+# （package.json と lockfile に git+ / git: / github: 等の Git 依存や、レジストリ外の直接 https:// tarball 依存があるか）を確認する。
+# npm 12 は `--allow-git` と `--allow-remote` がいずれも既定で `none` のため、
+# 削除前にレビュー済み依存に応じてそれぞれ必要最小限の範囲を決めてから進む
+# （Git 依存が必要な場合は `--allow-git`、レビュー済みの HTTPS tarball 依存がある場合は `--allow-remote` を、いずれも直接依存のみなら `root`、推移的依存にも必要な場合に限り `all`）:
+#   unset npm_config_omit_lockfile_registry_resolved && test ! -e package.json.bak && test ! -e package-lock.json.bak && cp package.json package.json.bak && cp package-lock.json package-lock.json.bak && rm -rf node_modules package-lock.json && npm install --ignore-scripts --omit-lockfile-registry-resolved=false --package-lock=true --package-lock-only=false --dry-run=false [--allow-git=<root|all>] [--allow-remote=<root|all>]
+# 再生成や後続の復元手順に失敗した場合は `cp package.json.bak package.json && cp package-lock.json.bak package-lock.json` で元の `package.json`（旧バージョン向けの承認状態を含む）と lockfile を一緒に復元し、
+# 元の `package.json`・lockfile とツリーの復旧が検証完了するまで両退避ファイル（`package.json.bak` と `package-lock.json.bak`）を削除せず保持する（検証完了後に削除する）。
+# なお、これにより戻るのは `package.json` と lockfile のみであり、削除済みの元のインストール済みツリー（`node_modules`）自体は復元されない（元のツリーに戻すには復元した `package.json`・lockfile と元の設定から別途再構築するか、削除前に退避したツリーから復元する必要がある）。
+# 再生成によって依存関係が変化し得るため、`diff -u package-lock.json.bak package-lock.json` 等で退避したコピーと比較して生じた依存関係の変更とインストールスクリプト（Git 依存の `prepare` を含む）をすべてレビューし、
+# バージョン固定で再承認および必要な拒否を行う。
+# 両退避ファイル（`package.json.bak` と `package-lock.json.bak`）は、下流の必要な復元手順（該当する場合の Git 依存の `prepare` 復元、`npm rebuild --ignore-scripts=false`、およびルートスクリプト復元）がすべて成功し検証が完了してから削除する。
 # 拒否はパッケージの全バージョンに適用される。たとえば `npm deny-scripts foo` は既存の承認を削除し、`foo@1` と `foo@2` の両方のスクリプトをブロックする。
 # 特定バージョンの承認と別バージョンの拒否が競合する場合は、パッケージ全体の拒否を適用する前に競合を解消すること。
 npm deny-scripts <package>                    # 全バージョンのスクリプトをブロックするレビュー済みパッケージを明示的に拒否する
-# すべての承認・拒否の決定とルートスクリプト（preinstall/install/postinstall/prepare）・既存 allowScripts のレビュー後に、
-# 承認済み依存パッケージのスクリプトを実行して反映する。
-npm rebuild
-# 注意: 初回の `npm install --ignore-scripts` はルートプロジェクトの `preinstall`・`install`・`postinstall`・`prepare` もすべて抑止する。
-# 通常のプロジェクトディレクトリでは `npm rebuild` はこれらルート側ライフサイクルスクリプトを実行せず、
-# `npm run prepare` でもルートの `preinstall`・`install`・`postinstall` は復元されない。
-# 必要なルート側ライフサイクルスクリプトがある場合は、すべての承認・拒否とルートスクリプトのレビューを完了し、
-# package.json と package-lock.json が整合した状態でクリーンインストール（例: `npm ci`）を実行して
-# 承認済み依存スクリプトとレビュー済みルートスクリプトを反映するか、必要なレビュー済みルートスクリプトを `npm run <script>` で明示実行する
-# （ルートに `prepare` のみある場合に限り `npm run prepare` で足りる）。
+# 注意（Git 依存の `prepare` 生成ファイルがある場合 — lockfile が健全で再生成しない場合やルートスクリプトが無い場合も含め、`npm rebuild` より先に実施）:
+# 初回の `npm install --ignore-scripts`（および lockfile 再生成時の `--ignore-scripts` 付き再インストール）で展開された Git 依存に必要な `prepare` 生成ファイルは
+# `npm rebuild --ignore-scripts=false` では復元されず、他の利用側パッケージがその生成ファイルに依存している状態で先に `npm rebuild --ignore-scripts=false` を実行すると失敗し得る
+# （またルートスクリプトを持たないプロジェクトではルート向けクリーンインストールを行わないため不完全なツリーのまま残る）。
+# Git 依存の `prepare` は取得・パック時に実行されるため、`allowScripts` や `npm deny-scripts` では拒否した Git 依存を止められず、
+# 保持する Git 依存内部のネストした準備処理（ビルド・インストール）ではスクリプト承認の判定がルートプロジェクトではなくその Git 依存自身に委ねられるため、
+# ルート側の `allowScripts`（`npm deny-scripts` による拒否や厳格モードを含む）だけでは Git 依存内部で拒否対象パッケージのスクリプトが実行されるのを止められない。
+# レビュー済み Git 依存の `prepare` 出力が必要な場合は、利用側パッケージの `npm rebuild --ignore-scripts=false` を実行する**前**に
+# （lockfile 再生成を行った場合は `package.json.bak` と `package-lock.json.bak` をまだ削除せず保持したまま）、
+# まず拒否した Git 依存を `package.json` と `package-lock.json` から削除または別のプロジェクト・隔離環境へ分離し、
+# すべての承認・拒否とルート・全 workspace のスクリプト（`preinstall`・`install`・`postinstall`・`prepare`）・既存 `allowScripts` のレビューを完了したうえで、
+# 経路 A（保持する Git 依存自身の承認ポリシーとビルド入力をレビューして `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` を実行）または
+# 経路 B（準備処理を隔離環境へ移してビルド済み出力を先に復元してから `npm rebuild --ignore-scripts=false` を実行）のいずれかを選ぶ。
+# 復元経路の分岐（`npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` 成功時は承認済み依存パッケージとレビュー済みルートスクリプトも既に実行済みのため、重複実行を避けて `npm rebuild --ignore-scripts=false` を省く）:
+# - 経路 A（`RUN_CLEAN_INSTALL=1`）: レビュー済み Git 依存の `prepare` 出力、またはルートライフサイクルスクリプトを `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` で復元する場合
+#   （上記レビューと拒否済み Git 依存の削除・隔離を終え、`package.json` と `package-lock.json` が整合した状態で実行する）
+#   （`dry-run=true` や `package-lock-only=true` が設定に残っていると、`npm ci` は依存を展開せず Git 依存の `prepare` と依存スクリプトも実行しないまま
+#    終了コード 0 で終わるため、`--dry-run=false --package-lock-only=false` を必ず明示する）
+# - 経路 B（既定 `RUN_CLEAN_INSTALL=0`）: `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` を実行しない場合
+#   （Git 依存の `prepare` 復元が不要な場合、または Git 依存の準備処理を隔離環境へ移してビルド済み出力を `npm rebuild` より先に復元した場合）
+#   ※ .npmrc や環境変数（`npm_config_ignore_scripts`）に `ignore-scripts=true` が設定されていてもスキップされないよう設定を確認し `--ignore-scripts=false` を明示する
+# 実行前の最終確認: 経路 A・B とも、全 workspace の `preinstall`・`install`・`postinstall`・`prepare` を承認なしで実行する（`binding.gyp` の暗黙ビルドが加わる場合もある）。
+# 未レビューの workspace や、実行させたくないフックが残っている場合は、ここで中止する。
+# workspace の復元が必要な場合は、`npm config get workspaces` が `null` であることも確かめる（`false` では復元されないまま成功扱いになる）。
+if [ "${RUN_CLEAN_INSTALL:-0}" = "1" ]; then
+  npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false   # Git 依存やレビュー済み HTTPS tarball 依存がある場合は必要最小限の `--allow-git=<root|all>`・`--allow-remote=<root|all>` を付与
+else
+  # 隔離環境で Git 依存の `prepare` を実行した場合は、ここでビルド済み出力を先に復元してから `npm rebuild` を実行する
+  npm rebuild --ignore-scripts=false
+  # 注意: 初回の `npm install --ignore-scripts` はルートプロジェクトの `preinstall`・`install`・`postinstall`・`prepare` もすべて抑止する。
+  # 通常のプロジェクトディレクトリでは `npm rebuild` はこれらルート側ライフサイクルスクリプトを実行せず、
+  # `npm run prepare` でもルートの `preinstall`・`install`・`postinstall` は復元されない。
+  # 必要なレビュー済みルートスクリプトがある場合は個別に `npm run <script>` で明示実行する
+  # （ルートに `prepare` のみある場合に限り `npm run prepare` で足りる。クリーンインストールでまとめて復元する場合は上の経路 A（`RUN_CLEAN_INSTALL=1`）を選ぶ）。
+fi
 ```
 
 ```ini
-# 2) .npmrc (承認完了後に有効化: 未承認スクリプトをエラーにする厳格モード)
-# なぜ: 承認済みパッケージのスクリプトだけを許可し、未承認のスクリプト実行を失敗させるため。
+# 2) .npmrc (承認完了後に有効化: 未承認の依存スクリプトをエラーにする厳格モード。ルートと workspace のスクリプトは対象外)
+# なぜ: 依存については承認済みパッケージのスクリプトだけを許可し、未承認のスクリプト実行を失敗させるため。
 #       npm 11 以前の環境でのみ、代替として `ignore-scripts=true` を使用する
 #       （npm 12 で `ignore-scripts=true` を併用すると承認ポリシーが上書きされ、承認済みスクリプトも動かない）。
 strict-allow-scripts=true
@@ -501,23 +565,52 @@ strict-allow-scripts=true
 # 注意: allowScripts に名前単独の承認があると更新後の新版も承認扱いになり、インストール時にスクリプトが自動実行される。
 #       バージョン変更ごとにスクリプトのレビューが必要なパッケージは、必ず pkg@version でバージョン固定しておくこと。
 #       また、`--ignore-scripts` なしでインストールした後に `npm approve-scripts --allow-scripts-pending` を実行しても更新前のゲートにはならない。
+# 事前確認: 手順 1) と同じく、有効な workspaces 設定を展開前に確かめる
+npm config get workspaces   # workspace の復元が必要なのに `false` の場合だけ `export npm_config_workspaces=null` を実行する（作業後に unset）
 # 追加する例: --ignore-scripts を併用し、スクリプト実行を抑止した状態で展開する
 # 既存依存を更新する場合は、先に package.json のバージョン指定を編集してから `npm install --strict-allow-scripts=false --ignore-scripts` を実行する
-# （ルートプロジェクトに `preinstall`・`install`・`postinstall`・`prepare` がある場合、`--ignore-scripts` で抑止され、
-#  後続の `npm rebuild` でも実行されず、`npm run prepare` でも `preinstall`・`install`・`postinstall` は復元されない点に注意）
+# （展開された Git 依存の取得・パック時 `prepare` や、ルートプロジェクトの `preinstall`・`install`・`postinstall`・`prepare` も `--ignore-scripts` で抑止され、
+#  後続の `npm rebuild` では復元されず、`npm run prepare` でもルートの `preinstall`・`install`・`postinstall` は復元されない点に注意）
 npm install <package>@<version> --strict-allow-scripts=false --ignore-scripts
 npm approve-scripts --allow-scripts-pending   # --ignore-scripts 後の保留中スクリプトを一覧表示する
-# 一覧に出たすべての保留中パッケージ（推移的依存を含む）、展開した更新版のインストールスクリプト、およびルート scripts を実行前にレビューする
+# 一覧に出たすべての保留中パッケージ（推移的依存を含む）、展開した更新版のインストールスクリプト、展開された Git 依存の `prepare`、およびルートと全 workspace の scripts を実行前にレビューする
+npm query .workspace                          # 上の一覧に出ない workspace の scripts を確認する（binding.gyp の有無も別途確認。手順 1 と同様）
 npm approve-scripts <package>@<version>       # レビュー済みの必要なパッケージのみパッケージ名@バージョンで承認（複数版は同一コマンドで並べて指定）
 npm deny-scripts <unneeded-package>           # 全バージョンのスクリプトをブロックするレビュー済みパッケージを明示拒否（既存承認を削除し全版を拒否するため、バージョン別の承認/拒否の競合は事前に解消）
-# 承認後、package.json の allowScripts エントリが `true` ではなくバージョン固定（pkg@version）になっていることを確認する
-# すべての保留中パッケージの承認・拒否とルートスクリプトのレビューを決定してから、承認済み依存パッケージのスクリプトを反映する
-npm rebuild
-# 追加・更新時の `--ignore-scripts` で抑止されたルートプロジェクトの `preinstall`・`install`・`postinstall`・`prepare` が必要な場合は、
-# `npm rebuild` や `npm run prepare` だけでは `preinstall`・`install`・`postinstall` が復元されず、生成ファイル欠落やセットアップ漏れが起こり得る。
-# すべての承認・拒否とルートスクリプトのレビューを完了し、.npmrc の `strict-allow-scripts=true` が有効な状態で
-# クリーンインストール（`npm ci`、`--strict-allow-scripts=false` や `--ignore-scripts` を付けずに実行）を行うか、
-# 必要なレビュー済みルートスクリプトを個別に明示実行する（ルートに `prepare` のみある場合に限り `npm run prepare` で足りる）。
+# 承認後、package.json の allowScripts エントリを確認し、バージョンで記録される依存が `true` ではなくバージョン固定（pkg@version）になっていることを確かめる
+# （`file:` 依存はファイルパスで記録される場合があり、`npm approve-scripts foo@1.0.0` で `package.json` に絶対パスキーが生成されることがあるため、チェックアウト先をまたいで動作するよう `package.json` 内の絶対パスキーを `file:vendored/foo.tgz` のような相対パスキーに置き換えること。なお Windows で相対 `file:` パスの承認を使うには npm 12.1.0 以降が必要で、npm 12.0.x では動作しない。承認確認時はローカル依存の中身の変更もレビューする）
+# 注意（Git 依存の `prepare` 生成ファイルがある場合 — ルートスクリプトの有無にかかわらず `npm rebuild` より先に実施）:
+# `--ignore-scripts` で展開された Git 依存に必要な `prepare` 生成ファイルは `npm rebuild --ignore-scripts=false` では復元されず、
+# 他の利用側パッケージがその生成ファイルに依存している状態で先に `npm rebuild --ignore-scripts=false` を実行すると失敗し得る
+# （またルートスクリプトを持たないプロジェクトでは後述のルート向け手順を行わないため不完全なツリーのまま残る）。
+# Git 依存の取得・パック時 `prepare` はルート側の `strict-allow-scripts=true`・`allowScripts`・`npm deny-scripts` では止められず、
+# 保持する Git 依存内部のネストした準備処理も Git 依存自身の承認ポリシーで判定されるため、
+# レビュー済み Git 依存の `prepare` 出力が必要な場合は、利用側パッケージの `npm rebuild --ignore-scripts=false` を実行する**前**に、
+# 手順 1) と同様に拒否済み Git 依存を `package.json` と `package-lock.json` から削除・隔離し、すべての承認・拒否とルート・全 workspace のスクリプトのレビューを完了したうえで、
+# 経路 A（保持する Git 依存自身の承認ポリシーとビルド入力をレビューし、`package.json` と `package-lock.json` が整合し `.npmrc` の `strict-allow-scripts=true` が有効な状態で `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` を実行）または
+# 経路 B（準備処理を隔離環境へ移してビルド済み出力を先に復元してから `npm rebuild --ignore-scripts=false` を実行）のいずれかを選ぶ。
+# 復元経路の分岐（`npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` 成功時は承認済み依存・利用側パッケージとレビュー済みルートスクリプトも既に反映されているため、重複実行を避けて `npm rebuild --ignore-scripts=false` を省く）:
+# - 経路 A（`RUN_CLEAN_INSTALL=1`）: レビュー済み Git 依存の `prepare` 出力、またはルートライフサイクルスクリプトを `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` で復元する場合
+#   （上記レビューと拒否済み Git 依存の削除・隔離を完了し、`package.json` と `package-lock.json` が整合し `.npmrc` の `strict-allow-scripts=true` が有効な状態で、`--strict-allow-scripts=false` や `--ignore-scripts` は付けずに実行する）
+#   （`dry-run=true` や `package-lock-only=true` が設定に残っていると、`npm ci` は依存を展開せず Git 依存の `prepare` と依存スクリプトも実行しないまま
+#    終了コード 0 で終わるため、`--dry-run=false --package-lock-only=false` を必ず明示する）
+# - 経路 B（既定 `RUN_CLEAN_INSTALL=0`）: `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` を実行しない場合
+#   （Git 依存の `prepare` 復元が不要な場合、または Git 依存の準備処理を隔離環境へ移してビルド済み出力を `npm rebuild` より先に復元した場合）
+#   ※ .npmrc や環境変数 `npm_config_ignore_scripts` に `ignore-scripts=true` が設定されていてもスキップされないよう設定を確認し `--ignore-scripts=false` を明示する
+# 実行前の最終確認: 経路 A・B とも、全 workspace の `preinstall`・`install`・`postinstall`・`prepare` を承認なしで実行する（`binding.gyp` の暗黙ビルドが加わる場合もある）。
+# 未レビューの workspace や、実行させたくないフックが残っている場合は、ここで中止する。
+# workspace の復元が必要な場合は、`npm config get workspaces` が `null` であることも確かめる（`false` では復元されないまま成功扱いになる）。
+if [ "${RUN_CLEAN_INSTALL:-0}" = "1" ]; then
+  npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false   # Git 依存やレビュー済み HTTPS tarball 依存がある場合は必要最小限の `--allow-git=<root|all>`・`--allow-remote=<root|all>` を付与
+else
+  # 隔離環境で Git 依存の `prepare` を実行した場合は、ここでビルド済み出力を先に復元してから `npm rebuild` を実行する
+  npm rebuild --ignore-scripts=false
+  # 追加・更新時の `--ignore-scripts` で抑止されたルートプロジェクトの `preinstall`・`install`・`postinstall`・`prepare` が必要なときは、
+  # `npm rebuild` や `npm run prepare` だけでは `preinstall`・`install`・`postinstall` が復元されず、生成ファイル欠落やセットアップ漏れが起こり得る。
+  # 必要なレビュー済みルートスクリプトを個別に `npm run <script>` で明示実行する
+  # （ルートに `prepare` のみある場合に限り `npm run prepare` で足りる。クリーンインストールでまとめて復元する場合は上の経路 A（`RUN_CLEAN_INSTALL=1`）を選ぶ。
+  #  Git 依存の取得を許可しているプロジェクトで経路 A を使う場合も、事前に拒否済み Git 依存を削除・隔離し、保持する Git 依存自身の承認ポリシーとビルド入力をレビューしてから実行すること）。
+fi
 # 完了後、.npmrc の strict-allow-scripts=true が有効な状態に戻っていることを確認する
 ```
 
@@ -642,8 +735,8 @@ jobs:
 
       # 凍結モードで入れ、npm 12 の承認ポリシー（allowScripts）を厳格モードで適用する (Step 2, 4)
       # 承認済みの依存パッケージのインストールスクリプトのみ実行し、未承認があれば失敗させる
-      # 注意: allowScripts のポリシーは依存パッケージにのみ適用され、ルート package.json のスクリプトには適用されない。
-      #       信頼できない内容を含むプロジェクトでは、npm ci 実行前にルート側のスクリプトを別途レビューすること。
+      # 注意: allowScripts のポリシーは依存パッケージにのみ適用され、ルートと workspace の package.json のスクリプトには適用されない。
+      #       信頼できない内容を含むプロジェクトでは、npm ci 実行前にルートと全 workspace のスクリプトを別途レビューすること。
       - run: npm ci --strict-allow-scripts
 
       # 悪い例: run: echo "${{ github.event.pull_request.title }}"   ← 式インジェクション
