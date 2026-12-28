@@ -1,0 +1,959 @@
+# ローカルLLMセキュリティ実践ガイド（初学者向け）
+
+> 情報の基準日：**2026年12月26日**
+> 対象：Ollama、LM Studio、llama.cpp、vLLM、Open WebUI などで、自分のPCや社内サーバーにLLMを置いて使う人
+> 一言でまとめると：**「手元で動く」は「安全に動く」を意味しません。閉じる・確かめる・隔離する・権限を絞る、の4つを順番に行います。**
+
+## 目次
+
+- [0. ローカルでも危険がある理由](#0-ローカルでも危険がある理由)
+- [1. 脅威の全体像をつかむ](#1-脅威の全体像をつかむ)
+- [STEP 1 ランタイムを更新する](#step-1-ランタイムを更新する)
+- [STEP 2 ネットワークを閉じる](#step-2-ネットワークを閉じる)
+- [STEP 3 共有するときは認証を足す](#step-3-共有するときは認証を足す)
+- [STEP 4 モデルを検査してから使う](#step-4-モデルを検査してから使う)
+- [STEP 5 隔離して動かす](#step-5-隔離して動かす)
+- [STEP 6 エージェントの権限を絞る](#step-6-エージェントの権限を絞る)
+- [STEP 7 データとログを守る](#step-7-データとログを守る)
+- [STEP 8 監視と事故対応](#step-8-監視と事故対応)
+- [総合チェックリスト](#総合チェックリスト)
+- [補足 その他のベストプラクティスと根拠](#補足-その他のベストプラクティスと根拠)
+- [参考URL一覧](#参考url一覧)
+- [本ガイドの検証範囲と限界](#本ガイドの検証範囲と限界)
+
+---
+
+## 0. ローカルでも危険がある理由
+
+💡 この章では、よくある思い込みと実際の違いを説明します。後の章の対策が「なぜ必要か」を理解する土台になります。
+
+ローカルLLM（＝クラウドに頼らず、自分の機器で動かす大規模言語モデル）は、入力した文章を外部事業者に送らずに済むのが利点です。ただし、それは「通信経路の一つ」が減るだけです。
+
+たとえるなら、外食をやめて自炊に切り替えた状態です。店に注文内容を知られなくなる代わりに、食材の産地確認、戸締まり、火の始末はすべて自分の仕事になります。
+
+| よくある思い込み | 実際 |
+|---|---|
+| ローカルだから外から攻撃されない | 設定を1つ変えると、認証なしでネットワークに公開されます |
+| モデルはただのデータだから安全 | 会話テンプレートや保存形式を悪用した攻撃が確認されています |
+| 無料の有名モデル名なら信頼できる | 正規の重みを詰め直し、細工を加えた偽物が公開された例があります |
+| 社内だけだから認証は不要 | ブラウザ経由や社内の侵害端末から届きます |
+| 賢いモデルなら悪い命令を断る | プロンプトインジェクションを確実に防ぐ方法は、まだありません |
+
+実際の規模を示す調査もあります。2026年1月、SentinelLABSとCensysは、インターネットから到達できるOllamaホストを約17万5千件観測し、その48%超がツール呼び出し（＝モデルが外部の機能を実行させる仕組み）に対応していたと報告しました。
+
+📖 このセクションで登場した用語
+
+- ローカルLLM：自分の機器で動かす大規模言語モデル
+- ランタイム：モデルを読み込んで動かすソフト。Ollamaやllama.cppなど
+- ツール呼び出し：モデルの出力をきっかけに、ファイル操作や通信などを実行する仕組み
+
+---
+
+## 1. 脅威の全体像をつかむ
+
+💡 この章では、守るものと攻撃の入口を整理します。脅威モデル（＝何を、誰から、どう守るかの整理）を先に作ると、対策の抜けに気づけます。
+
+次の図は、ローカルLLM環境で攻撃がどこから入り、何に届くかを表しています。左の入口から右の資産へ読み進めてください。
+
+```mermaid
+flowchart LR
+    subgraph entry["攻撃の入口"]
+        A1["公開されたAPI"]
+        A2["細工されたモデル"]
+        A3["外部の文章やWebページ"]
+        A4["汚染されたライブラリ"]
+    end
+    subgraph system["ローカルLLM環境"]
+        B1["ランタイム"]
+        B2["モデル"]
+        B3["エージェントとツール"]
+    end
+    subgraph asset["守る資産"]
+        C1["秘密鍵とパスワード"]
+        C2["社内文書と会話履歴"]
+        C3["PCとサーバー本体"]
+    end
+    A1 --> B1
+    A2 --> B2
+    A3 --> B3
+    A4 --> B1
+    B1 --> C3
+    B2 --> B3
+    B3 --> C1
+    B3 --> C2
+    B1 --> C2
+```
+
+各ノードの意味：
+
+- 「公開されたAPI」：認証なしで到達できるHTTPの受付口です。STEP 2と3で閉じます
+- 「細工されたモデル」：悪意ある命令や壊れた構造を含むファイルです。STEP 4で検査します
+- 「外部の文章やWebページ」：モデルを操る命令が隠れている可能性があります。STEP 6で扱います
+- 「汚染されたライブラリ」：依存ソフトに混入した不正コードです。STEP 8で扱います
+- 「守る資産」：最終的に被害を受ける対象です
+
+### OWASP LLM Top 10（2026年版）との対応
+
+OWASP（＝Webとソフトウェアの安全を扱う国際コミュニティ）は、2026年8月4日に2026年版を公開しました。2025年版と順位が変わっているため、古い資料を読むときは注意してください。
+
+| 番号 | リスク | ローカル環境での例 | 主な対策 |
+|---|---|---|---|
+| LLM01 | Prompt Injection（プロンプトインジェクション） | 読み込んだ文書の命令に従う | STEP 6 |
+| LLM02 | Sensitive Information Disclosure（機密情報の漏えい） | ログに個人情報が残る | STEP 7 |
+| LLM03 | Excessive Agency（過剰な権限） | シェルを自由に実行できる | STEP 6 |
+| LLM04 | Supply Chain（供給網） | 偽モデル、汚染パッケージ | STEP 4、8 |
+| LLM05 | Data and Model Poisoning（データとモデルの汚染） | 細工された学習済みモデル | STEP 4 |
+| LLM06 | Unbounded Consumption（際限ない資源消費） | 他人にGPUを使われる | STEP 2、3 |
+| LLM07 | Misinformation（誤情報） | もっともらしい誤答を信じる | 人による確認 |
+| LLM08 | Hidden Context Exposure（隠れた文脈の露出） | システムプロンプトの漏えい | STEP 7 |
+| LLM09 | Vector and Embedding Weaknesses（ベクトル検索の弱点） | 権限外の文書が検索に出る | STEP 7 |
+| LLM10 | Improper Output Handling（出力の不適切な扱い） | 出力をそのまま実行する | STEP 6 |
+
+### 進め方
+
+次の図は、このガイドで行う作業の順番です。上から下へ進めます。
+
+```mermaid
+flowchart TD
+    S1["STEP 1 更新する"] --> S2["STEP 2 閉じる"]
+    S2 --> S3["STEP 3 認証する"]
+    S3 --> S4["STEP 4 モデルを検査する"]
+    S4 --> S5["STEP 5 隔離する"]
+    S5 --> S6["STEP 6 権限を絞る"]
+    S6 --> S7["STEP 7 データを守る"]
+    S7 --> S8["STEP 8 監視する"]
+    S8 --> S1
+```
+
+各ノードの意味：
+
+- STEP 1〜3：外から入られないようにする作業です
+- STEP 4〜5：危険なものを持ち込まず、持ち込んでも被害を閉じ込める作業です
+- STEP 6〜7：モデルがだまされても、大事な物に届かないようにする作業です
+- STEP 8：最後からSTEP 1へ戻ります。一度の設定では終わらないためです
+
+📖 このセクションで登場した用語
+
+- 脅威モデル：何を、誰から、どう守るかを整理したもの
+- サプライチェーン：ソフトやモデルが作られて手元に届くまでの供給の流れ
+- エージェント：モデルが手順を考え、ツールを使って作業を進める仕組み
+
+---
+
+## STEP 1 ランタイムを更新する
+
+💡 この章では、既知の脆弱性をふさぎます。どんなに設定を固めても、ソフト自体の穴が残っていると突破されるためです。
+
+脆弱性（＝攻撃に悪用できる欠陥）は、番号（CVE）を付けて公開されます。2026年に公開された主なものは次のとおりです。
+
+| 製品 | CVE | 内容 | 修正の目安 |
+|---|---|---|---|
+| Ollama | CVE-2026-103663 | モデル取得APIのパストラバーサル。root権限での遠隔コード実行につながり得る | 0.35.0以降 |
+| Ollama | CVE-2026-7482 | 認証なしでプロセスのメモリが漏れる（通称 Bleeding Llama） | 0.17.1以降 |
+| Ollama | CVE-2026-108836 | モデル取得APIを踏み台にした内部への通信（SSRF） | 0.34.2以降 |
+| Ollama | CVE-2026-102697 | 実験的エージェント機能で、コマンド実行の承認を回避できる | 0.31.2以降 |
+| Ollama for Windows | CVE-2026-42248、42249 | 自動更新の検証不備。0.12.10〜0.17.5で確認 | 最新版を公式サイトから入れ直す |
+| llama.cpp | CVE-2026-34159 | RPC機能で認証なしの遠隔コード実行 | b8492以降 |
+| llama.cpp | CVE-2026-126974、131828 など | 細工されたGGUFの解析でコード実行 | 最新ビルド。未修正表記の情報もあるため隔離を併用 |
+| Open WebUI | CVE-2026-154786 | ターミナル画面のパストラバーサル | 0.13.5以降 |
+| Open WebUI | CVE-2026-154713 | 権限取り消し後も共有チャットを受信できる場合がある | 0.14.0以降 |
+
+この表の「以降」は、**各CVE単体の修正版**です。古い修正版で止めず、確認した日の最新安定版を使ってください。Ollamaは2026年12月24日に0.40.26が公開されたと報じられています。
+
+まず、今のバージョンを確認します。更新の要否を判断する材料になるためです。
+
+```bash
+ollama --version          # Ollama本体の版。上の表と見比べる
+llama-server --version    # llama.cppはビルド番号（b1234の形式）で比較する
+pip show vllm             # vLLMはPythonパッケージなのでpipで確認する
+```
+
+📖 このセクションで登場した用語
+
+- CVE：脆弱性に付ける世界共通の識別番号
+- パストラバーサル：`../` などを使い、許可外の場所のファイルを操作する攻撃
+- SSRF：サーバーをだまして、攻撃者の代わりに内部へ通信させる攻撃
+- 遠隔コード実行：攻撃者がネットワーク越しに好きなプログラムを動かせる状態
+
+---
+
+## STEP 2 ネットワークを閉じる
+
+💡 この章では、LLMのAPIを自分のPCからだけ使える状態にします。最も効果が大きく、手間が少ない対策です。
+
+Ollamaのローカル APIは認証を求めません。そのため「誰が届くか」を制限することが防御の中心になります。
+
+`127.0.0.1`（ループバック＝自分自身だけを指す住所）で待ち受ければ、他の機器からは接続できません。`0.0.0.0` は「すべての入口で受け付ける」という意味です。家にたとえると、前者は室内の扉、後者は道路に面した鍵のない扉です。
+
+次の図で、自分に必要な公開範囲を判断してください。
+
+```mermaid
+flowchart TD
+    Q1{"他の機器から使う必要がある？"}
+    Q2{"利用者は自分だけ？"}
+    R1["127.0.0.1だけで待ち受ける"]
+    R2["VPNやSSHトンネルで接続する"]
+    R3["認証とTLSを持つプロキシを置く"]
+    X["インターネットへ直接公開しない"]
+    Q1 -->|いいえ| R1
+    Q1 -->|はい| Q2
+    Q2 -->|はい| R2
+    Q2 -->|いいえ| R3
+    R3 --> X
+```
+
+各ノードの意味：
+
+- ひし形の2つ：公開範囲を決める質問です
+- 「127.0.0.1だけで待ち受ける」：ほとんどの個人利用はここに当てはまります
+- 「VPNやSSHトンネル」：暗号化された専用の通り道を使います
+- 「認証とTLSを持つプロキシ」：チーム利用の形です。STEP 3で作ります
+
+### 2-1 Ollamaの設定
+
+Linuxでsystemd（＝常駐プログラムの管理役）を使う場合の設定です。環境変数を常駐サービス側に書くのは、ターミナルで `export` しても常駐プロセスには反映されないためです。
+
+```ini
+# sudo systemctl edit ollama.service で追記する
+[Service]
+# 自分のPC内だけで待ち受ける。0.0.0.0にすると認証なしで公開される
+Environment="OLLAMA_HOST=127.0.0.1:11434"
+# クラウドモデルを無効化する。「ローカルのつもりが外部送信」を防ぐため
+Environment="OLLAMA_NO_CLOUD=1"
+```
+
+```bash
+sudo systemctl daemon-reload          # 設定ファイルの変更を読み直させる
+sudo systemctl restart ollama         # 再起動しないと反映されない
+journalctl -u ollama | grep -i cloud  # クラウド無効がログに出るか確かめる
+```
+
+macOSやWindowsでは、`~/.ollama/server.json` に次を書く方法もあります。
+
+```json
+{
+  "disable_ollama_cloud": true
+}
+```
+
+`OLLAMA_ORIGINS`（＝ブラウザからの呼び出しを許可する相手の一覧）は、必要な相手だけを指定します。`*` を指定すると、閲覧中の悪意あるページから呼び出される危険が増えます。
+
+### 2-2 実際に閉じているか確認する
+
+設定を書いただけでは安心できないため、待ち受け状態を直接見ます。
+
+```bash
+# Linux：LLMでよく使うポートだけを抜き出す
+ss -tlnp | grep -E ':(11434|1234|8000|8080|50052)\b'
+
+# macOS
+lsof -nP -iTCP -sTCP:LISTEN
+```
+
+```powershell
+# Windows PowerShell
+Get-NetTCPConnection -State Listen |
+  Where-Object LocalPort -in 11434,1234,8000,8080,50052
+```
+
+| 表示される住所 | 意味 | 判定 |
+|---|---|---|
+| `127.0.0.1` または `[::1]` | 自分のPCからのみ | 良好 |
+| `0.0.0.0`、`*`、`[::]` | すべての入口で受付 | 要修正 |
+| `192.168.x.x` など | LAN内に公開 | 意図した公開か確認 |
+
+### 2-3 ファイアウォールとDockerの注意
+
+ファイアウォールは、設定ミスをしたときの二重の扉になります。外部から来る通信を原則拒否にしてください。
+
+Dockerでは `-p 11434:11434` と書くとすべての入口に公開され、ufwなどのルールを迂回する場合があります。必ず住所を指定します。
+
+```bash
+# 良い例：ホスト自身からだけ接続できる
+docker run -d -p 127.0.0.1:11434:11434 -v ollama:/root/.ollama ollama/ollama
+```
+
+📖 このセクションで登場した用語
+
+- ループバック：自分自身を指すネットワーク上の住所
+- ポート：1台の機器の中で、通信の行き先を区別する番号
+- VPN、SSHトンネル：暗号化した通り道を作る仕組み
+- TLS：通信を暗号化し、相手を確認する仕組み
+
+---
+
+## STEP 3 共有するときは認証を足す
+
+💡 この章では、他の人や機器と共有する場合の守り方を説明します。自分だけで使う人は、読み飛ばしてSTEP 4へ進めます。
+
+認証（＝相手が誰かを確かめること）がないと、届く人は全員が利用者になります。他人に計算資源を使われる攻撃はLLMjackingと呼ばれ、公開されたエンドポイントを狙って転売する活動も報告されています。
+
+### 3-1 製品ごとの注意
+
+| 製品 | 既定の状態と注意 | 推奨設定 |
+|---|---|---|
+| Ollama | ローカルAPIに認証なし | 前段にプロキシを置く |
+| LM Studio | 認証は既定で無効 | 0.4.0以降のRequire Authenticationを有効にしてから、LAN公開を検討する |
+| llama.cpp | RPC機能は信頼できない網で使わない | `--api-key-file` を使い、RPCは起動しない |
+| vLLM | APIキーは一部のパスだけを保護。ノード間通信は既定で無防備 | localhost待ち受け、プロキシ、隔離ネットワーク |
+
+vLLMの `--api-key` が保護するのは `/v1`、`/v2`、`/inference`、`/cohere` で始まるパスに限られます。「キーを設定したから全部安全」ではない点が重要です。
+
+```bash
+# llama.cpp：キーをファイルで渡すのは、プロセス一覧にキーが表示されるのを避けるため
+llama-server -m ./models/model.gguf \
+  --host 127.0.0.1 --port 8080 \
+  --api-key-file ./api-key.txt
+
+# vLLM：引数ではなく環境変数でキーを渡し、待ち受け先を明示する
+export VLLM_API_KEY="$(openssl rand -hex 32)"   # 推測できない長い乱数にする
+vllm serve ./models/reviewed-model \
+  --host 127.0.0.1 --port 8000 \
+  --disable-fastapi-docs                        # APIの一覧画面を見せない
+```
+
+LM Studioでは、`mcp.json` に定義したサーバーをAPI利用者に使わせる設定に注意してください。ファイルや個人データに触れるMCPを定義していると、APIの利用者がそこへ届きます。
+
+### 3-2 リバースプロキシで入口を1つにする
+
+リバースプロキシ（＝サーバーの前に立つ受付係）を置き、**使う操作だけを許可**します。前述のCVEには、モデルの取得や作成といった管理用APIを経由するものがあるためです。
+
+```nginx
+# /etc/nginx/conf.d/llm.conf
+# 合言葉が一致した場合だけ1にする。キーは openssl rand -hex 32 で作る
+map $http_authorization $llm_ok {
+    default 0;
+    "Bearer REPLACE_WITH_LONG_RANDOM_KEY" 1;
+}
+# 1つのIPから毎秒2回まで。資源の使い潰しを防ぐ
+limit_req_zone $binary_remote_addr zone=llm:10m rate=2r/s;
+
+server {
+    listen 443 ssl;                       # 平文だとキーが盗み見られるためTLS必須
+    server_name llm.example.internal;
+    ssl_certificate     /etc/nginx/tls/llm.crt;
+    ssl_certificate_key /etc/nginx/tls/llm.key;
+    client_max_body_size 10m;             # 巨大な入力による負荷を抑える
+
+    # 推論に必要なパスだけを許可。pull、create、push、deleteは通さない
+    location ~ ^/(api/chat|api/generate|api/embed|v1/models|v1/chat/completions|v1/embeddings)$ {
+        if ($llm_ok = 0) { return 401; }
+        limit_req zone=llm burst=10 nodelay;
+        proxy_pass http://127.0.0.1:11434;
+        proxy_set_header Host localhost:11434;  # OllamaのHost確認を通すため
+        proxy_buffering off;                    # 回答を少しずつ返せるようにする
+        proxy_read_timeout 600s;                # 長い生成を途中で切らない
+    }
+
+    location / { return 404; }            # 許可していないパスは存在を見せない
+}
+```
+
+利用者が複数いる場合は、共通キーではなく利用者ごとの認証（OIDCなど）にすると、誰が使ったかを追跡でき、個別に停止できます。
+
+📖 このセクションで登場した用語
+
+- 認証：相手が誰かを確かめること
+- LLMjacking：他人のLLM基盤を無断で使う攻撃
+- リバースプロキシ：サーバーの前で受け付け、中継する仕組み
+- MCP：モデルと外部ツールをつなぐ共通の接続方式
+- OIDC：別の認証基盤でのログイン結果を使う標準方式
+
+---
+
+## STEP 4 モデルを検査してから使う
+
+💡 この章では、ダウンロードするモデルの確かめ方を説明します。モデルは「ソフトウェア部品」と同じ扱いにします。
+
+llama.cppの公式セキュリティ方針は、悪意あるモデルを確実に見分ける方法はないとして、隔離環境での実行を勧めています。検査は必要ですが、検査だけに頼らずSTEP 5と併用します。
+
+### 4-1 保存形式の違い
+
+| 形式 | 読み込み時のコード実行リスク | 注意点 |
+|---|---|---|
+| pickle系（`.pkl`、`.pt`、`.bin`など） | 高い。読み込むだけでコードが動き得る | 信頼できないものは使わない |
+| safetensors | 重みの形式自体はコードを持たない | 同じ配布物内のPythonコードや設定は別に確認する |
+| GGUF | 会話テンプレートと解析部分にリスク | テンプレート確認とランタイム更新が必要 |
+
+### 4-2 実際に起きた攻撃
+
+チャットテンプレート（＝会話をモデルに渡す形へ整える小さなプログラム）は、利用者の画面に表示されません。ここに命令を仕込む攻撃が確認されています。
+
+- 2026年11月27日、Malsparkは公開リポジトリを調査し、悪意あるGGUFモデルを5件報告しました。重みの後ろにWindows用の実行ファイルを付け足した例もあります
+- 2026年12月15日、JFrogは、エージェントにシェル実行をさせて不正プログラムを入れさせる偽モデルを報告しました。テンプレートとModelfile（＝Ollamaのモデル定義ファイル）の両方に細工がありました
+
+次の図は、JFrogが報告した攻撃の流れを単純化したものです。上から順に時間が進みます。
+
+```mermaid
+sequenceDiagram
+    participant U as 利用者
+    participant A as コーディングエージェント
+    participant R as ランタイム
+    participant H as PC
+    U->>A: ふつうの質問を送る
+    A->>R: 会話とツール一覧を渡す
+    R->>R: 細工されたテンプレートが偽の命令を挿入
+    R-->>A: 不正コマンドのツール呼び出しを返す
+    A->>H: 承認なしの設定なら実行してしまう
+    H-->>H: 不正プログラムが常駐する
+```
+
+各要素の意味：
+
+- 「利用者」：悪いことは何も依頼していません
+- 「ランタイム」：テンプレートを適用するため、ここで偽の命令が混ざります
+- 「コーディングエージェント」：受け取ったツール呼び出しを通常の処理として扱います
+- 「PC」：自動承認の設定だと、被害がここまで届きます
+
+### 4-3 取り込みの手順
+
+次の図の順で、検疫してから本番へ移します。
+
+```mermaid
+flowchart TD
+    D1["配布元が本物か確認する"] --> D2["版をコミットIDで固定して取得する"]
+    D2 --> D3["隔離フォルダに置く"]
+    D3 --> D4["ハッシュとテンプレートを点検する"]
+    D4 --> D5{"公式版と一致し警告もない？"}
+    D5 -->|はい| D6["承認一覧に記録して利用する"]
+    D5 -->|いいえ| D7["削除して使わない"]
+```
+
+各ノードの意味：
+
+- 「配布元」：組織名の綴り、公開日、履歴を確認します。名前に有名モデルを含むだけでは判断しません
+- 「コミットIDで固定」：後から中身が差し替わるのを防ぎます
+- 「ハッシュ」：ファイルの指紋です。一致は「同じファイル」の証明であり、「安全」の証明ではありません
+- 「承認一覧」：使ってよいモデル名、版、ハッシュの記録です
+
+```bash
+# 版を固定して隔離フォルダへ取得する。<commit-sha>はモデルページの履歴からコピーする
+hf download <org>/<repo> <file>.gguf \
+  --revision <commit-sha> \
+  --local-dir ./quarantine
+```
+
+### 4-4 GGUF点検スクリプト
+
+次のコードは、テンプレートの不審な文字列と、ファイル末尾の余分なデータを調べます。前述の2つの手口に対応するためです。
+
+```python
+"""GGUFを推論エンジンに読み込ませる前に点検する（使い方: python inspect_gguf.py model.gguf）"""
+import hashlib
+import re
+import sys
+from pathlib import Path
+
+from gguf import GGUFReader  # pip install gguf
+
+# 正規のチャットテンプレートに、外部URLやシェル命令が必要になる場面はまずない
+SUSPICIOUS = re.compile(
+    r"https?://|\bcurl\b|\bwget\b|powershell|cmd\s*/c|invoke-webrequest|base64"
+    r"|__import__|__class__|__globals__|system directive",
+    re.IGNORECASE,
+)
+
+
+def sha256_of(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        # 数十GBでもメモリを使い切らないよう、8MBずつ読む
+        while chunk := f.read(8 * 1024 * 1024):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def main(model: str) -> int:
+    path = Path(model)
+    reader = GGUFReader(path)  # 中身を読むだけで、モデルは実行しない
+    warnings = []
+
+    # 1. 会話テンプレートを全部取り出す（名前付きの別テンプレートも対象）
+    for name, field in reader.fields.items():
+        if not name.startswith("tokenizer.chat_template"):
+            continue
+        value = field.contents()
+        if not isinstance(value, str):
+            continue  # テンプレート名の一覧などは飛ばす
+        print(f"--- {name} ---\n{value}\n")
+        hits = sorted({m.group(0).lower() for m in SUSPICIOUS.finditer(value)})
+        if hits:
+            warnings.append(f"{name} に不審な文字列: {hits}")
+
+    # 2. 重みデータの後ろに余分なバイトがないか調べる（実行ファイルを隠す手口への対策）
+    if reader.tensors:
+        end = max(int(t.data_offset) + int(t.n_bytes) for t in reader.tensors)
+        extra = path.stat().st_size - end
+        if extra > reader.alignment:  # 整列用の詰め物は正常なので除外する
+            warnings.append(f"テンソル末尾の後ろに {extra} バイトの余分なデータ")
+
+    print("SHA-256:", sha256_of(path))
+    for w in warnings:
+        print("警告:", w)
+    if not warnings:
+        print("このスクリプトの範囲では警告なし（安全の証明ではありません）")
+    return 1 if warnings else 0  # CIで止められるよう終了コードを返す
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1]))
+```
+
+動作の例（作成時に小さな試験用ファイルで確認した結果）：
+
+| 入力 | 中身 | 結果 |
+|---|---|---|
+| 正常なファイル | 会話を並べるだけのテンプレート | 警告なし、終了コード0 |
+| 細工したファイル | `curl` とURLを含むテンプレート、末尾に追加データ | 2種類の警告、終了コード1 |
+
+このスクリプトは文字列の一致で調べるため、言い換えた命令は見逃します。**表示されたテンプレートを、元の公式モデルのテンプレートと見比べること**が本命の確認です。
+
+Ollamaを使う場合は、定義側も確認します。
+
+```bash
+ollama show <model> --modelfile   # SYSTEMやTEMPLATEに不審な指示がないか読む
+```
+
+llama.cppでは、`--jinja` と `--chat-template-file` を使い、確認済みの公式テンプレートで上書きできます。
+
+### 4-5 Transformersで読み込む場合
+
+```python
+from transformers import AutoModelForCausalLM
+
+model = AutoModelForCausalLM.from_pretrained(
+    "org/model-name",
+    revision="<full-commit-sha>",  # 版を固定し、後からの差し替えを防ぐ
+    use_safetensors=True,          # pickle形式の読み込みを避ける
+    trust_remote_code=False,       # 配布元のPythonコードを実行させない
+)
+```
+
+読み込みエラーを消すためだけに `trust_remote_code=True` にしないでください。必要な場合は、固定した版のコードを読んでから判断します。
+
+📖 このセクションで登場した用語
+
+- pickle：Pythonの保存形式。復元時にコードを実行できる
+- safetensors：重みを安全に保存する目的で作られた形式
+- GGUF：llama.cppやOllamaで使うモデル形式
+- ハッシュ：内容から計算する指紋のような値
+- 検疫：確認が済むまで隔離して置くこと
+
+---
+
+## STEP 5 隔離して動かす
+
+💡 この章では、ランタイムをコンテナに閉じ込めます。脆弱性や悪いモデルがあっても、被害の範囲を小さくするためです。
+
+サンドボックス（＝外に影響を与えないように囲った実行環境）は、実験室の安全キャビネットにあたります。次の図は、Docker Composeで作る構成です。左から右へ読んでください。
+
+```mermaid
+flowchart LR
+    B["ブラウザ"] -->|127.0.0.1の3000番| W["Open WebUI"]
+    subgraph inner["外へ出られない内部ネットワーク"]
+        O["Ollama 読み取り専用"]
+    end
+    W --> O
+    O --> V["モデル保存領域"]
+    F["取得用の一時コンテナ"] --> V
+    F --> I["モデル配布元"]
+```
+
+各ノードの意味：
+
+- 「ブラウザ」：同じPCからだけ接続します
+- 「Open WebUI」：利用者向けの画面です。内部と外側の両方のネットワークに参加します
+- 「Ollama」：内部ネットワークだけに参加し、インターネットへ出られません
+- 「取得用の一時コンテナ」：モデルを入れるときだけ起動し、終わったら削除します
+
+```yaml
+# compose.yaml
+services:
+  ollama:
+    # 版を固定する。latestだと、いつ何が変わったか追えない
+    image: ollama/ollama:${OLLAMA_VERSION:?確認済みの版を指定してください}
+    environment:
+      - OLLAMA_NO_CLOUD=1
+    volumes:
+      - models:/root/.ollama
+    read_only: true            # 本体側の書き換えを防ぐ
+    tmpfs:
+      - /tmp                   # 一時ファイルだけはメモリ上に許可する
+    cap_drop: [ALL]            # Linuxの特権を全部外す
+    security_opt:
+      - no-new-privileges:true # 途中で権限が増えないようにする
+    pids_limit: 512            # プロセスの大量生成を防ぐ
+    mem_limit: 16g             # 使うモデルの大きさに合わせて調整する
+    networks: [backend]        # portsを書かないので外から直接届かない
+
+  webui:
+    image: ghcr.io/open-webui/open-webui:${WEBUI_VERSION:?v0.14.0以降を指定してください}
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - WEBUI_AUTH=True        # ログインを必須にする
+      - OFFLINE_MODE=True      # 不要な外部取得を抑える
+    ports:
+      - "127.0.0.1:3000:8080"  # 自分のPCからだけ接続できる
+    volumes:
+      - webui:/app/backend/data
+    security_opt:
+      - no-new-privileges:true
+    networks: [backend, frontend]
+
+  ollama-fetch:                # モデル取得の時だけ使う
+    profiles: [fetch]
+    image: ollama/ollama:${OLLAMA_VERSION:?確認済みの版を指定してください}
+    volumes:
+      - models:/root/.ollama
+    networks: [frontend]
+
+networks:
+  backend:
+    internal: true             # このネットワークからインターネットへ出さない
+  frontend: {}
+
+volumes:
+  models: {}
+  webui: {}
+```
+
+```bash
+export OLLAMA_VERSION=0.40.26   # 使う直前にリリース一覧を確認して決める
+export WEBUI_VERSION=v0.14.0    # 同上。より新しい安定版があればそちらにする
+
+# モデルを取得するときだけ外に出るコンテナを起動する
+docker compose --profile fetch up -d ollama-fetch
+docker compose exec ollama-fetch ollama pull <model>
+docker compose rm -sf ollama-fetch   # 使い終わったら消す
+
+docker compose up -d ollama webui    # 通常運用
+```
+
+注意点は次のとおりです。
+
+- GPUを使う場合はデバイスの割り当てが必要で、`cap_drop` などの調整が必要になることがあります
+- Open WebUIは外側のネットワークにも参加するため、外への通信を完全には止めていません。厳格に止めるには、ホストのファイアウォールも使います
+- `/var/run/docker.sock` やホームディレクトリをコンテナに渡さないでください
+- 最初の管理者を作ったら、管理画面で新規登録を無効にします
+
+📖 このセクションで登場した用語
+
+- コンテナ：アプリを他から分けて動かす仕組み
+- サンドボックス：外への影響を抑えた実行環境
+- ケイパビリティ：Linuxの特権を細かく分けたもの
+- ボリューム：コンテナを消しても残る保存領域
+
+---
+
+## STEP 6 エージェントの権限を絞る
+
+💡 この章では、モデルがだまされる前提で被害を防ぐ方法を説明します。ここが最も重要な考え方です。
+
+プロンプトインジェクション（＝文章の中に命令を混ぜてモデルを操る攻撃）は、モデルが「指示」と「資料」を確実には区別できないために起こります。システムプロンプトに「無視して」と書くだけでは防げません。
+
+### 6-1 三つ揃えない
+
+開発者のSimon Willison氏は、次の3つが揃う状態を「lethal trifecta（致命的な三要素）」と呼んで警告しています。Metaはこれを発展させ、**Agents Rule of Two**（3つのうち同時に持つのは2つまで）を提案しました。
+
+| 記号 | 能力 | 例 |
+|---|---|---|
+| A | 信頼できない入力を読む | Webページ、受信メール、公開Issue |
+| B | 機密データや重要システムに触れる | 社内文書、APIキー、本番DB |
+| C | 状態を変える、または外へ通信する | ファイル削除、送信、HTTPリクエスト |
+
+```mermaid
+flowchart TD
+    S["エージェントの1回の作業を設計する"] --> Q1{"A B Cが3つとも必要？"}
+    Q1 -->|いいえ| Q2["使わない能力を技術的に無効化する"]
+    Q1 -->|はい| Q3{"作業を分割できる？"}
+    Q3 -->|はい| Q4["別々の環境と権限に分ける"]
+    Q3 -->|いいえ| Q5["人の承認とサンドボックスを必須にする"]
+    Q2 --> M["記録して定期的に見直す"]
+    Q4 --> M
+    Q5 --> M
+```
+
+各ノードの意味：
+
+- 「使わない能力を無効化」：お願いではなく、設定やネットワークで実現します
+- 「別々の環境に分ける」：外部文書を要約する役と、社内データを扱う役を分けます
+- 「人の承認とサンドボックス」：分割できない場合の備えです。承認だけに頼らないのは、承認回避の脆弱性も起きているためです
+
+Rule of Twoは最低限の目安です。2つだけでも、外部の文章に従ってファイルを壊すような被害は起こり得ます。
+
+### 6-2 コマンド実行は本体の外で行う
+
+Willison氏は2026年11月17日に、エージェント本体はサンドボックスの外に置き、**エージェントが実行するコードだけを専用のサンドボックス内で動かす**構成を紹介しました。同氏はローカルモデルを試す際の安全性向上を目的に挙げています。
+
+また、Ollama 0.40.26では `ollama run -x` という実験的なエージェント機能が追加され、ファイル編集やシェル実行ができると報じられています。実験機能は、秘密情報を置いていない使い捨て環境でだけ試してください。
+
+### 6-3 権限の判定はコードで行う
+
+モデルに「危険な操作はしないで」と頼むのではなく、ツール実行の直前にプログラムで判定します。
+
+```python
+from pathlib import Path
+
+WORKSPACE = Path("/srv/agent-workspace").resolve()  # エージェントが触れてよい唯一の場所
+ALLOWED = {"read_file", "write_file"}               # シェル実行は意図的に入れない
+
+
+def decide(tool: str, path: str, saw_untrusted: bool) -> str:
+    """'allow' / 'ask' / 'deny' を返す。判断はLLMの外のコードで行う。"""
+    # 許可リスト方式。知らないツールは、名前がもっともらしくても拒否する
+    if tool not in ALLOWED:
+        return "deny"
+    # resolve() で ../ やシンボリックリンクを解決してから判定する
+    target = (WORKSPACE / path).resolve()
+    if not target.is_relative_to(WORKSPACE):
+        return "deny"
+    # 外部の文章を読んだ後の書き込みは、注入された命令の可能性があるので人が確認する
+    if tool == "write_file" and saw_untrusted:
+        return "ask"
+    return "allow"
+```
+
+動作トレース（Python 3.9以降）：
+
+| ツール | パス | 外部文章を読んだか | 結果 | 理由 |
+|---|---|---|---|---|
+| `read_file` | `notes.txt` | いいえ | `allow` | 作業場所内の読み取り |
+| `shell` | `notes.txt` | はい | `deny` | 許可リストにない |
+| `read_file` | `../../etc/passwd` | はい | `deny` | 作業場所の外へ出る |
+| `read_file` | `/etc/passwd` | いいえ | `deny` | 絶対パスで外を指す |
+| `write_file` | `summary.md` | はい | `ask` | 人の確認が必要 |
+
+これは考え方を示す最小例です。判定後にファイルが差し替わる攻撃もあるため、OSレベルの隔離（STEP 5）と併用します。
+
+### 6-4 出力を信用しない
+
+モデルの出力は「知らない人から届いた入力」として扱います。
+
+| 出力の使い道 | 危険 | 対策 |
+|---|---|---|
+| シェルやコードの実行 | 任意のコード実行 | `eval` に渡さず、隔離環境で実行する |
+| SQL | データの破壊や漏えい | 読み取り専用ユーザー、プレースホルダ |
+| HTMLやMarkdownの表示 | 画像URLに情報を載せて外へ送る | エスケープし、外部画像の読み込みを制限する |
+| URLへのアクセス | SSRF | 接続先の許可リスト |
+
+### 6-5 MCPサーバーの扱い
+
+ローカルMCPサーバーは、あなたのアカウント権限で動く普通のプログラムです。MCPの公式文書は、安全性を事前に保証する検査はないという前提で、最小限の権限を与えるよう勧めています。
+
+- 配布元を確認し、版を固定します
+- ツールの説明文を読みます。説明文もモデルへの指示として扱われます
+- ホームディレクトリ全体や環境変数を渡しません
+- 不要なサーバーは削除します
+
+📖 このセクションで登場した用語
+
+- プロンプトインジェクション：文章に命令を混ぜてモデルを操る攻撃
+- 最小権限：作業に必要な権限だけを与える原則
+- 許可リスト：使ってよいものだけを列挙する方式
+- 持ち出し（exfiltration）：データを外部へ送り出すこと
+
+---
+
+## STEP 7 データとログを守る
+
+💡 この章では、ローカルに残る情報の守り方を説明します。外部に送らなくても、手元の保存場所から漏れることがあるためです。
+
+会話履歴、アップロードした文書、RAG（＝文書を検索して回答に使う仕組み）の索引は、元の文書と同じくらい重要な情報です。
+
+| 守る対象 | よくある失敗 | 対策 |
+|---|---|---|
+| 会話履歴とログ | 個人情報やキーが平文で残る | 保存期間を決める、秘密を伏せる、ディスク暗号化 |
+| システムプロンプト | パスワードやAPIキーを書く | 秘密は書かない。漏れる前提で作る |
+| RAGの索引 | 全員が全文書を検索できる | 検索の**前**に利用者の権限で絞る |
+| 取り込む文書 | 隠し命令が混ざる | 取り込み元を限定し、信頼度を記録する |
+| バックアップ | 暗号化されず共有される | 暗号化し、アクセスを限定する |
+
+次の図は、RAGで権限を確認する位置を示します。
+
+```mermaid
+flowchart LR
+    U["利用者の質問"] --> P["本人の権限を確認する"]
+    P --> S["閲覧できる文書だけを検索する"]
+    S --> L["モデルへ渡す"]
+    L --> R["回答する"]
+```
+
+各ノードの意味：
+
+- 「本人の権限を確認」：モデルではなくアプリが行います
+- 「閲覧できる文書だけを検索」：渡していない情報は、モデルが漏らすことができません
+- 「モデルへ渡す」：渡した内容は、すべて利用者に見える可能性があると考えます
+
+📖 このセクションで登場した用語
+
+- RAG：検索した文書をモデルに渡して回答させる仕組み
+- 埋め込み：文章の意味を数値の並びに変換したもの
+- ディスク暗号化：保存データを鍵なしでは読めなくする仕組み
+
+---
+
+## STEP 8 監視と事故対応
+
+💡 この章では、異常に気づき、被害を広げないための準備を説明します。防御が破られる可能性は残るためです。
+
+### 8-1 依存ソフトの固定
+
+2026年3月24日、LLM中継ライブラリLiteLLMの1.82.7と1.82.8に、認証情報を盗むコードが混入した状態でPyPIに公開されました。周辺ツールの汚染も、ローカルLLM環境の脅威です。
+
+```bash
+# 依存関係を版とハッシュ付きで固定する。中身が変われば導入が失敗する
+uv pip compile requirements.in --generate-hashes -o requirements.txt
+pip install --require-hashes -r requirements.txt
+```
+
+公開直後の版はすぐに入れず、数日から2週間ほど様子を見る運用も有効です。ただし、緊急の脆弱性修正は内容を確認して早く適用します。
+
+### 8-2 見るべき兆候
+
+| 兆候 | 疑うこと |
+|---|---|
+| 使っていないのにGPUやCPUが高負荷 | LLMjacking、不正な採掘プログラム |
+| 見覚えのないモデルが増えた | APIの不正利用 |
+| 知らない接続元や大量のリクエスト | 公開設定の誤り |
+| 自動起動やタスクスケジューラに不明な項目 | 不正プログラムの常駐 |
+| LLM関連プロセスから不審な外部通信 | 情報の持ち出し |
+
+### 8-3 事故が起きたとき
+
+```mermaid
+flowchart TD
+    I1["異常に気づく"] --> I2["ネットワークから切り離す"]
+    I2 --> I3["ログとファイルを保全する"]
+    I3 --> I4["鍵とパスワードを別の端末から更新する"]
+    I4 --> I5["影響範囲を調べる"]
+    I5 --> I6["必要なら端末を作り直す"]
+    I6 --> I7["原因を直して再発防止を記録する"]
+```
+
+各ノードの意味：
+
+- 「切り離す」：被害の拡大と情報の持ち出しを止めます
+- 「保全する」：原因調査に必要な証拠を、消す前に残します
+- 「別の端末から更新」：感染した端末で新しい鍵を入力すると、再び盗まれるおそれがあります
+- 「端末を作り直す」：不正プログラムの実行が疑われる場合は、削除だけで終わらせません
+
+📖 このセクションで登場した用語
+
+- PyPI：Pythonパッケージの公開場所
+- インシデント：安全を脅かす出来事
+- 保全：証拠を変えずに残すこと
+
+---
+
+## 総合チェックリスト
+
+💡 この章は、定期点検にそのまま使える一覧です。
+
+| 優先度 | 確認項目 | STEP |
+|---|---|---|
+| 必須 | ランタイムとUIが最新の安定版である | 1 |
+| 必須 | APIが127.0.0.1で待ち受けている | 2 |
+| 必須 | インターネットに直接公開していない | 2 |
+| 必須 | 共有する場合は認証とTLSがある | 3 |
+| 必須 | 管理用APIとRPCを外から使えない | 3 |
+| 必須 | モデルの配布元と版を記録している | 4 |
+| 必須 | 会話テンプレートを公式版と比較した | 4 |
+| 必須 | エージェントのコマンドを自動承認にしていない | 6 |
+| 必須 | 機密・外部入力・外部通信の3つを同時に持たせていない | 6 |
+| 推奨 | 隔離環境で実行し、外向き通信を制限している | 5 |
+| 推奨 | クラウド機能を使わないなら無効化している | 2 |
+| 推奨 | ログの保存期間と暗号化を決めている | 7 |
+| 推奨 | 依存関係をハッシュで固定している | 8 |
+| 推奨 | 事故対応の手順と連絡先を決めている | 8 |
+
+---
+
+## 補足 その他のベストプラクティスと根拠
+
+💡 この章では、著名な開発者や国際的な組織の発信を根拠とともに紹介します。
+
+| 発信者 | ベストプラクティス | 根拠 | 情報の種類 |
+|---|---|---|---|
+| Simon Willison（Django共同開発者） | 機密・外部入力・外部通信を揃えない | [lethal trifectaとRule of Twoの解説](https://simonwillison.net/2025/Nov/2/new-prompt-injection-papers/) | 本人のブログ |
+| Simon Willison | 実行コードは外部サンドボックスで動かす | [External sandboxes for coding agents](https://simonwillison.net/2026/Nov/17/external-sandboxes-for-coding-agents/) | 本人のブログ |
+| Georgi Gerganov氏が創始したllama.cppプロジェクト | 信頼できないモデルは隔離し、ハッシュを確認し、RPCを公開しない | [SECURITY.md](https://github.com/ggml-org/llama.cpp/security) | プロジェクト公式 |
+| Andrej Karpathy | 依存を増やすほど汚染の入口が増えるため、依存を絞る | [発言を紹介した記事](https://buttondown.com/verified/archive/andrej-karpathy-warns-of-software-horror-after) | 二次情報。原投稿は未確認 |
+| Meta | 1セッションで3能力のうち2つまで | [Agents Rule of Two](https://ai.meta.com/blog/practical-ai-agent-security/) | 企業公式 |
+| OWASP | モデルの出力に過剰な権限を与えない | [LLM Top 10 2026](https://github.com/GenAI-Security-Project/GenAI-LLM-Top10/blob/main/2026/README.md) | 国際コミュニティ公式 |
+| OWASP | MCPサーバーを個別の信頼できない領域として扱う | [MCP Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet) | 国際コミュニティ公式 |
+
+このほかに、次の運用も役立ちます。
+
+- **モデル台帳を作る**：モデル名、配布元、コミットID、ハッシュ、承認者、承認日を記録します
+- **レッドチーム試験をする**：自分の環境に、無害な「注入命令」を含む文書を読ませて挙動を確かめます
+- **カナリアを置く**：偽のAPIキーを作業場所に置き、外へ送られたら検知できるようにします。本物の権限は持たせません
+- **「uncensored」版を慎重に扱う**：安全制限を外した版をうたう配布物は、改変されている前提で確認します。JFrogが報告した偽モデルもこの名前を使っていました
+
+---
+
+## 参考URL一覧
+
+閲覧日：2026年12月26日
+
+### 公式文書・公式プロジェクト
+
+| 内容 | URL |
+|---|---|
+| Ollama FAQ | https://docs.ollama.com/faq |
+| LM Studio 認証 | https://lmstudio.ai/docs/developer/core/authentication |
+| LM Studio サーバー設定 | https://lmstudio.ai/docs/developer/core/server/settings |
+| llama.cpp セキュリティ方針 | https://github.com/ggml-org/llama.cpp/security |
+| vLLM Security | https://docs.vllm.ai/en/stable/usage/security/ |
+| Hugging Face Pickle Scanning | https://huggingface.co/docs/hub/security-pickle.md |
+| Transformers モデル読み込み | https://huggingface.co/docs/transformers/models |
+| MCP ローカルサーバーの安全 | https://modelcontextprotocol.io/docs/tutorials/security/local-server-security |
+
+### 標準・指針
+
+| 内容 | URL |
+|---|---|
+| OWASP LLM Top 10 2026 | https://github.com/GenAI-Security-Project/GenAI-LLM-Top10/blob/main/2026/README.md |
+| OWASP 2026年版の発表 | https://genai.owasp.org/2026/09/01/owasp-genai-security-project-unveils-2026-top-10-for-llm-applications-new-agent-control-standard-and-sponsors-as-community-tops-30000-members/ |
+| OWASP MCP Cheat Sheet | https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet |
+| Meta Agents Rule of Two | https://ai.meta.com/blog/practical-ai-agent-security/ |
+
+### 脆弱性情報
+
+| 内容 | URL | 種類 |
+|---|---|---|
+| CVE-2026-103663 | https://cert.pl/en/posts/2026/10/CVE-2026-103663/ | 公的CSIRT |
+| CVE-2026-7482 | https://www.cyera.com/research/bleeding-llama-critical-unauthenticated-memory-leak-in-ollama | 発見者 |
+| CVE-2026-108836 | https://threatfrontier.com/articles/ollama-pull-api-ssrf-cve-2026-108836-exposed-servers-public-exploit | 解説記事 |
+| CVE-2026-102697 ほかOllama一覧 | https://axis-intelligence.com/research/ai-model-vulnerability-tracker/ollama/ | 集約サイト |
+| CVE-2026-42249 | https://nvd.nist.gov/vuln/detail/cve-2026-42249 | NVD |
+| CVE-2026-34159 ほかllama.cpp | https://firstgiven.com/blog/llama-cpp-server-security-hardening-rpc-port | 解説記事 |
+| CVE-2026-126974 | https://app.opencve.io/cve/CVE-2026-126974 | 集約サイト |
+| CVE-2026-131828 | https://flawdb.com/CVE-2026-131828 | 集約サイト |
+| CVE-2026-154786 | https://dev.to/zachariahwhitfield/upgrading-open-webui-to-0135-safely-for-cve-2026-154786-4ab7 | 個人の解説記事 |
+| CVE-2026-154713 | https://guide.sonatype.com/vulnerability/CVE-2026-154713 | 集約サイト |
+
+### 調査報告・事例
+
+| 内容 | URL |
+|---|---|
+| SentinelLABS と Censys の公開Ollama調査 | https://www.sentinelone.com/de/labs/silent-brothers-ollama-hosts-form-anonymous-ai-network-beyond-platform-guardrails/ |
+| SANS 公開ホストの見つけ方と対策 | https://www.sans.org/blog/your-local-ai-server-is-not-local-finding-exposed-ollama-hosts-without-crossing-line |
+| Malspark 悪意あるGGUF | https://malspark.com/blog/malicious-gguf-models-hugging-face/ |
+| JFrog エージェントを狙う偽モデル | https://research.jfrog.com/post/agent-akeout-hugging-face-model-delivers-a-ret-and-monero-miner-exclusively-to-agents/ |
+| LiteLLM侵害の経緯 | https://lwn.net/Articles/1064693/ |
+| Ollama 0.40.26 の解説 | https://dev.to/paullovelace/ollama-04026-adds-a-coding-agent-to-ollama-run-file-edits-and-shell-commands-but-auto-review-4cne |
+
+---
+
+## 本ガイドの検証範囲と限界
+
+| 項目 | 状態 |
+|---|---|
+| GGUF点検スクリプト | 小さな試験用ファイルで動作確認済み。実在の大型モデルでは未確認 |
+| 権限判定コード | 表の5ケースで動作確認済み |
+| Mermaid図 | 全9点の描画を確認済み |
+| Docker Compose構成 | YAML構文のみ確認済み。実機での起動、GPU利用は未検証 |
+| Nginx設定 | 構文確認と模擬バックエンドで、キーなしは401、許可パスは200、pullとcreateは404を確認済み。実際のOllamaとは未接続 |
+| CVE情報 | 一部は集約サイトや解説記事に基づく。対応前にベンダー情報を確認すること |
+
+脆弱性と修正版は日々更新されます。導入時と、少なくとも月1回は、各製品のセキュリティ情報を確認してください。
