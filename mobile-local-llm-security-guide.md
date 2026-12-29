@@ -278,6 +278,7 @@ openssl dgst -sha256 -sign model_signing.key -out manifest.sig manifest.json
 
 ```kotlin
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.KeyFactory
@@ -333,7 +334,7 @@ fun installModel(
     expectedModelId: String,
     installedVersion: Long,
 ): Boolean {
-    val accepted =
+    val accepted = try {
         // 正しく署名された別用途のモデルへの差し替えを防ぐ
         manifest.modelId == expectedModelId &&
         // 脆弱性のあった古い版に戻される攻撃を防ぐ
@@ -341,6 +342,11 @@ fun installModel(
         // 安い確認を先に行い、不一致なら重いハッシュ計算を省く
         downloaded.length() == manifest.sizeBytes &&
         sha256Hex(downloaded) == manifest.sha256Hex.lowercase()
+    } catch (e: IOException) {
+        // 最後まで読めないファイルは検証できない。
+        // 例外のまま抜けると未検証のファイルが残るため、不一致と同じ扱いにする。
+        false
+    }
 
     if (!accepted) {
         downloaded.delete()
@@ -533,7 +539,8 @@ flowchart TD
 ```kotlin
 enum class Risk { READ_ONLY, LOCAL_CHANGE, EXTERNAL }
 
-data class ToolRule(val risk: Risk, val allowedArgs: Set<String>)
+// 引数名ごとに値の条件を持つ。条件なしでは登録できないため、検証の書き忘れを防げる。
+data class ToolRule(val risk: Risk, val args: Map<String, (String) -> Boolean>)
 
 sealed interface Decision {
     data object Allow : Decision
@@ -541,11 +548,17 @@ sealed interface Decision {
     data class Deny(val reason: String) : Decision
 }
 
+// 値の条件。IDや宛先の形式は、アプリの実際の仕様に合わせる。
+private val notBlank: (String) -> Boolean = { it.isNotBlank() }
+private val noteId: (String) -> Boolean = Regex("[A-Za-z0-9_-]{1,64}")::matches
+// 宛先は1件だけ。空の値と、カンマなどで複数の宛先をつなげた値を拒否する。
+private val singleAddress: (String) -> Boolean = Regex("[^\\s@,;<>]+@[^\\s@,;<>]+")::matches
+
 // ここに無いツールは存在しても実行できない。追加し忘れが安全側に倒れる。
 private val rules = mapOf(
-    "search_notes" to ToolRule(Risk.READ_ONLY, setOf("query")),
-    "delete_note" to ToolRule(Risk.LOCAL_CHANGE, setOf("noteId")),
-    "send_message" to ToolRule(Risk.EXTERNAL, setOf("to", "body")),
+    "search_notes" to ToolRule(Risk.READ_ONLY, mapOf("query" to notBlank)),
+    "delete_note" to ToolRule(Risk.LOCAL_CHANGE, mapOf("noteId" to noteId)),
+    "send_message" to ToolRule(Risk.EXTERNAL, mapOf("to" to singleAddress, "body" to notBlank)),
 )
 
 fun decide(
@@ -557,9 +570,13 @@ fun decide(
 ): Decision {
     val rule = rules[tool] ?: return Decision.Deny("unknown tool")
     // 想定外の引数は拒否する。黙って無視すると誤用に気付けないため。
-    if (args.keys != rule.allowedArgs) return Decision.Deny("unexpected args")
+    if (args.keys != rule.args.keys) return Decision.Deny("unexpected args")
     // 異常に長い引数は、データを詰め込んで持ち出す試みの可能性がある。
     if (args.values.any { it.length > 500 }) return Decision.Deny("too long")
+    // 空の宛先や不正なIDは、利用者に確認する前に拒否する。確認画面での見落としに頼らないため。
+    if (rule.args.any { (name, isValid) -> !isValid(args.getValue(name)) }) {
+        return Decision.Deny("invalid value")
+    }
     if (rule.risk != Risk.READ_ONLY && !unlocked) return Decision.Deny("locked")
 
     return when (rule.risk) {
@@ -582,7 +599,7 @@ fun decide(
 | send_message | なし | あり | Confirm | 外部へ送る |
 | format_disk | なし | なし | Deny | 一覧にない |
 
-この表は、画面がロック解除済みで引数が正しい場合の結果です。
+この表は、画面がロック解除済みで引数が正しい場合の結果です。`send_message` の `to` が空、`delete_note` の `noteId` が不正な形式、といった場合は、確認画面を出さずに Deny になります。
 
 ### 6-4. プラットフォームの仕組み
 
