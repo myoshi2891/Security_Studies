@@ -601,6 +601,8 @@ services:
     environment:
       - OLLAMA_BASE_URL=http://ollama:11434
       - WEBUI_AUTH=True        # ログインを必須にする
+      # 署名と暗号化に使う鍵を、消えないボリューム内に置く。ファイルがなければ初回起動時に自動で作られる
+      - WEBUI_SECRET_KEY_FILE=/app/backend/data/.webui_secret_key
       - OFFLINE_MODE=True      # 不要な外部取得を抑える
     ports:
       - "127.0.0.1:3000:8080"  # 自分のPCからだけ接続できる
@@ -639,11 +641,21 @@ docker compose rm -sf ollama-fetch   # 使い終わったら消す
 docker compose up -d ollama webui    # 通常運用
 ```
 
+すでにOpen WebUIを使っている場合は、`WEBUI_SECRET_KEY_FILE` を加えてコンテナを作り直す**前に**、今の鍵をボリュームへ写します。既定の鍵はボリュームの外にあり、コンテナと一緒に消えるためです。鍵が変わると、全員がログアウトされ、保存済みのOAuthトークンなどを復号できなくなります。
+
+```bash
+# 古いコンテナが動いているうちに実行する。失敗した場合は、作り直さずに鍵の場所を確認する
+docker compose exec webui cp -p /app/backend/.webui_secret_key /app/backend/data/.webui_secret_key
+```
+
+環境変数 `WEBUI_SECRET_KEY` で鍵を渡している場合は、この作業は不要です。ファイルより環境変数が優先されるため、今の値をそのまま使い続けてください。
+
 注意点は次のとおりです。
 
 - GPUを使う場合はデバイスの割り当てが必要で、`cap_drop` などの調整が必要になることがあります
 - Open WebUIは外側のネットワークにも参加するため、外への通信を完全には止めていません。厳格に止めるには、ホストのファイアウォールも使います
 - `/var/run/docker.sock` やホームディレクトリをコンテナに渡さないでください
+- `webui` ボリュームには会話データと鍵の両方が入ります。バックアップは暗号化してください
 - 最初の管理者を作ったら、管理画面で新規登録を無効にします
 
 📖 このセクションで登場した用語
