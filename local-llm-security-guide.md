@@ -268,8 +268,13 @@ Get-NetTCPConnection -State Listen |
 
 Dockerでは `-p 11434:11434` と書くとすべての入口に公開され、ufwなどのルールを迂回する場合があります。必ず住所を指定します。
 
+住所の指定で守るには、**Docker 28.0.0以降**が必要です。それより古い版では、`127.0.0.1` を指定しても、同じL2セグメント（＝同じスイッチなどにつながる範囲）の機器から接続できる場合があります。次のOllamaの例と、STEP 5のOpen WebUIの両方に当てはまるため、先に版を確認し、古い場合は更新してから起動してください。
+
 ```bash
-# 良い例：ホスト自身からだけ接続できる
+# 28.0.0以上であることを確認する。クライアントではなく、サーバー（Engine）側の版を見る
+docker version --format '{{.Server.Version}}'
+
+# 良い例：ホスト自身からだけ接続できる（Docker 28.0.0以降）
 docker run -d -p 127.0.0.1:11434:11434 -v ollama:/root/.ollama ollama/ollama
 ```
 
@@ -605,7 +610,7 @@ services:
       - WEBUI_SECRET_KEY_FILE=/app/backend/data/.webui_secret_key
       - OFFLINE_MODE=True      # 不要な外部取得を抑える
     ports:
-      - "127.0.0.1:3000:8080"  # 自分のPCからだけ接続できる
+      - "127.0.0.1:3000:8080"  # 自分のPCからだけ接続できる。Docker 28.0.0以降が必要（STEP 2-3）
     volumes:
       - webui:/app/backend/data
     security_opt:
@@ -632,13 +637,6 @@ volumes:
 ```bash
 export OLLAMA_VERSION=0.40.26   # 使う直前にリリース一覧を確認して決める
 export WEBUI_VERSION=v0.14.0    # 同上。より新しい安定版があればそちらにする
-
-# モデルを取得するときだけ外に出るコンテナを起動する
-docker compose --profile fetch up -d ollama-fetch
-docker compose exec ollama-fetch ollama pull <model>
-docker compose rm -sf ollama-fetch   # 使い終わったら消す
-
-docker compose up -d ollama webui    # 通常運用
 ```
 
 すでにOpen WebUIを使っている場合は、`WEBUI_SECRET_KEY_FILE` を加えてコンテナを作り直す**前に**、今の鍵をボリュームへ写します。既定の鍵はボリュームの外にあり、コンテナと一緒に消えるためです。鍵が変わると、全員がログアウトされ、保存済みのOAuthトークンなどを復号できなくなります。
@@ -649,6 +647,17 @@ docker compose exec webui cp -p /app/backend/.webui_secret_key /app/backend/data
 ```
 
 環境変数 `WEBUI_SECRET_KEY` で鍵を渡している場合は、この作業は不要です。ファイルより環境変数が優先されるため、今の値をそのまま使い続けてください。
+
+鍵を写し終えたら（初めて使う場合は、そのまま）モデルを取得して起動します。
+
+```bash
+# モデルを取得するときだけ外に出るコンテナを起動する
+docker compose --profile fetch up -d ollama-fetch
+docker compose exec ollama-fetch ollama pull <model>
+docker compose rm -sf ollama-fetch   # 使い終わったら消す
+
+docker compose up -d ollama webui    # 通常運用
+```
 
 注意点は次のとおりです。
 
@@ -922,6 +931,7 @@ flowchart TD
 | 内容 | URL |
 |---|---|
 | Ollama FAQ | https://docs.ollama.com/faq |
+| Docker ポートの公開（2026年12月29日閲覧） | https://docs.docker.com/engine/network/port-publishing/ |
 | LM Studio 認証 | https://lmstudio.ai/docs/developer/core/authentication |
 | LM Studio サーバー設定 | https://lmstudio.ai/docs/developer/core/server/settings |
 | llama.cpp セキュリティ方針 | https://github.com/ggml-org/llama.cpp/security |
