@@ -161,7 +161,19 @@ cat ~/.ssh/id_ed25519.pub
 
 ### 3.3 HTTPSを使う場合
 
+先に、`store` が設定されていないか確認します。理由は、Gitが全スコープ（system、global、localという設定の適用範囲）のヘルパーすべてにトークンを渡すためです。`manager` を追加しても、`store` が残っていれば平文での保存が続きます。
+
 ```bash
+# 設定済みのヘルパーを、適用範囲と設定ファイルの場所付きで表示する。対象のリポジトリ内で実行する
+git config --show-scope --show-origin --get-all credential.helper
+
+# 特定のURLだけに設定されたヘルパーは上のコマンドに出ないため、こちらも確認する
+git config --show-scope --show-origin --get-regexp '^credential\..*\.helper$'
+
+# store が表示された場合だけ、その適用範囲から取り除く。global の部分は表示に合わせて local や system に替える
+# system の変更には管理者権限が必要。URL別の設定は、credential.helper の部分を表示された名前に替える
+git config --global --unset-all credential.helper '^store'
+
 # Git Credential Manager を別途導入しておくと、OSの保管庫にトークンを保存できる
 git config --global credential.helper manager
 
@@ -174,6 +186,8 @@ git config --global credential.helper manager
 # 現在の接続先URLにトークンが混ざっていないか確認する
 git remote -v
 ```
+
+`store` を取り除いても、保存済みのトークンは消えません。GitHubでそのトークンを失効させてから、`~/.git-credentials` などの保存ファイルに残った行を削除してください。
 
 ### 3.4 トークンは細粒度と期限付きにする
 
