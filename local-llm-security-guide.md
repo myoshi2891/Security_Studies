@@ -505,12 +505,13 @@ def main(model: str) -> int:
         extra = path.stat().st_size - end
         # 正常な詰め物は、次の整列位置までの0x00だけ。すでに整列済みなら0バイトになる
         padding = -end % int(reader.alignment)
-        if extra != padding:
-            warnings.append(f"テンソル末尾の後ろが {extra} バイト（正常なら {padding} バイト）")
-        elif padding:
+        # 仕様が詰め物を求めるのはテンソルの間なので、最後のテンソルの後ろに何もないファイルも正常とする
+        if extra not in (0, padding):
+            warnings.append(f"テンソル末尾の後ろが {extra} バイト（正常なら 0 か {padding} バイト）")
+        elif extra:
             with path.open("rb") as f:
                 f.seek(end)
-                if any(f.read(padding)):
+                if any(f.read(extra)):
                     warnings.append("テンソル末尾の詰め物に0以外のデータ")
 
     print("SHA-256:", sha256_of(path))
@@ -618,12 +619,13 @@ services:
       - OLLAMA_BASE_URL=http://ollama:11434
       - WEBUI_AUTH=True        # ログインを必須にする
       # 署名と暗号化に使う鍵を、消えないボリューム内に置く。ファイルがなければ初回起動時に自動で作られる
+      # 今の鍵を引き継ぐ場合も、WEBUI_SECRET_KEY には書かず、このファイルに写す（下の手順）。環境変数は docker inspect で見えるため
       - WEBUI_SECRET_KEY_FILE=/app/backend/data/.webui_secret_key
       - OFFLINE_MODE=True      # 不要な外部取得を抑える
     ports:
       - "127.0.0.1:3000:8080"  # 自分のPCからだけ接続できる。Docker 28.0.0以降が必要（STEP 2-3）
     volumes:
-      - webui:/app/backend/data
+      - webui:/app/backend/data  # すでに使っている場合は、今の保存場所に合わせる（下の手順）
     security_opt:
       - no-new-privileges:true
     networks: [backend, frontend]
@@ -650,16 +652,42 @@ export OLLAMA_VERSION=0.40.26   # 使う直前にリリース一覧を確認し�
 export WEBUI_VERSION=v0.14.0    # 同上。より新しい安定版があればそちらにする
 ```
 
-すでにOpen WebUIを使っている場合は、`WEBUI_SECRET_KEY_FILE` を加えてコンテナを作り直す**前に**、今の鍵をボリュームへ写します。既定の鍵はボリュームの外にあり、コンテナと一緒に消えるためです。鍵が変わると、全員がログアウトされ、保存済みのOAuthトークンなどを復号できなくなります。
+すでにOpen WebUIを使っている場合は、コンテナを作り直す**前に**、今の会話データと鍵を引き継ぐ準備をします。上の例のまま起動すると、新しい空のボリュームが使われ、これまでの会話が見えなくなる場合があります。また、鍵が変わると、全員がログアウトされ、保存済みのOAuthトークンなどを復号できなくなります。
+
+古いコンテナが動いているうちに、次を実行します。
 
 ```bash
-# 古いコンテナが動いているうちに実行する。失敗した場合は、作り直さずに鍵の場所を確認する
-docker compose exec webui cp -p /app/backend/.webui_secret_key /app/backend/data/.webui_secret_key
+# 1. 今のコンテナの名前を調べる。以降の open-webui は、表示された名前に置き換える
+docker ps --format '{{.Names}}  {{.Image}}'
+
+# 2. 会話データの保存場所を調べる。種類、ボリューム名、ホスト側の場所の順に表示される
+docker inspect open-webui --format '{{range .Mounts}}{{if eq .Destination "/app/backend/data"}}{{.Type}} {{.Name}} {{.Source}}{{end}}{{end}}'
+
+# 3. 今の鍵を、会話データと同じ場所へ写す。環境変数の鍵がファイルより優先されるので、あればそちらを写す
+#    鍵の値は画面にも、ホスト側のコマンド履歴にも残らない
+docker exec open-webui sh -c '
+  umask 077
+  if [ -n "$WEBUI_SECRET_KEY" ]; then
+    printf "%s\n" "$WEBUI_SECRET_KEY" > /app/backend/data/.webui_secret_key
+  else
+    cp -p /app/backend/.webui_secret_key /app/backend/data/.webui_secret_key
+  fi' && echo "鍵を写しました"
+
+# 4. 古いコンテナを止める。同じデータを2つのコンテナで同時に使わないため
+docker stop open-webui
 ```
 
-環境変数 `WEBUI_SECRET_KEY` で鍵を渡している場合は、この作業は不要です。ファイルより環境変数が優先されるため、今の値をそのまま使い続けてください。
+3で「鍵を写しました」と表示されない場合は、先へ進まずに鍵の場所を確認してください。次に、2の表示に合わせて `compose.yaml` を直します。
 
-鍵を写し終えたら（初めて使う場合は、そのまま）モデルを取得して起動します。
+| 2の表示 | `compose.yaml` の直し方 |
+|---|---|
+| `volume` で始まる | 末尾の `webui: {}` を `webui: {external: true, name: 表示されたボリューム名}` に替える |
+| `bind` で始まる | `webui:/app/backend/data` を `表示されたホスト側の場所:/app/backend/data` に替える |
+| 何も表示されない | データはコンテナの中だけにあり、コンテナを消すと失われる。`docker cp open-webui:/app/backend/data ./webui-data` で取り出し、`webui:/app/backend/data` を `./webui-data:/app/backend/data` に替える |
+
+`docker cp` を使った場合は、起動する前に `./webui-data` の中にファイルがあることを確認します。同じCompose構成から起動すると、古いコンテナは自動で作り直されるためです。古いコンテナが別に残る場合は、新しいコンテナで会話とログインを確認してから削除してください。
+
+準備ができたら（初めて使う場合は、そのまま）モデルを取得して起動します。
 
 ```bash
 # モデルを取得するときだけ外に出るコンテナを起動する
@@ -1000,7 +1028,7 @@ flowchart TD
 | GGUF点検スクリプト | 小さな試験用ファイルで動作確認済み。実在の大型モデルでは未確認 |
 | 権限判定コード | 表の6ケースで動作確認済み |
 | Mermaid図 | 全9点の描画を確認済み |
-| Docker Compose構成 | YAML構文のみ確認済み。実機での起動、GPU利用は未検証 |
+| Docker Compose構成 | YAML構文のみ確認済み。実機での起動、既存データの引き継ぎ、GPU利用は未検証 |
 | Nginx設定 | 構文確認と模擬バックエンドで、キーなしは401、許可パスは200、pullとcreateは404を確認済み。実際のOllamaとは未接続 |
 | CVE情報 | 一部は集約サイトや解説記事に基づく。対応前にベンダー情報を確認すること |
 
