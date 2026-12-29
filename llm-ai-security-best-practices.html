@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LLM/AIセキュリティ 初学者向けステップバイステップ・ベストプラクティスガイド</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css" integrity="sha384-hs5SINUk7GPohxRis+rS7grpSWEbtOIJ3sRoseBKg3CDPIKpG55RfSenbvA6ALOt" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" integrity="sha384-oaMLBGEzBOJx3UHwac0cVndtX5fxGQIfnAeFZ35RTgqPcYlbprH9o9PUV/F8Le07" crossorigin="anonymous">
 <style>
 :root{--bg:#07111e;--bg2:#0d1b30;--bg3:#12233f;--bg4:#18305a;--tx:#f3f5fa;--tx2:#c6d0e3;--tx3:#93a1bd;--b1:#1e2f4d;--b2:#2d456e;--b3:#3e5c8f;--ac:#7c9eff;--warn:#e8b45a;--ok:#5fc7b8;--ng:#f08a7a;--sans:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
 *{box-sizing:border-box}
@@ -1418,7 +1418,7 @@ def sanitize_markdown_images(markdown: str) -&gt; str:
 
 </section>
 <section id="s12"><h2>12. 出典URL一覧</h2>
-<div class="callout"><p>本資料は2026年11月13日時点のウェブ検索結果に基づきます。リンク先は更新される可能性があります。</p></div>
+<div class="callout"><p>本資料は2026年12月28日時点のウェブ検索結果に基づきます（11月13日以降の追加は 7.2 に記載）。リンク先は更新される可能性があります。</p></div>
 <h3>12.1 OWASP（リスク分類）</h3>
 <div class="src"><div><small>OWASP GenAI LLM Top 10 2026（公式リソース）</small><a target="_blank" rel="noopener" href="https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/">https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/</a></div><div><small>OWASP 2026 発表（Agent Control Standard 含む）</small><a target="_blank" rel="noopener" href="https://genai.owasp.org/announcement/owasp-genai-security-project-unveils-2026-top-10-for-llm-applications-new-agent-control-standard-and-sponsors-as-community-tops-30000-members/">https://genai.owasp.org/announcement/owasp-genai-security-project-unveils-2026-top-10-for-llm-applications-new-agent-control-standard-and-sponsors-as-community-tops-30000-members/</a></div><div><small>Help Net Security：OWASP 2026 LLM Top 10 解説（2026年8月6日）</small><a target="_blank" rel="noopener" href="https://www.helpnetsecurity.com/2026/08/06/owasp-2026-llm-top-10-released/">https://www.helpnetsecurity.com/2026/08/06/owasp-2026-llm-top-10-released/</a></div><div><small>Superblocks：OWASP LLM Top 10 2026 全リストと変更点（2026年8月31日）</small><a target="_blank" rel="noopener" href="https://www.superblocks.com/blog/owasp-llm-top-10">https://www.superblocks.com/blog/owasp-llm-top-10</a></div><div><small>CSA：OWASP 2026 LLM Top 10 と Agent Control Standard（2026年9月4日）</small><a target="_blank" rel="noopener" href="https://labs.cloudsecurityalliance.org/research/csa-research-note-owasp-genai-top10-2026-agent-control-stand/">https://labs.cloudsecurityalliance.org/research/csa-research-note-owasp-genai-top10-2026-agent-control-stand/</a></div><div><small>OWASP Top 10 for Agentic Applications 2026（公式）</small><a target="_blank" rel="noopener" href="https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/">https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/</a></div><div><small>TechRepublic：Agentic Top 10 の概要</small><a target="_blank" rel="noopener" href="https://www.techrepublic.com/es/article/news-owasp-ai-agent-risk-list/">https://www.techrepublic.com/es/article/news-owasp-ai-agent-risk-list/</a></div><div><small>参考：2025年版の解説（HackerOne）</small><a target="_blank" rel="noopener" href="https://www.hackerone.com/blog/owasp-top-10-llms-2025-how-genai-risks-are-evolving">https://www.hackerone.com/blog/owasp-top-10-llms-2025-how-genai-risks-are-evolving</a></div><div><small>参考：2025年版の解説（Coralogix、EchoLeak 等）</small><a target="_blank" rel="noopener" href="https://coralogix.com/ai-blog/owasp-top-10-for-llm-applications/">https://coralogix.com/ai-blog/owasp-top-10-for-llm-applications/</a></div></div>
 <h3>12.2 著名な開発者・研究者・企業（設計原則）</h3>
@@ -1577,8 +1577,8 @@ SM -->|"変数の参照のみ"| PL
 PL --> OUT["ユーザーへ回答<br/>(変数の中身を直接見ずに表示)"]
 `
 };</script>
-<script src="https://cdn.jsdelivr.net/npm/mermaid@11.12.0/dist/mermaid.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.12.0/dist/mermaid.min.js" integrity="sha384-o+g/BxPwhi0C3RK7oQBxQuNimeafQ3GE/ST4iT2BxVI4Wzt60SH4pq9iXVYujjaS" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" integrity="sha384-F/bZzf7p3Joyp5psL90p/p89AZJsndkSoGwRpXcZhleCWhd8SnRuoYo4d0yirjJp" crossorigin="anonymous"></script>
 <script>
 (async function(){
 var sb=document.getElementById('sb'),bd=document.getElementById('bd'),mb=document.getElementById('menu'),pg=document.getElementById('pg');
@@ -1595,7 +1595,7 @@ document.querySelectorAll('.cp').forEach(function(b){b.onclick=function(){var t=
 if(window.hljs){document.querySelectorAll('pre code').forEach(function(c){hljs.highlightElement(c)})}
 if(!window.mermaid){Object.keys(window.DIAGRAMS||{}).forEach(function(k){var el=document.getElementById('d-'+k);if(el)el.textContent='図を表示できません（'+k+'）。図の描画ライブラリ（Mermaid）を読み込めませんでした。通信環境を確認して、ページを再読み込みしてください。'});return}
 await document.fonts.ready;
-mermaid.initialize({startOnLoad:false,theme:'dark',securityLevel:'loose',flowchart:{useMaxWidth:false,nodeSpacing:40,rankSpacing:48,htmlLabels:true,curve:'basis'},sequence:{useMaxWidth:false},themeVariables:{fontSize:'16px',primaryColor:'#14213a',primaryTextColor:'#f3f5fa',primaryBorderColor:'#7c9eff',lineColor:'#93a1bd',secondaryColor:'#2a1f4d',tertiaryColor:'#0d1b30',textColor:'#f3f5fa',edgeLabelBackground:'#0d1b30',clusterBkg:'#0d1b30',clusterBorder:'#2d456e',noteBkgColor:'#1b2c4d',noteTextColor:'#f3f5fa',noteBorderColor:'#7c9eff',actorBkg:'#14213a',actorBorder:'#7c9eff',actorTextColor:'#f3f5fa',actorLineColor:'#93a1bd',signalColor:'#c6d0e3',signalTextColor:'#f3f5fa',labelBoxBkgColor:'#14213a',labelBoxBorderColor:'#7c9eff',labelTextColor:'#f3f5fa',loopTextColor:'#f3f5fa',sequenceNumberColor:'#07111e'}});
+mermaid.initialize({startOnLoad:false,theme:'dark',securityLevel:'strict',flowchart:{useMaxWidth:false,nodeSpacing:40,rankSpacing:48,htmlLabels:true,curve:'basis'},sequence:{useMaxWidth:false},themeVariables:{fontSize:'16px',primaryColor:'#14213a',primaryTextColor:'#f3f5fa',primaryBorderColor:'#7c9eff',lineColor:'#93a1bd',secondaryColor:'#2a1f4d',tertiaryColor:'#0d1b30',textColor:'#f3f5fa',edgeLabelBackground:'#0d1b30',clusterBkg:'#0d1b30',clusterBorder:'#2d456e',noteBkgColor:'#1b2c4d',noteTextColor:'#f3f5fa',noteBorderColor:'#7c9eff',actorBkg:'#14213a',actorBorder:'#7c9eff',actorTextColor:'#f3f5fa',actorLineColor:'#93a1bd',signalColor:'#c6d0e3',signalTextColor:'#f3f5fa',labelBoxBkgColor:'#14213a',labelBoxBorderColor:'#7c9eff',labelTextColor:'#f3f5fa',loopTextColor:'#f3f5fa',sequenceNumberColor:'#07111e'}});
 var ks=Object.keys(window.DIAGRAMS||{});
 for(var i=0;i<ks.length;i++){
 var k=ks[i],el=document.getElementById('d-'+k),src=window.DIAGRAMS[k].trim();
