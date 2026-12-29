@@ -175,7 +175,8 @@ git config --show-scope --show-origin --get-regexp '^credential\..*\.helper$'
 git config --global --unset-all credential.helper '^store'
 
 # Git Credential Manager を別途導入しておくと、OSの保管庫にトークンを保存できる
-git config --global credential.helper manager
+# 今のヘルパーを調べ、manager がない場合だけ追加する。--add は、cache などの既存のヘルパーを残すために付ける
+git config --get-all credential.helper | grep -q manager || git config --global --add credential.helper manager
 
 # 次の設定は使わない。トークンが平文のファイルに残るため
 # git config --global credential.helper store
