@@ -147,11 +147,14 @@ ssh-keygen -t ed25519 -C "my-laptop-2026"
 ssh-keygen -t ed25519-sk -C "my-security-key"
 
 # パスフレーズを毎回入力せずに済むよう、ssh-agentに一時的に預ける
+# ed25519-sk で作った場合、既定のファイル名は id_ed25519_sk なので、以降のパスも読み替える
 ssh-add ~/.ssh/id_ed25519
+# ssh-add ~/.ssh/id_ed25519_sk
 
 # 公開鍵（.pub）を表示してGitHubに登録する
 # 拡張子のない秘密鍵は、誰にも渡してはいけない
 cat ~/.ssh/id_ed25519.pub
+# cat ~/.ssh/id_ed25519_sk.pub
 ```
 
 初回接続で表示されるサーバーの指紋（fingerprint）は、GitHub公式ドキュメント「GitHub's SSH key fingerprints」の値と照合してください [S2]。理由は、偽サーバーへの接続を防ぐためです。
@@ -400,10 +403,12 @@ flowchart TD
 | 順番 | やること | この時点の状態 |
 |---|---|---|
 | 1 | クラウドの管理画面でキーを無効化 | 漏れたキーは使えない |
-| 2 | 新しいキーを発行し、秘密の保管庫に登録 | サービスが復旧する |
-| 3 | 利用ログと課金を確認 | 悪用の有無が分かる |
-| 4 | コードから直書きを削除してコミット | 再混入を防ぐ |
-| 5 | Push protectionとフックを設定 | 次回は手前で止まる |
+| 2 | 新しいキーを発行し、秘密の保管庫に登録 | 新しいキーはあるが、サービスはまだ使っていない |
+| 3 | サービスの設定を更新するか再読み込みし、新しいキーを読み込ませる | サービスが新しいキーを使う |
+| 4 | サービスからクラウドに接続できることを確認 | サービスの復旧を確認できた |
+| 5 | 利用ログと課金を確認 | 悪用の有無が分かる |
+| 6 | コードから直書きを削除してコミット | 再混入を防ぐ |
+| 7 | Push protectionとフックを設定 | 次回は手前で止まる |
 
 ### 6.2 履歴の書き換えが必要な場合
 
@@ -443,8 +448,10 @@ git push --force --mirror origin
 # GPGより準備が少ないSSH形式を使う
 git config --global gpg.format ssh
 
-# 署名に使う公開鍵の場所を指定する
+# 署名に使う公開鍵の場所を指定する。3.2で作った鍵に合わせて、どちらか一方を実行する
 git config --global user.signingkey ~/.ssh/id_ed25519.pub
+# ed25519-sk の場合
+# git config --global user.signingkey ~/.ssh/id_ed25519_sk.pub
 
 # 付け忘れを防ぐため、コミットとタグを常に署名する
 git config --global commit.gpgsign true
