@@ -77,7 +77,7 @@ em{color:var(--tx2)}
 #menu,#bd{display:none}
 @media(max-width:1024px){
 .sidebar{transform:translateX(-100%);visibility:hidden;box-shadow:none;transition:transform .25s,visibility .25s}
-.sidebar.open{transform:none;visibility:visible}
+.sidebar.open{transform:none;visibility:visible;transition:transform .25s}
 main{margin-left:0;padding:28px 18px 120px}
 .hero{padding:20px}
 #menu{display:flex;position:fixed;right:18px;bottom:18px;z-index:60;width:54px;height:54px;border-radius:50%;border:1px solid var(--ac);background:var(--bg4);color:var(--ac);font-size:1.5rem;align-items:center;justify-content:center;cursor:pointer}
@@ -1556,9 +1556,9 @@ PL --> OUT["ユーザーへ回答<br/>(変数の中身を直接見ずに表示)"
 (async function(){
 var sb=document.getElementById('sb'),bd=document.getElementById('bd'),mb=document.getElementById('menu'),pg=document.getElementById('pg');
 function tog(o){sb.classList.toggle('open',o);bd.classList.toggle('open',o);mb.setAttribute('aria-expanded',String(o))}
-mb.onclick=function(){tog(!sb.classList.contains('open'))};
+mb.onclick=function(){var o=!sb.classList.contains('open');tog(o);if(o)links[0].focus()};
 bd.onclick=function(){tog(false)};
-document.addEventListener('keydown',function(e){if(e.key==='Escape')tog(false)});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&sb.classList.contains('open')){tog(false);mb.focus()}});
 var links=[].slice.call(sb.querySelectorAll('nav a'));
 links.forEach(function(a){a.onclick=function(){tog(false)}});
 var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){links.forEach(function(l){l.classList.toggle('on',l.getAttribute('href')==='#'+e.target.id)})}})},{rootMargin:'-20% 0px -70% 0px'});
