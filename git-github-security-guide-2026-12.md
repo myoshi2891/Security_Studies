@@ -178,6 +178,10 @@ git config --global --unset-all credential.helper '^store'
 # 今のヘルパーを調べ、manager がない場合だけ追加する。--add は、cache などの既存のヘルパーを残すために付ける
 git config --get-all credential.helper | grep -q manager || git config --global --add credential.helper manager
 
+# 値が空のヘルパーは、それより前に読まれたヘルパーをすべて取り消す。リポジトリの設定に空の値があると、global の manager は使われない
+# 最後の空の値より後ろに manager がない場合だけ、このリポジトリの設定にも追加する
+git config --get-all credential.helper | awk '/^$/ {ok=0} /manager/ {ok=1} END {exit !ok}' || git config --local --add credential.helper manager
+
 # 次の設定は使わない。トークンが平文のファイルに残るため
 # git config --global credential.helper store
 
@@ -361,19 +365,32 @@ git diff --staged
 
 例として、秘密検出ツールのgitleaksを使います。事前にgitleaks本体をインストールしてください。
 
+まず、フックの置き場所を調べます。`core.hooksPath` の設定やworktree（1つのリポジトリに追加した別の作業フォルダ）を使っていると、`.git/hooks` とは限らないためです。
+
+```bash
+# 対象のリポジトリ内で実行する。表示されたフォルダが、フックの置き場所になる
+hooks_dir="$(git rev-parse --git-path hooks)"
+mkdir -p "$hooks_dir"
+echo "$hooks_dir"
+```
+
+次の内容を、表示されたフォルダに `pre-commit` という名前で保存します。すでに `pre-commit` がある場合は、上書きせずに `gitleaks` の行を追記してください。
+
 ```bash
 #!/bin/sh
-# このファイルは .git/hooks/pre-commit として保存する。1行目の #! は先頭に置く必要がある
+# 1行目の #! は先頭に置く必要がある
 # ステージ済みの変更だけを検査する。--redact は検出した値を画面に残さないため
 gitleaks git --pre-commit --staged --redact
 ```
 
 ```bash
-# 実行権限がないとフックは動かない
-chmod +x .git/hooks/pre-commit
+# 実行権限がないとフックは動かない。場所を調べたときと同じターミナルで、同じフォルダから実行する
+chmod +x "$hooks_dir/pre-commit"
 ```
 
-注意点は、フックが `git commit --no-verify` で飛ばせることと、`.git/hooks` はクローンしても共有されないことです。手元の検査は補助であり、サーバー側の保護と併用します。
+`core.hooksPath` をglobalに設定している場合、このフックは他のリポジトリでも動きます。
+
+注意点は、フックが `git commit --no-verify` で飛ばせることと、既定の `.git/hooks` はクローンしても共有されないことです。手元の検査は補助であり、サーバー側の保護と併用します。
 
 ### 5.4 GitHubの保護を有効にする
 
