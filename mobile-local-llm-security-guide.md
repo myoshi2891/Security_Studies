@@ -840,14 +840,27 @@ flowchart TD
 
 | プラクティス | 理由 | 根拠 |
 |---|---|---|
-| 指示ではなく権限を削る | プロンプトは突破され得る | [S1][S2][S3] |
+| 指示ではなく権限を削る | プロンプトは突破され得る | [S1] [S2] [S3] |
 | 決定的な防御を土台にする | 監査と試験がしやすい | [A1] |
-| モデルの判定器は補助に使う | 見逃しが残る | [S2][A2] |
-| 署名でモデルの出所を確認する | 差し替えを検知できる | [M1][M2] |
+| モデルの判定器は補助に使う | 見逃しが残る | [S2] [A2] |
+| 署名でモデルの出所を確認する | 差し替えを検知できる | [M1] [M2] |
 | モデルは抽出される前提で設計する | 動的抽出を防ぎにくい | [R1] |
-| 安全テストを版ごとに維持する | モデル更新で振る舞いが変わる | [A2][G5] |
-| MASVSを土台にする | LLM以外の弱点も攻撃経路になる | [O2][O3] |
+| 安全テストを版ごとに維持する | モデル更新で振る舞いが変わる | [A2] [G5] |
+| MASVSを土台にする | LLM以外の弱点も攻撃経路になる | [O2] [O3] |
 | 最小権限をエージェントにも適用する | 被害の範囲を狭める | [O1] |
+
+[A1]: https://developer.apple.com/videos/play/wwdc2026/347/
+[A2]: https://developer.apple.com/documentation/foundationmodels/improving-the-safety-of-generative-model-output
+[G5]: https://developers.google.com/ml-kit/genai
+[M1]: https://blog.google/security/taming-wild-west-of-ml-practical-mode/
+[M2]: https://openssf.org/category/guest-blog/page/6/
+[O1]: https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/
+[O2]: https://mas.owasp.org/MASVS/
+[O3]: https://github.com/OWASP/mastg/releases
+[R1]: https://arxiv.org/abs/2612.08650
+[S1]: https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/
+[S2]: https://simonwillison.net/2025/Nov/2/new-prompt-injection-papers/
+[S3]: https://ai.meta.com/blog/practical-ai-agent-security/
 
 ## 付録C. 参考文献とURL
 
