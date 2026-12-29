@@ -458,10 +458,30 @@ flowchart TD
 }
 ```
 
+上の例は macOS / Linux 用です。Windows では、`cmd /c` を通して `npx` を起動します [S36]。置き換える場所は同じ2か所です。
+
+```json
+{
+  "mcpServers": {
+    "work-files": {
+      "command": "cmd",
+      "args": [
+        "/c",
+        "npx",
+        "-y",
+        "@modelcontextprotocol/server-filesystem@VERSION",
+        "C:\\ABSOLUTE\\PATH\\TO\\claude-work"
+      ]
+    }
+  }
+}
+```
+
 | 項目 | 意味 | なぜそうするか |
 |---|---|---|
 | `work-files` | サーバーの呼び名 | 後で何のためか分かるようにする |
-| `command` の `npx` | Node.js の実行ツール。Node.js の導入が必要 | パッケージを取得して起動する |
+| `npx` | Node.js の実行ツール。Node.js の導入が必要 | パッケージを取得して起動する |
+| `cmd` と `/c`（Windows のみ） | Windows のコマンド実行ツールに、続きのコマンドを渡す | Windows の `npx` はバッチファイル（`npx.cmd`）で、直接起動できない場合があるため |
 | `-y` | 取得時の確認を省く | 起動が止まらないようにする。その分、名前の打ち間違いに注意する |
 | `@VERSION` | 版の固定 | 新しい版に悪意のある変更が混ざっても、自動で取り込まないため |
 | 末尾のパス | 操作を許すフォルダ | ホーム全体を指定しないため |
@@ -812,6 +832,7 @@ URL は2026年12月29日に確認した検索結果などに基づきます。X 
 | S24 | Akamai：拡張機能のRCE（LayerX） | https://www.akamai.com/blog/claude-desktop-extensions-rce |
 | S26 | MCP Security Best Practices | https://modelcontextprotocol.io/specification/draft/basic/security_best_practices |
 | S35 | OWASP Top 10 for Agentic Applications | https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/ |
+| S36 | MCP 公式 Filesystem サーバーの README（2026年12月30日閲覧） | https://github.com/modelcontextprotocol/servers/blob/main/src/filesystem/README.md |
 
 ---
 
