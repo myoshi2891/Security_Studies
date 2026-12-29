@@ -481,11 +481,21 @@ def main(model: str) -> int:
             warnings.append(f"{name} に不審な文字列: {hits}")
 
     # 2. 重みデータの後ろに余分なバイトがないか調べる（実行ファイルを隠す手口への対策）
-    if reader.tensors:
+    if not reader.tensors:
+        # 重みがなければ末尾の位置を決められない。検査できないものは合格にしない
+        warnings.append("テンソルがないため、末尾のデータを検査できない")
+    else:
         end = max(int(t.data_offset) + int(t.n_bytes) for t in reader.tensors)
         extra = path.stat().st_size - end
-        if extra > reader.alignment:  # 整列用の詰め物は正常なので除外する
-            warnings.append(f"テンソル末尾の後ろに {extra} バイトの余分なデータ")
+        # 正常な詰め物は、次の整列位置までの0x00だけ。すでに整列済みなら0バイトになる
+        padding = -end % int(reader.alignment)
+        if extra != padding:
+            warnings.append(f"テンソル末尾の後ろが {extra} バイト（正常なら {padding} バイト）")
+        elif padding:
+            with path.open("rb") as f:
+                f.seek(end)
+                if any(f.read(padding)):
+                    warnings.append("テンソル末尾の詰め物に0以外のデータ")
 
     print("SHA-256:", sha256_of(path))
     for w in warnings:

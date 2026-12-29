@@ -283,6 +283,7 @@ import java.nio.file.StandardCopyOption
 import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.Signature
+import java.security.SignatureException
 import java.security.spec.X509EncodedKeySpec
 
 data class ModelManifest(
@@ -300,7 +301,13 @@ fun verifySignature(manifest: ByteArray, signature: ByteArray, publicKeyDer: Byt
     return Signature.getInstance("SHA256withECDSA").run {
         initVerify(key)
         update(manifest)
-        verify(signature)
+        try {
+            verify(signature)
+        } catch (e: SignatureException) {
+            // 署名の形式が壊れていると、false ではなく例外になる。
+            // 強制終了させず、不一致と同じ「拒否して削除」の流れに乗せる。
+            false
+        }
     }
 }
 
