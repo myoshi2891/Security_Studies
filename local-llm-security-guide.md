@@ -477,9 +477,20 @@ def main(model: str) -> int:
     for name, field in reader.fields.items():
         if not name.startswith("tokenizer.chat_template"):
             continue
-        value = field.contents()
+        try:
+            value = field.contents()
+        except UnicodeDecodeError:
+            value = None  # 文字として読めない。下で警告する
+        if (
+            name == "tokenizer.chat_templates"
+            and isinstance(value, list)
+            and all(isinstance(v, str) for v in value)
+        ):
+            continue  # 仕様どおりの「テンプレート名の一覧」だけは飛ばす。本体は別の項目で調べる
         if not isinstance(value, str):
-            continue  # テンプレート名の一覧などは飛ばす
+            # 想定外の形式は中身を調べられない。検査できないものは合格にしない
+            warnings.append(f"{name} が想定外の形式のため、検査できない")
+            continue
         print(f"--- {name} ---\n{value}\n")
         hits = sorted({m.group(0).lower() for m in SUSPICIOUS.finditer(value)})
         if hits:
@@ -735,7 +746,11 @@ def decide(tool: str, path: str, saw_untrusted: bool) -> str:
     if tool not in ALLOWED:
         return "deny"
     # resolve() で ../ やシンボリックリンクを解決してから判定する
-    target = (WORKSPACE / path).resolve()
+    try:
+        target = (WORKSPACE / path).resolve()
+    except (OSError, RuntimeError, TypeError, ValueError):
+        # NULL文字、文字列でない値、リンクの循環（Python 3.12以前）など。場所を確かめられないものは拒否する
+        return "deny"
     if not target.is_relative_to(WORKSPACE):
         return "deny"
     # 外部の文章を読んだ後の書き込みは、注入された命令の可能性があるので人が確認する
@@ -752,6 +767,7 @@ def decide(tool: str, path: str, saw_untrusted: bool) -> str:
 | `shell` | `notes.txt` | はい | `deny` | 許可リストにない |
 | `read_file` | `../../etc/passwd` | はい | `deny` | 作業場所の外へ出る |
 | `read_file` | `/etc/passwd` | いいえ | `deny` | 絶対パスで外を指す |
+| `read_file` | `a\0b`（`\0` はNULL文字） | いいえ | `deny` | パスを解決できない |
 | `write_file` | `summary.md` | はい | `ask` | 人の確認が必要 |
 
 これは考え方を示す最小例です。判定後にファイルが差し替わる攻撃もあるため、OSレベルの隔離（STEP 5）と併用します。
@@ -982,7 +998,7 @@ flowchart TD
 | 項目 | 状態 |
 |---|---|
 | GGUF点検スクリプト | 小さな試験用ファイルで動作確認済み。実在の大型モデルでは未確認 |
-| 権限判定コード | 表の5ケースで動作確認済み |
+| 権限判定コード | 表の6ケースで動作確認済み |
 | Mermaid図 | 全9点の描画を確認済み |
 | Docker Compose構成 | YAML構文のみ確認済み。実機での起動、GPU利用は未検証 |
 | Nginx設定 | 構文確認と模擬バックエンドで、キーなしは401、許可パスは200、pullとcreateは404を確認済み。実際のOllamaとは未接続 |
