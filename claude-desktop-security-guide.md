@@ -431,7 +431,7 @@ flowchart TD
 
 設定 → Desktop app → Extensions の「Manage」→「Local MCP servers」→「Edit config」で、`claude_desktop_config.json` を開けます [S25]。
 
-次の例は、ファイル操作サーバーの範囲を1つのフォルダに絞るためのものです。`VERSION` は、確認した版番号に置き換えてください。JSON はコメントを書くと読み込めないため、説明は表にまとめます。
+次の例は、ファイル操作サーバーの範囲を1つのフォルダに絞るためのものです。そのままでは使えないため、次の2か所を自分の値に置き換えてください。`VERSION` は確認した版番号に、末尾の `/Users/johndoe/Documents/claude-work` は自分の作業専用フォルダの絶対パスにします。JSON はコメントを書くと読み込めないため、説明は表にまとめます。
 
 ```json
 {
