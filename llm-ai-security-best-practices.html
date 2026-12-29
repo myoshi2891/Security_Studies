@@ -105,7 +105,7 @@ main{margin-left:0;padding:28px 18px 120px}
 <li><a href="#s13">13. 情報の鮮度と注意事項</a></li></ul></nav>
 </aside>
 <div id="bd"></div>
-<button id="menu" aria-label="メニュー"><i class="ti ti-menu-2"></i></button>
+<button id="menu" aria-label="メニュー" aria-expanded="false"><i class="ti ti-menu-2"></i></button>
 <div class="layout"><main>
 <div class="hero"><h1>LLM/AIセキュリティ 初学者向けステップバイステップ・ベストプラクティスガイド</h1><p><b>対象読者</b>：LLM（大規模言語モデル）を使ったアプリ／エージェントを「これから作る・使う」エンジニア、QA、情報システム担当者</p><p><b>情報の時点</b>：2026年12月28日までの公開情報（11月13日以降の追加は 7.2 に記載）</p><p><b>構成</b>：基礎 → 脅威の地図 → 10ステップの実践 → 国際的開発者・機関の見解 → チェックリスト → 出典URL</p><p><b>図の方針</b>：フローチャートは Mermaid、表は Markdown 表で表現（ASCII図は使用しない）</p></div>
 
@@ -282,7 +282,7 @@ main{margin-left:0;padding:28px 18px 120px}
 <td>LLM03</td>
 <td>Excessive Agency</td>
 <td>権限・機能・自律度が過剰</td>
-<td><strong>6位→3位（最大の上昇）</strong></td>
+<td><strong>6位→3位（3つ上昇）</strong></td>
 </tr>
 <tr>
 <td>4</td>
@@ -303,7 +303,7 @@ main{margin-left:0;padding:28px 18px 120px}
 <td>LLM06</td>
 <td>Unbounded Consumption</td>
 <td>無制限の推論消費（Denial of Wallet 含む）</td>
-<td>10位→6位（4つ上昇）</td>
+<td><strong>10位→6位（4つ上昇・最大の上昇）</strong></td>
 </tr>
 <tr>
 <td>7</td>
@@ -1072,7 +1072,7 @@ def sanitize_markdown_images(markdown: str) -&gt; str:
 </tr>
 <tr>
 <td>Map-Reduce</td>
-<td>個々の文書を隔離して処理し、結果を構造化して集約</td>
+<td>個々の文書を隔離して処理し、結果を集約する。<strong>文書ごとの隔離だけでは、文字列の項目を通じて注入が集約側へ伝わる</strong>ため、集約は LLM を使わない安全な処理で行うか、Map の出力を検証済みの真偽値・数値などに限定する</td>
 <td>大量文書の処理</td>
 <td>精度への配慮が必要</td>
 </tr>
@@ -1555,7 +1555,7 @@ PL --> OUT["ユーザーへ回答<br/>(変数の中身を直接見ずに表示)"
 <script>
 (async function(){
 var sb=document.getElementById('sb'),bd=document.getElementById('bd'),mb=document.getElementById('menu'),pg=document.getElementById('pg');
-function tog(o){sb.classList.toggle('open',o);bd.classList.toggle('open',o)}
+function tog(o){sb.classList.toggle('open',o);bd.classList.toggle('open',o);mb.setAttribute('aria-expanded',String(o))}
 mb.onclick=function(){tog(!sb.classList.contains('open'))};
 bd.onclick=function(){tog(false)};
 document.addEventListener('keydown',function(e){if(e.key==='Escape')tog(false)});
@@ -1566,7 +1566,7 @@ document.querySelectorAll('section[id]').forEach(function(s){io.observe(s)});
 window.addEventListener('scroll',function(){var d=document.documentElement;pg.style.width=(100*d.scrollTop/Math.max(1,d.scrollHeight-d.clientHeight))+'%'},{passive:true});
 document.querySelectorAll('.cp').forEach(function(b){b.onclick=function(){var t=b.closest('.cb').querySelector('code').innerText;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){b.textContent='コピーしました'},function(){b.textContent='失敗'});setTimeout(function(){b.textContent='コピー'},1600)}});
 if(window.hljs){document.querySelectorAll('pre code').forEach(function(c){hljs.highlightElement(c)})}
-if(!window.mermaid)return;
+if(!window.mermaid){Object.keys(window.DIAGRAMS||{}).forEach(function(k){var el=document.getElementById('d-'+k);if(el)el.textContent='図を表示できません（'+k+'）。図の描画ライブラリ（Mermaid）を読み込めませんでした。通信環境を確認して、ページを再読み込みしてください。'});return}
 await document.fonts.ready;
 mermaid.initialize({startOnLoad:false,theme:'dark',securityLevel:'loose',flowchart:{useMaxWidth:false,nodeSpacing:40,rankSpacing:48,htmlLabels:true,curve:'basis'},sequence:{useMaxWidth:false},themeVariables:{fontSize:'16px',primaryColor:'#14213a',primaryTextColor:'#f3f5fa',primaryBorderColor:'#7c9eff',lineColor:'#93a1bd',secondaryColor:'#2a1f4d',tertiaryColor:'#0d1b30',textColor:'#f3f5fa',edgeLabelBackground:'#0d1b30',clusterBkg:'#0d1b30',clusterBorder:'#2d456e',noteBkgColor:'#1b2c4d',noteTextColor:'#f3f5fa',noteBorderColor:'#7c9eff',actorBkg:'#14213a',actorBorder:'#7c9eff',actorTextColor:'#f3f5fa',actorLineColor:'#93a1bd',signalColor:'#c6d0e3',signalTextColor:'#f3f5fa',labelBoxBkgColor:'#14213a',labelBoxBorderColor:'#7c9eff',labelTextColor:'#f3f5fa',loopTextColor:'#f3f5fa',sequenceNumberColor:'#07111e'}});
 var ks=Object.keys(window.DIAGRAMS||{});
