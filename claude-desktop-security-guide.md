@@ -185,16 +185,24 @@ Get-AuthenticodeSignature "$env:USERPROFILE\Downloads\Claude-Setup.exe" |
 
 ### macOS（ターミナル）
 
+ダウンロードしたファイルを開き、中の Claude.app を**起動もコピーもしないうちに**確認します。`/Applications` に古い Claude.app が残っていると、そちらを確認してしまい、今回ダウンロードしたものを確認したことにならないためです。
+
 ```bash
+# 今回ダウンロードした Claude.app の場所。次の値は例なので、実際の場所に置き換える
+# 「APP=」まで入力して Claude.app をターミナルにドラッグすると、実際の場所が入る
+APP="/Volumes/Claude/Claude.app"
+
 # 署名後にアプリの中身が書き換えられていないかを確認する
-codesign --verify --deep --strict --verbose=2 /Applications/Claude.app
+codesign --verify --deep --strict --verbose=2 "$APP"
 
 # 署名者名を表示する。検証が成功しても、別の開発者の署名では意味がないため
-codesign -dv --verbose=4 /Applications/Claude.app
+codesign -dv --verbose=4 "$APP"
 
 # macOS の安全確認機能（Gatekeeper）が実行を認めるかを確認する
-spctl --assess --type execute --verbose /Applications/Claude.app
+spctl --assess --type execute --verbose "$APP"
 ```
+
+3つとも問題がなければ、確認した Claude.app をアプリケーションフォルダへコピーし（古いものは置き換えます）、そこから起動します。
 
 **やってはいけないこと**: ウェブページに「このコマンドをターミナルに貼り付けてください」と書かれていても、出所を確認できないものは実行しないでください。偽ページがこの手口を使った事例があります [S11]。
 
@@ -559,7 +567,7 @@ Background でも、画面全体の操作を一度承認すると、同じセッ
 - 既定値は、資料や利用形態によって記載が異なります。**既定値に頼らず、明示的に設定してください。**
 - `disableEssentialTelemetry` は、主にサードパーティ（3P＝他社クラウド経由）構成向けに文書化されています。有効にするとエラー情報が開発元に届かず、不具合の調査に影響します [S31]。
 - 拡張機能を止めずにローカルMCPだけを無効にすると、拡張機能がサーバーを動かせます。両方を設定してください [S29]。
-- マシン全体の設定がある場合、ユーザー単位の設定は無視されます [S29]。
+- マシン全体の設定が1つでもあると、ユーザー単位の設定は、マシン側にない項目も含めてすべて無視されます [S29]。
 
 | OS | 設定場所 [S29] |
 |---|---|
@@ -569,6 +577,54 @@ Background でも、画面全体の操作を一度承認すると、同じセッ
 ### 14.2 Windows の例（管理者権限の PowerShell）
 
 理由は、利用者が自分で戻せないマシン全体の設定にするためです。先に検証用の端末で試してください。
+
+**手順1：今の設定を確認します。** マシン全体の設定（HKLM）を1つでも書くと、ユーザー単位の設定（HKCU）はすべて無視されます [S29]。`forceLoginOrgUUID`（ログインできる組織の制限）などがユーザー単位にあると、知らないうちに外れてしまいます。
+
+```powershell
+# 利用者本人のアカウントの PowerShell で実行する。別の管理者アカウントで実行すると、その管理者の設定が表示されるため
+# マシン全体の設定。ここに何か表示されたら、ユーザー単位の設定はすでに使われていないので、手順2は不要
+Get-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Claude" -ErrorAction SilentlyContinue
+
+# ユーザー単位の設定。何も表示されなければ、手順2は不要
+Get-ItemProperty -Path "HKCU:\SOFTWARE\Policies\Claude" -ErrorAction SilentlyContinue
+
+# 手順2で使う、利用者の識別子（SID）
+[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+```
+
+**手順2：必要なユーザー単位の設定を、マシン全体へ移します。** 利用者がサインインしたまま、Claude Desktop を終了し、管理者権限の PowerShell で実行します。
+
+```powershell
+$key = "HKLM:\SOFTWARE\Policies\Claude"
+
+# USER_SID は、手順1で表示された識別子に置き換える
+$userKey = "Registry::HKEY_USERS\USER_SID\SOFTWARE\Policies\Claude"
+
+# 手順1の表示から、残したい設定の名前だけを書く。ゆるい設定まで端末の全員に広げないため
+$keep = @("forceLoginOrgUUID")
+
+$old = Get-Item -Path $userKey -ErrorAction Stop
+if (-not (Test-Path $key)) { New-Item -Path $key -Force | Out-Null }
+
+foreach ($name in $keep) {
+    if ($old.GetValueNames() -notcontains $name) {
+        Write-Warning "$name はユーザー単位の設定にありません"
+    } elseif ((Get-Item -Path $key).GetValueNames() -contains $name) {
+        Write-Warning "$name はマシン全体の設定にあるため、上書きしません"
+    } else {
+        # 値の型（文字列や数値）も同じにする。型が変わると読み取れない場合があるため
+        New-ItemProperty -Path $key -Name $name -Value $old.GetValue($name) -PropertyType $old.GetValueKind($name) | Out-Null
+    }
+}
+
+# 残したい設定がすべて表示されることを確認する。足りないまま手順3へ進まない
+Get-ItemProperty -Path $key
+```
+
+- マシン全体の設定は、端末の利用者全員に効きます。利用者ごとに組織が違う場合、`forceLoginOrgUUID` には複数の組織IDも指定できます [S29]。
+- ユーザー単位の設定をグループポリシーや Intune で配布している場合は、配布元の設定もマシン全体向けに変更します。
+
+**手順3：制限を追加します。** 管理者権限の PowerShell で実行します。
 
 ```powershell
 # 設定を置く場所。HKLM は端末全体に効き、一般利用者は書き換えにくい
@@ -586,6 +642,8 @@ Set-ItemProperty -Path $key -Name "isLocalDevMcpEnabled" -Value 0 -Type DWord
 # 反映されたかを確認する。思い込みで完了にしないため
 Get-ItemProperty -Path $key
 ```
+
+最後に、Claude Desktop を開き直します。`forceLoginOrgUUID` は起動時に読み込まれるためです [S29]。
 
 Enterprise プランでは、MDM なしで組織設定の画面から一部を制限できる機能（ベータ版）もあります [S29]。
 
