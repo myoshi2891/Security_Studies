@@ -664,18 +664,27 @@ docker ps --format '{{.Names}}  {{.Image}}'
 docker inspect open-webui --format '{{range .Mounts}}{{if eq .Destination "/app/backend/data"}}{{.Type}} {{.Name}} {{.Source}}{{end}}{{end}}'
 
 # 3. 今の鍵を、会話データと同じ場所へ写す。環境変数の鍵がファイルより優先されるので、あればそちらを写す
+#    鍵ファイルの場所は、Open WebUIの起動時と同じ決め方で探す（WEBUI_SECRET_KEY_FILE、なければ /app/backend/.webui_secret_key）
 #    鍵の値は画面にも、ホスト側のコマンド履歴にも残らない
-#    写せた場合だけ、続けて古いコンテナを止める。同じデータを2つのコンテナで同時に使わないため
+#    準備できた場合だけ、続けて古いコンテナを止める。同じデータを2つのコンテナで同時に使わないため
 docker exec open-webui sh -c '
+  set -eu       # 途中で1つでも失敗したら、そこで終わる
   umask 077
-  if [ -n "$WEBUI_SECRET_KEY" ]; then
-    printf "%s\n" "$WEBUI_SECRET_KEY" > /app/backend/data/.webui_secret_key
+  cd /app/backend   # 相対パスの基準。起動時と同じ場所にする
+  src="${WEBUI_SECRET_KEY_FILE:-.webui_secret_key}"
+  dst=/app/backend/data/.webui_secret_key
+  # 今の鍵ファイルが、すでに写し先そのものなら、何もしない
+  if [ -z "${WEBUI_SECRET_KEY:-}" ] && [ "$src" -ef "$dst" ]; then exit 0; fi
+  # 写し先に別のファイルがあれば、上書きする前に控えを残す
+  if [ -e "$dst" ]; then cp -p "$dst" "$dst.bak-$(date +%Y%m%d%H%M%S)"; fi
+  if [ -n "${WEBUI_SECRET_KEY:-}" ]; then
+    printf "%s\n" "$WEBUI_SECRET_KEY" > "$dst"
   else
-    cp -p /app/backend/.webui_secret_key /app/backend/data/.webui_secret_key
-  fi' && echo "鍵を写しました" && docker stop open-webui
+    cp -p "$src" "$dst"
+  fi' && echo "鍵の準備ができました" && docker stop open-webui
 ```
 
-3で「鍵を写しました」と表示されない場合、古いコンテナは止まらず、動き続けます。先へ進まずに鍵の場所を確認してください。次に、2の表示に合わせて `compose.yaml` を直します。
+3で「鍵の準備ができました」と表示されない場合、古いコンテナは止まらず、動き続けます。先へ進まずに鍵の場所を確認してください。次に、2の表示に合わせて `compose.yaml` を直します。
 
 | 2の表示 | `compose.yaml` の直し方 |
 |---|---|

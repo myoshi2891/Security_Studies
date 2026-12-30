@@ -353,7 +353,14 @@ fun installModel(
         return false
     }
     // 同じ内部ストレージ内で一括置換し、中途半端な状態を作らない（API 26以上）
-    Files.move(downloaded.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+    try {
+        Files.move(downloaded.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+    } catch (e: IOException) {
+        // 移動の失敗は、検証の不合格とは別の問題なので、例外のまま呼び出し元へ伝える。
+        // ただし、数GBの一時ファイルは残さない。
+        downloaded.delete()
+        throw e
+    }
     return true
 }
 ```
