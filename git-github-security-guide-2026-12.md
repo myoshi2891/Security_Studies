@@ -409,31 +409,47 @@ echo "$hooks_dir"
 
 Husky、pre-commit、Lefthookなどの管理ツールを使っている場合は、次の方法でフックを置き換えず、そのツールの設定に `gitleaks` を追加してください。ツールが作ったフックは、名前を変えると動かなくなったり、再インストールで上書きされたりするためです。
 
-すでに `pre-commit` がある場合は、上書きせず、専用のフォルダ（`pre-commit.existing`）へ `pre-commit` のファイル名のまま移して残します。ファイル名で動きを切り替えるフックに対応するためです。末尾に `gitleaks` の行を追記する方法は使いません。元のフックが途中の `exit 0` で終わると `gitleaks` が動かず、逆に元の検査が失敗しても、最後の `gitleaks` が成功するとコミットできてしまうためです。
+すでに `pre-commit` がある場合は、元のファイルを移動も変更もしません。新しいフォルダ（`hooks-gitleaks`）に `gitleaks` 用の `pre-commit` を置き、そこから元のフックを元の場所のまま呼び出します。フックには、自分のファイル名で動きを切り替えるものや、`$(dirname "$0")` を使って同じフォルダの別のファイルを読むものがあり、名前や場所を変えると動かなくなるためです。末尾に `gitleaks` の行を追記する方法は使いません。元のフックが途中の `exit 0` で終わると `gitleaks` が動かず、逆に元の検査が失敗しても、最後の `gitleaks` が成功するとコミットできてしまうためです。
 
 ```bash
 # 場所を調べたときと同じターミナルで、同じフォルダから実行する。pre-commit がない場合は何も起きない
-# 元のフックを pre-commit のファイル名のまま呼び出せるよう、専用フォルダに移す
-if [ -e "$hooks_dir/pre-commit.existing" ]; then
-  echo "中止：pre-commit.existing がすでにあります。この先の手順へ進まないでください" >&2
-elif [ -e "$hooks_dir/pre-commit" ]; then
-  mkdir "$hooks_dir/pre-commit.existing" &&
-    mv "$hooks_dir/pre-commit" "$hooks_dir/pre-commit.existing/pre-commit"
+original_dir=""
+if [ -e "$hooks_dir/pre-commit" ]; then
+  new_dir="$(cd "$(git rev-parse --git-common-dir)" && pwd)/hooks-gitleaks"
+  if mkdir "$new_dir"; then
+    original_dir="$(cd "$hooks_dir" && pwd)"
+    git config --local gitleaks.originalHooksDir "$original_dir"
+    # Gitが使うフックの置き場所は1つだけ。commit-msg などの他のフックも動き続けるよう、元の場所のまま呼び出す中継ファイルを作る
+    for hook in "$original_dir"/*; do
+      name="$(basename "$hook")"
+      case "$name" in pre-commit|*.sample) continue ;; esac
+      if [ -f "$hook" ] && [ -x "$hook" ]; then
+        printf '%s\n' '#!/bin/sh' \
+          'exec "$(git config --get gitleaks.originalHooksDir)/$(basename "$0")" "$@"' > "$new_dir/$name"
+        chmod +x "$new_dir/$name"
+      fi
+    done
+    hooks_dir="$new_dir"
+    echo "$hooks_dir"
+  else
+    echo "中止：hooks-gitleaks を作れません。この先の手順へ進まないでください" >&2
+  fi
 fi
 ```
 
-「中止」と表示された場合は、**ここで手順を止めます**。既存の `pre-commit` も `pre-commit.existing` も変更されていませんが、このまま進むと、今動いている `pre-commit` を次の内容で上書きしてしまいます。先に、両者の中身を確認してください。
+「中止」と表示された場合は、**ここで手順を止めます**。既存のフックは変更されていませんが、このまま進むと、今動いている `pre-commit` を次の内容で上書きしてしまいます。`hooks-gitleaks` がすでにある場合は、先に、最初に調べた置き場所の `pre-commit` の中身を確認してください。
 
-- 今の `pre-commit` が、すでに次の内容と同じなら、設定は済んでいます。何もする必要はありません。
-- 違う場合は、両方を別のフォルダに控えてから、必要な検査を1つの `pre-commit` にまとめます。`pre-commit.existing` を別の名前に変えてから、上のコマンドをもう一度実行します。
+- 次の内容と同じなら、設定は済んでいます。何もする必要はありません。
+- 違っていて、置き場所が `hooks-gitleaks` でない場合は、前回の設定が途中で止まっています。`hooks-gitleaks` を別の名前に変えてから、上のコマンドをもう一度実行します。
+- 違っていて、置き場所が `hooks-gitleaks` の場合は、設定後に中身が変更されています。控えを取ってから、必要な検査をその `pre-commit` にまとめます。
 
-次の内容を、表示されたフォルダに `pre-commit` という名前で保存します。元のフックと `gitleaks` の両方が成功した場合だけ、コミットできます。
+次の内容を、最後に表示されたフォルダに `pre-commit` という名前で保存します。元のフックと `gitleaks` の両方が成功した場合だけ、コミットできます。
 
 ```bash
 #!/bin/sh
 # 1行目の #! は先頭に置く必要がある
-# 元のフックを pre-commit のファイル名のまま別プログラムとして先に動かし、失敗したらここで止める。中に exit 0 があっても、次の gitleaks は動く
-existing="$(dirname "$0")/pre-commit.existing/pre-commit"
+# 元のフックがあれば、元の場所にあるまま別プログラムとして先に動かし、失敗したらここで止める。中に exit 0 があっても、次の gitleaks は動く
+existing="$(git config --get gitleaks.originalHooksDir)/pre-commit"
 # 実行権限がないフックは、もともとGitも実行しない（無効になっている）ため、飛ばす
 if [ -f "$existing" ] && [ -x "$existing" ]; then
   "$existing" "$@" || exit 1
@@ -447,9 +463,14 @@ gitleaks git --pre-commit --staged --redact
 ```bash
 # 実行権限がないとフックは動かない。場所を調べたときと同じターミナルで、同じフォルダから実行する
 chmod +x "$hooks_dir/pre-commit"
+
+# 元の pre-commit があった場合だけ、Gitが使う置き場所を新しいフォルダに切り替える。検査が途切れないよう、保存が済んでから行う
+if [ -n "$original_dir" ]; then git config --local core.hooksPath "$hooks_dir"; fi
 ```
 
-`core.hooksPath` をglobalに設定している場合、このフックは他のリポジトリでも動きます。
+- `core.hooksPath` をglobalに設定していて、元の `pre-commit` がなかった場合、このフックは他のリポジトリでも動きます。新しいフォルダに切り替えた場合は、このリポジトリだけで動きます。
+- 切り替えた後に追加するフックは、元のフォルダではなく `hooks-gitleaks` に置きます。
+- 切り替えた後にリポジトリのフォルダを移動・改名すると、元のフックも `gitleaks` も動かなくなります。`git config --local` で、`core.hooksPath` と `gitleaks.originalHooksDir` を新しい場所に直してください。
 
 注意点は、フックが `git commit --no-verify` で飛ばせることと、既定の `.git/hooks` はクローンしても共有されないことです。手元の検査は補助であり、サーバー側の保護と併用します。
 
@@ -597,14 +618,23 @@ git config --global tag.gpgsign true
 | 強制プッシュと削除を禁止する | 履歴の破壊 |
 | 署名付きコミットを必須にする | 未署名の変更の混入 |
 
-自分の作業ブランチを上書きする場合も、次の形を使います。
+自分の作業ブランチを上書きする場合も、確認済みのコミットIDを指定して、次の形で行います。`BRANCH` は自分の作業ブランチ名に置き換えます。
 
 ```bash
-# 自分が知らない他人の更新がリモートにある場合は、上書きを中止してくれる
-git push --force-with-lease
+# 履歴を書き換える前に、リモートの今のコミットIDを控え、そのコミットまでの内容を確認する
+git fetch origin
+reviewed="$(git rev-parse origin/BRANCH)"
+git log --oneline -n 20 "$reviewed"
+
+# 履歴を書き換えた後、同じターミナルで実行する。リモートが控えたコミットIDから変わっていれば、上書きせずに中止する
+git push --force-with-lease="BRANCH:$reviewed" origin BRANCH
 ```
 
+コミットIDを付けない `git push --force-with-lease` だけに頼らないでください。この形は、手元に記録された `origin/BRANCH` とリモートを比べます。エディタなどが裏で `git fetch` を実行すると、その記録が新しくなり、自分がまだ見ていない他人の更新も上書きしてしまいます。中止された場合は、控えたIDをそのまま更新せず、増えたコミットの内容を先に確認します。
+
 ### 8.2 CODEOWNERSで重要ファイルを指定する
+
+次の内容を、既定ブランチ（`main` など）の `.github/CODEOWNERS` に保存します。レビューの依頼に使われるのは、PRの取り込み先のブランチにあるCODEOWNERSだけで、作業ブランチに置いただけでは効かないためです。
 
 ```text
 # ワークフローは秘密情報を扱えるため、担当者の確認を必須にする
