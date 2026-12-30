@@ -51,7 +51,7 @@ tbody tr:hover td{background:rgba(124,158,255,.06)}
 .callout{border:1px solid var(--b2);border-left:5px solid var(--ac);background:var(--bg2);border-radius:12px;padding:6px 20px;margin:20px 0}
 .callout.warn{border-left-color:var(--warn)}
 .callout.new{border-left-color:var(--ok)}
-.dg{display:flex;justify-content:center;margin:20px 0;padding:20px;background:var(--bg2);border:1px solid var(--b1);border-radius:12px;overflow-x:auto}
+.dg{display:flex;justify-content:safe center;margin:20px 0;padding:20px;background:var(--bg2);border:1px solid var(--b1);border-radius:12px;overflow-x:auto}
 .cb{margin:20px 0;border:1px solid var(--b2);border-radius:12px;background:#0a1626;overflow:hidden}
 .cbh{display:flex;justify-content:space-between;align-items:center;padding:6px 14px;background:var(--bg3);border-bottom:1px solid var(--b2);color:var(--tx3);font-family:var(--mono)}
 .cp{font:400 1rem var(--sans);background:transparent;color:var(--ac);border:1px solid var(--b3);border-radius:8px;padding:2px 12px;cursor:pointer}
@@ -59,6 +59,7 @@ tbody tr:hover td{background:rgba(124,158,255,.06)}
 pre{margin:0;padding:16px 18px;overflow-x:auto}
 pre code{background:transparent;border:0;padding:0;font-size:1rem;line-height:1.65}
 pre code.hljs{background:transparent;padding:0}
+pre code .hljs-comment,pre code .hljs-quote{color:var(--tx3)}
 .chk{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:10px;margin:16px 0;counter-reset:c}
 .chk label{counter-increment:c;display:flex;gap:12px;align-items:flex-start;background:var(--bg2);border:1px solid var(--b2);border-radius:12px;padding:12px 14px;cursor:pointer;transition:border-color .15s}
 .chk label::before{content:counter(c);flex:none;width:26px;height:26px;border-radius:50%;background:var(--bg3);border:1px solid var(--ac);color:var(--ac);display:flex;align-items:center;justify-content:center;line-height:1}
@@ -1640,7 +1641,7 @@ el.innerHTML=r.svg;
 var s=el.querySelector('svg'),vb=s.viewBox.baseVal,add=/^(sequenceDiagram|stateDiagram)/.test(src)?110:15;
 s.removeAttribute('width');s.removeAttribute('height');
 s.setAttribute('viewBox',vb.x+' '+vb.y+' '+vb.width+' '+(vb.height+add));
-s.style.width=vb.width+'px';s.style.maxWidth='100%';s.style.height='auto';s.style.overflow='visible';
+s.style.width=vb.width+'px';s.style.maxWidth='none';s.style.flex='none';s.style.height='auto';s.style.overflow='visible';
 }catch(err){el.textContent='図の描画に失敗しました（'+k+'）'}
 }
 })();
