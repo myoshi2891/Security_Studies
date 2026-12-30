@@ -622,6 +622,12 @@ services:
       # 署名と暗号化に使う鍵を、消えないボリューム内に置く。ファイルがなければ初回起動時に自動で作られる
       # 今の鍵を引き継ぐ場合も、WEBUI_SECRET_KEY には書かず、このファイルに写す（下の手順）。環境変数は docker inspect で見えるため
       - WEBUI_SECRET_KEY_FILE=/app/backend/data/.webui_secret_key
+      # 既存のコンテナで次の暗号化鍵を設定していた場合だけ、該当する行の # を外して元の値をそのまま引き継ぐ
+      # 参照した環境変数文書にはこれら3つの _FILE 形式がないため環境変数で渡す
+      # 値は compose.yaml や Git に書かず、ホスト側の環境変数などから渡す（docker inspect で見える点にも注意）
+      # - MFA_ENCRYPTION_KEY
+      # - OAUTH_SESSION_TOKEN_ENCRYPTION_KEY
+      # - OAUTH_CLIENT_INFO_ENCRYPTION_KEY
       - OFFLINE_MODE=True      # 不要な外部取得を抑える
     ports:
       - "127.0.0.1:3000:8080"  # 自分のPCからだけ接続できる。Docker 28.0.0以降が必要（STEP 2-3）
@@ -655,27 +661,80 @@ export WEBUI_VERSION=v0.14.0    # 同上。より新しい安定版があれば�
 
 すでにOpen WebUIを使っている場合は、コンテナを作り直す**前に**、今の会話データと鍵を引き継ぐ準備をします。上の例のまま起動すると、新しい空のボリュームが使われ、これまでの会話が見えなくなる場合があります。また、鍵が変わると、全員がログアウトされ、保存済みのOAuthトークンなどを復号できなくなります。
 
+元のコンテナで `MFA_ENCRYPTION_KEY`、`OAUTH_SESSION_TOKEN_ENCRYPTION_KEY`、`OAUTH_CLIENT_INFO_ENCRYPTION_KEY` のいずれかをすでに設定していた場合は、設定済みの変数についてだけ `compose.yaml` の該当行の `#` を外し、元の値を変えずにホスト側の環境変数（または `.gitignore` で除外した `.env` など）から `webui` サービスへ渡してください。参照した環境変数文書にはこれら3つの `_FILE` 形式がないため環境変数を使います。未設定の変数まで追加する必要はありません。また、鍵の値はGitに含めず、環境変数として渡した値は `docker inspect` で見える点にも注意してください。
+
 古いコンテナが動いているうちに、次を実行します。
 
 ```bash
 # 1. 今のコンテナの名前を調べる。以降の open-webui は、表示された名前に置き換える
 docker ps --format '{{.Names}}  {{.Image}}'
 
-# 2. 会話データの保存場所を調べる。種類、ボリューム名、ホスト側の場所の順に表示される
-docker inspect open-webui --format '{{range .Mounts}}{{if eq .Destination "/app/backend/data"}}{{.Type}} {{.Name}} {{.Source}}{{end}}{{end}}'
+# 今のコンテナの DATA_DIR を調べる。未設定なら既定の /app/backend/data を使う
+data_dir="$(docker exec open-webui sh -c '
+  set -eu
+  cd /app/backend
+  d="${DATA_DIR:-/app/backend/data}"
+  if [ -d "$d" ]; then d="$(cd "$d" && pwd)"; fi
+  d="${d%/}"
+  printf "%s" "${d:-/}"
+')" && echo "$data_dir"
 
-# 3. 今の鍵を、会話データと同じ場所へ写す。環境変数の鍵がファイルより優先されるので、あればそちらを写す
+# 2. 会話データの保存場所を調べる。種類、ボリューム名、ホスト側の場所の順に表示される
+docker inspect open-webui --format '{{range .Mounts}}{{.Destination}}{{"\t"}}{{.Type}} {{.Name}} {{.Source}}{{"\n"}}{{end}}' \
+  | DATA_DIR="${data_dir:?先にDATA_DIRを取得してください}" awk -F '\t' '$1 == ENVIRON["DATA_DIR"] { print $2 }'
+
+# 3. 今の鍵を、会話データと同じ場所（$data_dir）へ写す。環境変数の鍵がファイルより優先されるので、あればそちらを写す
 #    鍵ファイルの場所は、Open WebUIの起動時と同じ決め方で探す（WEBUI_SECRET_KEY_FILE、なければ /app/backend/.webui_secret_key）
+#    WEBUI_SECRET_KEY が未設定の場合は、chmod やコピーの前に実行中コンテナの鍵と $src の内容を（どちらも表示せず）照合する
+#    実行中の鍵を取得できない場合や内容が一致しない場合は、コピーも古いコンテナの停止も行わず中止する
 #    鍵の値は画面にも、ホスト側のコマンド履歴にも残らない
 #    準備できた場合だけ、続けて古いコンテナを止める。同じデータを2つのコンテナで同時に使わないため
-docker exec open-webui sh -c '
+docker exec -i open-webui sh -s "${data_dir:?先にDATA_DIRを取得してください}" <<'SH' && echo "鍵の準備ができました" && docker stop open-webui
   set -eu       # 途中で1つでも失敗したら、そこで終わる
   umask 077
+  data_dir="$1"
   cd /app/backend   # 相対パスの基準。起動時と同じ場所にする
   src="${WEBUI_SECRET_KEY_FILE:-.webui_secret_key}"
-  dst=/app/backend/data/.webui_secret_key
-  # 今の鍵ファイルが、すでに写し先そのものなら、本人だけが読める権限（600）にして終わる
-  if [ -z "${WEBUI_SECRET_KEY:-}" ] && [ "$src" -ef "$dst" ]; then chmod 600 "$dst"; exit 0; fi
+  dst="$data_dir/.webui_secret_key"
+  if [ -z "${WEBUI_SECRET_KEY:-}" ]; then
+    # 実行中コンテナの鍵を取得し、$src の内容と一致するか照合する（どちらも表示しない）
+    python3 -c '
+import os, pathlib, sys
+src = sys.argv[1]
+skip = {str(os.getpid()), str(os.getppid())}
+keys = set()
+pids = ["1"] + [p for p in os.listdir("/proc") if p.isdigit() and p != "1" and p not in skip]
+for pid in pids:
+    try:
+        if pid != "1":
+            cmd = pathlib.Path(f"/proc/{pid}/cmdline").read_bytes()
+            if b"uvicorn" not in cmd and b"gunicorn" not in cmd and b"open_webui" not in cmd:
+                continue
+        env = pathlib.Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
+    except OSError:
+        continue
+    for item in env:
+        if item.startswith(b"WEBUI_SECRET_KEY="):
+            val = item.split(b"=", 1)[1].decode("utf-8", "surrogateescape").rstrip("\r\n")
+            if val:
+                keys.add(val)
+    if pid == "1" and keys:
+        break
+if len(keys) != 1:
+    sys.stderr.write("中止：実行中コンテナの鍵を取得できません\n")
+    sys.exit(1)
+try:
+    file_key = pathlib.Path(src).read_text(encoding="utf-8", errors="surrogateescape").rstrip("\r\n")
+except OSError:
+    sys.stderr.write("中止：鍵ファイルを読み取れません\n")
+    sys.exit(1)
+if next(iter(keys)) != file_key:
+    sys.stderr.write("中止：実行中の鍵と鍵ファイルの内容が一致しません\n")
+    sys.exit(1)
+' "$src"
+    # 今の鍵ファイルが、すでに写し先そのものなら、照合後に本人だけが読める権限（600）にして終わる
+    if [ "$src" -ef "$dst" ]; then chmod 600 "$dst"; exit 0; fi
+  fi
   # 写し先に別のファイルがあれば、上書きする前に控えを残す。cp -p は元のゆるい権限も写すため、控えも600にする
   if [ -e "$dst" ]; then
     bak="$dst.bak-$(date +%Y%m%d%H%M%S)"
@@ -688,28 +747,40 @@ docker exec open-webui sh -c '
     cp -p "$src" "$dst"
   fi
   # umask は、すでにあるファイルと cp -p には効かないため、最後に必ず600にする
-  chmod 600 "$dst"' && echo "鍵の準備ができました" && docker stop open-webui
+  chmod 600 "$dst"
+SH
 ```
 
-3で「鍵の準備ができました」と表示されない場合、古いコンテナは止まらず、動き続けます。先へ進まずに、鍵の場所と、鍵ファイルの権限を変更できるかを確認してください。次に、2の表示に合わせて `compose.yaml` を直します。
+3で「鍵の準備ができました」と表示されない場合、古いコンテナは止まらず、動き続けます。先へ進まずに、鍵の場所、実行中の鍵との一致、鍵ファイルの権限を変更できるかを確認してください。次に、2の表示に合わせて `compose.yaml` を直します。
 
 | 2の表示 | `compose.yaml` の直し方 |
 |---|---|
 | `volume` で始まる | 末尾の `webui: {}` を `webui: {external: true, name: 表示されたボリューム名}` に替える |
 | `bind` で始まる | `webui:/app/backend/data` を `表示されたホスト側の場所:/app/backend/data` に替える |
-| 何も表示されない | データはコンテナの中だけにあり、コンテナを消すと失われる。`docker cp open-webui:/app/backend/data ./webui-data` で取り出し、`webui:/app/backend/data` を `./webui-data:/app/backend/data` に替える |
+| 何も表示されない | データはコンテナの中だけにあり、コンテナを消すと失われる。`docker cp "open-webui:$data_dir" ./webui-data` で取り出し、`webui:/app/backend/data` を `./webui-data:/app/backend/data` に替える（新しいサービスでは `/app/backend/data` にマウントする） |
 
 `docker cp` を使った場合は、起動する前に `./webui-data` の中にファイルがあることを確認します。同じCompose構成から起動すると、古いコンテナは自動で作り直されるためです。古いコンテナが別に残る場合は、新しいコンテナで会話とログインを確認してから削除してください。
 
 準備ができたら（初めて使う場合は、そのまま）モデルを取得して起動します。
 
 ```bash
-# モデルを取得するときだけ外に出るコンテナを起動する
-docker compose --profile fetch up -d ollama-fetch
-docker compose exec ollama-fetch ollama pull <model>
-docker compose rm -sf ollama-fetch   # 使い終わったら消す
-
-docker compose up -d ollama webui    # 通常運用
+# モデルを取得するときだけ外に出るコンテナを起動し、応答できるようになるまで待つ
+docker compose --profile fetch up -d ollama-fetch &&
+  (
+    i=0
+    until docker compose exec -T ollama-fetch ollama list >/dev/null 2>&1; do
+      i=$((i + 1))
+      if [ "$i" -ge 30 ]; then
+        echo "中止：ollama-fetch の起動待ちがタイムアウトしました" >&2
+        exit 1
+      fi
+      sleep 1
+    done
+  ) &&
+  # モデルの取得に成功したときだけ、一時コンテナを消して通常運用へ進む
+  docker compose exec ollama-fetch ollama pull <model> &&
+  docker compose rm -sf ollama-fetch &&
+  docker compose up -d ollama webui
 ```
 
 今のデータを引き継いだ場合は、最初の起動後に、Ollamaの接続先を直します。接続先は会話と同じデータの中に保存されていて、`OLLAMA_BASE_URL` を変えただけでは置き換わらないためです。前の接続先のままだと、モデルが表示されなかったり、隔離していない以前のOllamaにつながり続けたりします。
