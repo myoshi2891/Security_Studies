@@ -414,25 +414,45 @@ Husky、pre-commit、Lefthookなどの管理ツールを使っている場合は
 ```bash
 # 場所を調べたときと同じターミナルで、同じフォルダから実行する。pre-commit がない場合は何も起きない
 original_dir=""
+config_scope=""
 if [ -e "$hooks_dir/pre-commit" ]; then
-  new_dir="$(cd "$(git rev-parse --git-common-dir)" && pwd)/hooks-gitleaks"
-  if mkdir "$new_dir"; then
-    original_dir="$(cd "$hooks_dir" && pwd)"
-    git config --local gitleaks.originalHooksDir "$original_dir"
-    # Gitが使うフックの置き場所は1つだけ。commit-msg などの他のフックも動き続けるよう、元の場所のまま呼び出す中継ファイルを作る
-    for hook in "$original_dir"/*; do
-      name="$(basename "$hook")"
-      case "$name" in pre-commit|*.sample) continue ;; esac
-      if [ -f "$hook" ] && [ -x "$hook" ]; then
-        printf '%s\n' '#!/bin/sh' \
-          'exec "$(git config --get gitleaks.originalHooksDir)/$(basename "$0")" "$@"' > "$new_dir/$name"
-        chmod +x "$new_dir/$name"
-      fi
-    done
-    hooks_dir="$new_dir"
-    echo "$hooks_dir"
+  # 対象worktreeで実際に効いている core.hooksPath のスコープと、worktree単位の設定が使えるかを確認する
+  hooks_scope="$(git config --show-scope --get core.hooksPath 2>/dev/null | cut -f1)"
+  worktree_cfg="$(git config --type=bool --get extensions.worktreeConfig 2>/dev/null)"
+  wt_count="$(git worktree list --porcelain | grep -c '^worktree ')"
+  if [ "$hooks_scope" = "command" ]; then
+    echo "中止：core.hooksPath がコマンド引数または環境変数で上書きされているため、設定を変更できません。この先の手順へ進まないでください" >&2
+  elif [ "$worktree_cfg" = "true" ] || [ "$hooks_scope" = "worktree" ]; then
+    # worktree単位の設定が使える場合は --worktree を使い、共有の --local 設定や他のworktreeを変更しない
+    config_scope="--worktree"
+    new_dir="$(cd "$(git rev-parse --git-dir)" && pwd)/hooks-gitleaks"
+  elif [ "$wt_count" -gt 1 ]; then
+    echo "中止：複数のworktreeがあり、worktree単位の設定が無効です。他のworktreeへ影響させずに切り替えるには git config extensions.worktreeConfig true を有効にしてからやり直してください" >&2
   else
-    echo "中止：hooks-gitleaks を作れません。この先の手順へ進まないでください" >&2
+    config_scope="--local"
+    new_dir="$(cd "$(git rev-parse --git-common-dir)" && pwd)/hooks-gitleaks"
+  fi
+  if [ -n "$config_scope" ]; then
+    if mkdir "$new_dir"; then
+      original_dir="$(cd "$hooks_dir" && pwd)"
+      git config "$config_scope" gitleaks.originalHooksDir "$original_dir"
+      # Gitが使うフックの置き場所は1つだけ。commit-msg などの他のフックも、元の場所と hooksPath を保ったまま呼び出す中継ファイルを作る
+      for hook in "$original_dir"/*; do
+        name="$(basename "$hook")"
+        case "$name" in pre-commit|*.sample) continue ;; esac
+        if [ -f "$hook" ] && [ -x "$hook" ]; then
+          printf '%s\n' '#!/bin/sh' \
+            'orig_dir="$(git config --get gitleaks.originalHooksDir)"' \
+            'n="${GIT_CONFIG_COUNT:-0}"' \
+            'exec env "GIT_CONFIG_COUNT=$((n + 1))" "GIT_CONFIG_KEY_${n}=core.hooksPath" "GIT_CONFIG_VALUE_${n}=$orig_dir" "$orig_dir/$(basename "$0")" "$@"' > "$new_dir/$name"
+          chmod +x "$new_dir/$name"
+        fi
+      done
+      hooks_dir="$new_dir"
+      echo "$hooks_dir"
+    else
+      echo "中止：hooks-gitleaks を作れません。この先の手順へ進まないでください" >&2
+    fi
   fi
 fi
 ```
@@ -448,11 +468,16 @@ fi
 ```bash
 #!/bin/sh
 # 1行目の #! は先頭に置く必要がある
-# 元のフックがあれば、元の場所にあるまま別プログラムとして先に動かし、失敗したらここで止める。中に exit 0 があっても、次の gitleaks は動く
-existing="$(git config --get gitleaks.originalHooksDir)/pre-commit"
+# 元のフックがあれば、元の場所と core.hooksPath（git rev-parse --git-path hooks が返す場所）を保ったまま別プログラムとして先に動かし、失敗したらここで止める。中に exit 0 があっても、次の gitleaks は動く
+orig_dir="$(git config --get gitleaks.originalHooksDir)"
+existing="$orig_dir/pre-commit"
 # 実行権限がないフックは、もともとGitも実行しない（無効になっている）ため、飛ばす
-if [ -f "$existing" ] && [ -x "$existing" ]; then
-  "$existing" "$@" || exit 1
+if [ -n "$orig_dir" ] && [ -f "$existing" ] && [ -x "$existing" ]; then
+  n="${GIT_CONFIG_COUNT:-0}"
+  env "GIT_CONFIG_COUNT=$((n + 1))" \
+    "GIT_CONFIG_KEY_${n}=core.hooksPath" \
+    "GIT_CONFIG_VALUE_${n}=$orig_dir" \
+    "$existing" "$@" || exit 1
 fi
 
 # ステージ済みの変更だけを検査する。--redact は検出した値を画面に残さないため
@@ -464,13 +489,16 @@ gitleaks git --pre-commit --staged --redact
 # 実行権限がないとフックは動かない。場所を調べたときと同じターミナルで、同じフォルダから実行する
 chmod +x "$hooks_dir/pre-commit"
 
-# 元の pre-commit があった場合だけ、Gitが使う置き場所を新しいフォルダに切り替える。検査が途切れないよう、保存が済んでから行う
-if [ -n "$original_dir" ]; then git config --local core.hooksPath "$hooks_dir"; fi
+# 元の pre-commit があった場合だけ、判定したスコープ（--worktree または --local）で置き場所を切り替える。検査が途切れないよう、保存が済んでから行う
+if [ -n "$original_dir" ]; then
+  git config "$config_scope" core.hooksPath "$hooks_dir"
+  git config --show-scope --get core.hooksPath
+fi
 ```
 
-- `core.hooksPath` をglobalに設定していて、元の `pre-commit` がなかった場合、このフックは他のリポジトリでも動きます。新しいフォルダに切り替えた場合は、このリポジトリだけで動きます。
+- `core.hooksPath` をglobalに設定していて、元の `pre-commit` がなかった場合、このフックは他のリポジトリでも動きます。新しいフォルダに切り替えた場合は、worktree単位の設定が有効ならこのworktreeだけ、無効ならこのリポジトリだけで動きます。
 - 切り替えた後に追加するフックは、元のフォルダではなく `hooks-gitleaks` に置きます。
-- 切り替えた後にリポジトリのフォルダを移動・改名すると、元のフックも `gitleaks` も動かなくなります。`git config --local` で、`core.hooksPath` と `gitleaks.originalHooksDir` を新しい場所に直してください。
+- 切り替えた後にリポジトリやworktreeのフォルダを移動・改名すると、元のフックも `gitleaks` も動かなくなります。設定したスコープ（`git config --worktree` または `git config --local`）で、`core.hooksPath` と `gitleaks.originalHooksDir` を新しい場所に直してください。
 
 注意点は、フックが `git commit --no-verify` で飛ばせることと、既定の `.git/hooks` はクローンしても共有されないことです。手元の検査は補助であり、サーバー側の保護と併用します。
 
