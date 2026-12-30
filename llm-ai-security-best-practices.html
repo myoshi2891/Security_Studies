@@ -659,18 +659,26 @@ class ExecuteToolTest(unittest.TestCase):
 
     def test_denies_when_resource_access_is_revoked_while_approval_is_pending(self):
         requester = SimpleNamespace(id=&quot;u1&quot;, role=&quot;admin&quot;)
-        users = {&quot;u1&quot;: requester}                # admin のままだが、対象リソースの権限を失った状態
+        users = {&quot;u1&quot;: requester}                # 承認の前後とも admin のまま
+        allowed = {(&quot;u1&quot;, 1)}                    # 最初は、対象リソースへの権限がある
         sandbox = Mock()
-        authorize = Mock(side_effect=PermissionError(&quot;resource access denied&quot;))
         call = SimpleNamespace(name=&quot;delete_record&quot;, args={&quot;id&quot;: 1})
 
+        def authorize(user, call):
+            if (user.id, call.args[&quot;id&quot;]) not in allowed:
+                raise PermissionError(&quot;resource access denied&quot;)
+
+        def approve(_call):
+            allowed.clear()                      # 承認待ちの間に、リソースの権限だけを取り消す
+            return True                          # 承認そのものは通る
+
+        authorize(requester, call)               # 承認前は許可される（例外が出ない）ことを確かめる
         with patch.multiple(tools, create=True, get_current_user=users.get,
                             validate_arguments=Mock(), authorize_resource=authorize,
                             run_in_sandbox=sandbox):
             with self.assertRaisesRegex(PermissionError, &quot;resource access denied&quot;):
-                tools.execute_tool(call, requester, lambda _call: True)
-        authorize.assert_called_once_with(requester, call)
-        sandbox.assert_not_called()              # admin のままでも、リソース権限がなければ実行されない
+                tools.execute_tool(call, requester, approve)
+        sandbox.assert_not_called()              # 承認後の再確認で止まり、実行されていない
 </code></pre></div>
 <p>承認の流れを図にすると次のとおりです。</p>
 <div class="dg" id="d-4"></div>
