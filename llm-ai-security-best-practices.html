@@ -620,7 +620,39 @@ def execute_tool(call, user, approve_fn):
     validate_arguments(call)                 # 引数のスキーマ・範囲検証（Step 5参照）
     if policy.needs_approval and not approve_fn(call):  # 人間が「実際の操作内容」を見て承認
         raise PermissionError(&quot;approval denied&quot;)
+    # 承認待ちの間に降格・削除されていないか、実行の直前に最新の状態を取得し直して確認する
+    current_user = get_current_user(user.id)
+    if current_user is None or current_user.role not in policy.allowed_roles:
+        raise PermissionError(&quot;role not allowed&quot;)
     return run_in_sandbox(call)              # 隔離環境で実行
+</code></pre></div>
+<p>承認には時間がかかるため、その間に権限が取り消されることがあります。承認されても実行されないことを、次のテストで確かめます。</p>
+<div class="cb"><div class="cbh"><span>python</span><button class="cp">コピー</button></div><pre><code class="language-python"># test_tools.py：上の「良い例」を tools.py に保存し、python -m unittest test_tools で実行する
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import tools
+
+class ExecuteToolTest(unittest.TestCase):
+    def test_denies_when_role_is_revoked_while_approval_is_pending(self):
+        demoted = SimpleNamespace(id=&quot;u1&quot;, role=&quot;user&quot;)
+        for latest in (demoted, None):           # 降格された場合と、ユーザーが削除された場合
+            with self.subTest(latest=latest):
+                requester = SimpleNamespace(id=&quot;u1&quot;, role=&quot;admin&quot;)
+                users = {&quot;u1&quot;: requester}        # 最新のユーザー状態を持つデータベースの代わり
+                sandbox = Mock()
+
+                def approve(_call):
+                    users[&quot;u1&quot;] = latest         # 承認待ちの間に権限を取り消す
+                    return True                  # 承認そのものは通る
+
+                call = SimpleNamespace(name=&quot;delete_record&quot;, args={&quot;id&quot;: 1})
+                with patch.multiple(tools, create=True, get_current_user=users.get,
+                                    validate_arguments=Mock(), run_in_sandbox=sandbox):
+                    with self.assertRaisesRegex(PermissionError, &quot;role not allowed&quot;):
+                        tools.execute_tool(call, requester, approve)
+                sandbox.assert_not_called()      # 承認されていても、実行されていない
 </code></pre></div>
 <p>承認の流れを図にすると次のとおりです。</p>
 <div class="dg" id="d-4"></div>
@@ -1527,16 +1559,18 @@ Danger --> Fix3["対策3:自律実行を禁止し<br/>人間承認(HITL)を必�
 "4": `
 flowchart LR
 accTitle: ツール呼び出しの承認の流れ
-accDescr: LLMがツール呼び出しを提案すると、まず許可リストでポリシーを照合し、未登録なら拒否して記録する。許可なら引数の型・範囲・宛先を検証し、NGなら拒否して記録する。OKなら送信・削除・支払いなどの高リスク操作かを判定する。いいえなら、そのままサンドボックスで実行する。はいなら、人間に実際の操作内容を表示して承認を依頼し、承認ならサンドボックスで実行、却下なら拒否して記録する。実行した場合は監査ログに記録する。
+accDescr: LLMがツール呼び出しを提案すると、まず許可リストでポリシーを照合し、未登録なら拒否して記録する。許可なら引数の型・範囲・宛先を検証し、NGなら拒否して記録する。OKなら送信・削除・支払いなどの高リスク操作かを判定する。はいなら、人間に実際の操作内容を表示して承認を依頼し、却下なら拒否して記録する。いいえの場合と承認された場合は、実行直前に最新のユーザーとロールを再確認し、不許可なら拒否して記録する。許可ならサンドボックスで実行し、監査ログに記録する。
 L["LLMがツール呼び出しを提案"] --> P{"ポリシー照合<br/>(許可リスト)"}
 P -- 未登録 --> D1["拒否・記録"]
 P -- 許可 --> V{"引数の検証<br/>(型・範囲・宛先)"}
 V -- NG --> D2["拒否・記録"]
 V -- OK --> H{"高リスク操作？<br/>(送信・削除・支払い)"}
-H -- いいえ --> E["サンドボックスで実行"]
+H -- いいえ --> Z{"実行直前の再確認<br/>(最新のユーザー・ロール)"}
 H -- はい --> A["人間に実際の操作内容を表示して承認依頼"]
-A -- 承認 --> E
+A -- 承認 --> Z
 A -- 却下 --> D3["拒否・記録"]
+Z -- 不許可 --> D4["拒否・記録"]
+Z -- 許可 --> E["サンドボックスで実行"]
 E --> LOG["監査ログに記録"]
 `,
 "5": `
