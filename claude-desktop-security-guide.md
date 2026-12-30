@@ -584,7 +584,8 @@ Background でも、画面全体の操作を一度承認すると、同じセッ
 - 管理者は、書く前に、**その端末で実際に使われている管理設定の配布元**を確認します。配布元が複数あると、既定では優先順位が最も高い1つだけが使われるためです。サーバー管理設定（claude.ai の管理画面から配る設定）や MDM のポリシーがすでにあると、`managed-settings.json` に書いても無視される場合があります [S37]。
   1. 対象の端末のターミナルで Claude Code を起動し、`/status` の `Setting sources` の行を見ます。Desktop の Code タブの `/status` には、この行が表示されません [S37]。
   2. `Enterprise managed settings` の後ろのかっこに表示された配布元へ、`"disableRemoteControl": true` を追加します。`(remote)` はサーバー管理設定、`(plist)` と `(HKLM)` は MDM などの OS のポリシー、`(file)` は `managed-settings.json` です。`(drop-ins)` を含む場合は、同じ場所の `managed-settings.d` フォルダのファイルも使われています。
-  3. 管理設定が何も表示されない場合は、`managed-settings.json` を新しく作って追加します。
+  3. 管理設定が何も表示されない場合は、`managed-settings.json` を新しく作って追加します。作成前に、Desktop などのホスト側が与えている制限（通信、ファイルアクセス、権限など）を確認してください。既定では管理設定を作るとホスト側の制限が引き継がれなくなるため、引き継ぎたい場合は `"parentSettingsBehavior": "merge"` を設定します（ただし、`allowManagedPermissionRulesOnly` などの `allowManaged*Only` 設定を併用しない限り、ホスト側の許可ルールやサンドボックスの許可リストは残ります）。必ず維持したい制限は、新しい `managed-settings.json` にも明示的に書いてください。
+  4. Windows で WSL を使う組織では、WSL セッションを維持できるよう `disableWslSessions` が適切に設定されているか確認し、あわせて WSL 内にも管理設定を適用してください。
 - 保存した時点で接続中だったセッションは、つながったままの場合があります。表の1行目の方法で、セッションごとに Remote Control をオフにしてください [S22]。
 - 一度も変更していないのに「Off」と表示されている場合は、選択がまだ保存されておらず、新しいセッションが自動で接続されることがあります [S22]。確実に止めるには、`disableRemoteControl` を使います。
 
