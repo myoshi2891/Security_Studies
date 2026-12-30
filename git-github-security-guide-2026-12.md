@@ -210,7 +210,9 @@ git remote -v
 
 ```bash
 # 対象のリポジトリ内で実行する。実在しないユーザー名を使い、本物の認証情報を上書きしないようにする
-# URL別の設定があった場合は、host をそのホスト名に替えて、もう一度確かめる
+# URL別の設定があった場合は、URLごとに、host をそのホスト名（ポート番号があれば、それも含む）に替えて、もう一度確かめる
+# URLにパスも含まれる場合は、host の後ろに path も足す。足さないと、そのURLのヘルパーが呼ばれず、確認にならない。最後の reject の行も同じように替える
+# 例：https://github.com/OWNER/REPO.git の設定なら、host=github.com path=OWNER/REPO.git
 printf '%s\n' protocol=https host=github.com username=plaintext-check password=dummy | git credential approve
 
 # 何も表示されなければ、平文では保存されていない。値に --file があった場合は、その保存先も後ろに書き足す
@@ -220,6 +222,8 @@ grep -ls plaintext-check ~/.git-credentials ~/.config/git/credentials
 # 確認に使った偽の認証情報を、保管庫から消す
 printf '%s\n' protocol=https host=github.com username=plaintext-check password=dummy | git credential reject
 ```
+
+この確認で分かるのは、`grep` に書いたファイルへの保存だけです。`!f() { …; }; f` のような独自の関数や、自作のスクリプトがヘルパーに設定されている場合は、上の表の形に当てはまらなくても、中身を1つずつ読んでください。トークンをファイルに書き込む処理や、直接書かれたトークンがあれば、設定ファイルを開いて、そのヘルパーの行を取り除きます。
 
 設定を取り除いても、保存済みのトークンは消えません。GitHubでそのトークンを失効させてから、`~/.git-credentials` などの保存ファイルに残った行を削除してください。
 
