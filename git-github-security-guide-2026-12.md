@@ -409,31 +409,33 @@ echo "$hooks_dir"
 
 Husky、pre-commit、Lefthookなどの管理ツールを使っている場合は、次の方法でフックを置き換えず、そのツールの設定に `gitleaks` を追加してください。ツールが作ったフックは、名前を変えると動かなくなったり、再インストールで上書きされたりするためです。
 
-すでに `pre-commit` がある場合は、上書きせず、名前を変えて残します。末尾に `gitleaks` の行を追記する方法は使いません。元のフックが途中の `exit 0` で終わると `gitleaks` が動かず、逆に元の検査が失敗しても、最後の `gitleaks` が成功するとコミットできてしまうためです。
+すでに `pre-commit` がある場合は、上書きせず、専用のフォルダ（`pre-commit.existing`）へ `pre-commit` のファイル名のまま移して残します。ファイル名で動きを切り替えるフックに対応するためです。末尾に `gitleaks` の行を追記する方法は使いません。元のフックが途中の `exit 0` で終わると `gitleaks` が動かず、逆に元の検査が失敗しても、最後の `gitleaks` が成功するとコミットできてしまうためです。
 
 ```bash
 # 場所を調べたときと同じターミナルで、同じフォルダから実行する。pre-commit がない場合は何も起きない
+# 元のフックを pre-commit のファイル名のまま呼び出せるよう、専用フォルダに移す
 if [ -e "$hooks_dir/pre-commit.existing" ]; then
   echo "中止：pre-commit.existing がすでにあります。この先の手順へ進まないでください" >&2
 elif [ -e "$hooks_dir/pre-commit" ]; then
-  mv "$hooks_dir/pre-commit" "$hooks_dir/pre-commit.existing"
+  mkdir "$hooks_dir/pre-commit.existing" &&
+    mv "$hooks_dir/pre-commit" "$hooks_dir/pre-commit.existing/pre-commit"
 fi
 ```
 
-「中止」と表示された場合は、**ここで手順を止めます**。どちらのファイルも変更されていませんが、このまま進むと、今動いている `pre-commit` を次の内容で上書きしてしまいます。先に、2つのファイルの中身を確認してください。
+「中止」と表示された場合は、**ここで手順を止めます**。既存の `pre-commit` も `pre-commit.existing` も変更されていませんが、このまま進むと、今動いている `pre-commit` を次の内容で上書きしてしまいます。先に、両者の中身を確認してください。
 
 - 今の `pre-commit` が、すでに次の内容と同じなら、設定は済んでいます。何もする必要はありません。
-- 違う場合は、両方のファイルを別のフォルダに控えてから、必要な検査を1つの `pre-commit` にまとめます。`pre-commit.existing` を別の名前に変えてから、上のコマンドをもう一度実行します。
+- 違う場合は、両方を別のフォルダに控えてから、必要な検査を1つの `pre-commit` にまとめます。`pre-commit.existing` を別の名前に変えてから、上のコマンドをもう一度実行します。
 
 次の内容を、表示されたフォルダに `pre-commit` という名前で保存します。元のフックと `gitleaks` の両方が成功した場合だけ、コミットできます。
 
 ```bash
 #!/bin/sh
 # 1行目の #! は先頭に置く必要がある
-# 元のフックを別のプログラムとして先に動かし、失敗したらここで止める。中に exit 0 があっても、次の gitleaks は動く
-existing="$(dirname "$0")/pre-commit.existing"
+# 元のフックを pre-commit のファイル名のまま別プログラムとして先に動かし、失敗したらここで止める。中に exit 0 があっても、次の gitleaks は動く
+existing="$(dirname "$0")/pre-commit.existing/pre-commit"
 # 実行権限がないフックは、もともとGitも実行しない（無効になっている）ため、飛ばす
-if [ -x "$existing" ]; then
+if [ -f "$existing" ] && [ -x "$existing" ]; then
   "$existing" "$@" || exit 1
 fi
 
