@@ -571,7 +571,7 @@ Background でも、画面全体の操作を一度承認すると、同じセッ
 |---|---|
 | 接続中のセッション1つ | そのセッションの詳細パネルにある Environment の「Remote Control」スイッチをオフにする |
 | Desktop でこれから始めるセッション | 設定 → Code（または Claude Code）→「Use Remote Control from your phone and other devices」を「Off」にする。代わりに「Connect new sessions to Remote Control」が表示される場合は、それをオフにする |
-| ターミナルも含む、このパソコンのすべてのセッション | `~/.claude/settings.json` で `disableRemoteControl` を `true` にする |
+| ターミナルも含む、このパソコンで自分（今のOSユーザー）が使うすべてのセッション | `~/.claude/settings.json` で `disableRemoteControl` を `true` にする |
 
 ```json
 {
@@ -580,6 +580,7 @@ Background でも、画面全体の操作を一度承認すると、同じセッ
 ```
 
 - `settings.json` がすでにある場合は、ほかの設定を消さずに、この項目だけを追加します。
+- `~/.claude/settings.json` は、今のOSユーザーだけに効きます。共用パソコンで全員のセッションを止めるには、OSユーザーごとに、自分の `settings.json` で `disableRemoteControl` を `true` にします。管理者がまとめて止める場合は、端末全体に効く管理設定（`managed-settings.json`）に同じ項目を書きます [S37]。
 - 保存した時点で接続中だったセッションは、つながったままの場合があります。表の1行目の方法で、セッションごとに Remote Control をオフにしてください [S22]。
 - 一度も変更していないのに「Off」と表示されている場合は、選択がまだ保存されておらず、新しいセッションが自動で接続されることがあります [S22]。確実に止めるには、`disableRemoteControl` を使います。
 
@@ -625,22 +626,25 @@ Background でも、画面全体の操作を一度承認すると、同じセッ
 
 ```powershell
 # 利用者本人のアカウントの PowerShell で実行する。別の管理者アカウントで実行すると、その管理者の設定が表示されるため
+# 共用端末では、利用者ごとにサインインして実行し、全員分の結果を控える。HKCU で見えるのは、実行した本人の設定だけのため
 # マシン全体の設定。ここに何か表示されたら、ユーザー単位の設定はすでに使われていないので、手順2は不要
 Get-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Claude" -ErrorAction SilentlyContinue
 
-# ユーザー単位の設定。何も表示されなければ、手順2は不要
+# ユーザー単位の設定。何も表示されなければ、手順2は不要（共用端末では、全員分で何も表示されない場合だけ）
 Get-ItemProperty -Path "HKCU:\SOFTWARE\Policies\Claude" -ErrorAction SilentlyContinue
 
 # 手順2で使う、利用者の識別子（SID）
 [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 ```
 
-**共用端末で、ログインできる組織を利用者ごとに分けている場合は、手順2と手順3へ進まないでください。** HKLM の `forceLoginOrgUUID` は端末の利用者全員に効き、書かれた組織のアカウントであれば、どの利用者でもログインできます [S29]。例えば、利用者Aを組織X、利用者Bを組織Yに制限していた端末で、HKLM に X と Y を書くと、A は組織Y、B は組織X のアカウントでもログインできるようになります。
+**共用端末で、利用者ごとに必要な制限が違う場合は、手順2と手順3へ進まないでください。** 一部の利用者にだけ設定がある場合も含みます。HKLM に書くと、全員の HKCU の設定が無視され、端末の全員が同じ設定になるためです [S29]。
+
+ログインできる組織を利用者ごとに分けている場合は、特に注意が必要です。HKLM の `forceLoginOrgUUID` は端末の利用者全員に効き、書かれた組織のアカウントであれば、どの利用者でもログインできます [S29]。例えば、利用者Aを組織X、利用者Bを組織Yに制限していた端末で、HKLM に X と Y を書くと、A は組織Y、B は組織X のアカウントでもログインできるようになります。
 
 利用者ごとの制限を残すには、次のどちらかを選びます。
 
 - **すべての設定を HKCU で配布する**：手順3の制限も、グループポリシーや Intune で利用者ごとに HKCU へ配布します。HKLM の `SOFTWARE\Policies\Claude` には、`forceLoginOrgUUID` に限らず、値を1つも置きません。1つでもあると、HKCU の設定がすべて無視されるためです [S29]。
-- **端末を組織ごとに分ける**：1台を1つの組織だけで使い、HKLM にはその組織IDだけを書きます。HKLM に置くよう案内されているキー（`computerUseEnabled` など）[S29] を使う場合も、こちらを選びます。
+- **端末を分ける**：同じ制限でよい利用者だけで1台を使い、HKLM にはその制限だけを書きます。組織を分けたい場合は、1台を1つの組織だけで使い、`forceLoginOrgUUID` にはその組織IDだけを書きます。HKLM に置くよう案内されているキー（`computerUseEnabled` など）[S29] を使う場合も、こちらを選びます。
 
 **手順2：必要なユーザー単位の設定を、マシン全体へ移します。** 利用者がサインインしたまま、Claude Desktop を終了し、管理者権限の PowerShell で実行します。
 
@@ -833,6 +837,7 @@ URL は2026年12月29日に確認した検索結果などに基づきます。X 
 | S30 | 設定キー一覧（3P向け） | https://claude.com/docs/third-party/claude-desktop/configuration |
 | S31 | テレメトリと通信（3P向け） | https://claude.com/docs/third-party/claude-desktop/telemetry |
 | S33 | How we contain Claude across products | https://www.anthropic.com/engineering/how-we-contain-claude |
+| S37 | Claude Code の管理設定（2026年12月30日閲覧） | https://code.claude.com/docs/en/managed-settings |
 
 ### 著名な開発者・研究者の発信
 
