@@ -665,19 +665,17 @@ docker inspect open-webui --format '{{range .Mounts}}{{if eq .Destination "/app/
 
 # 3. 今の鍵を、会話データと同じ場所へ写す。環境変数の鍵がファイルより優先されるので、あればそちらを写す
 #    鍵の値は画面にも、ホスト側のコマンド履歴にも残らない
+#    写せた場合だけ、続けて古いコンテナを止める。同じデータを2つのコンテナで同時に使わないため
 docker exec open-webui sh -c '
   umask 077
   if [ -n "$WEBUI_SECRET_KEY" ]; then
     printf "%s\n" "$WEBUI_SECRET_KEY" > /app/backend/data/.webui_secret_key
   else
     cp -p /app/backend/.webui_secret_key /app/backend/data/.webui_secret_key
-  fi' && echo "鍵を写しました"
-
-# 4. 古いコンテナを止める。同じデータを2つのコンテナで同時に使わないため
-docker stop open-webui
+  fi' && echo "鍵を写しました" && docker stop open-webui
 ```
 
-3で「鍵を写しました」と表示されない場合は、先へ進まずに鍵の場所を確認してください。次に、2の表示に合わせて `compose.yaml` を直します。
+3で「鍵を写しました」と表示されない場合、古いコンテナは止まらず、動き続けます。先へ進まずに鍵の場所を確認してください。次に、2の表示に合わせて `compose.yaml` を直します。
 
 | 2の表示 | `compose.yaml` の直し方 |
 |---|---|
