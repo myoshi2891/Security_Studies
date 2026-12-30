@@ -656,6 +656,7 @@ import java.net.URI
 
 // 文字列の部分一致ではなく、解析後のホスト名を完全一致で比較する。
 // 部分一致は example.com.attacker.test のような偽装を通してしまうため。
+// 確認するのは渡されたURLだけ。開いた後の転送先（リダイレクト先）は確認しない。
 fun isAllowedLink(raw: String, allowedHosts: Set<String>): Boolean {
     val uri = runCatching { URI(raw) }.getOrNull() ?: return false
     return uri.scheme == "https" &&      // 独自スキームで他アプリが起動するのを防ぐ
@@ -663,6 +664,8 @@ fun isAllowedLink(raw: String, allowedHosts: Set<String>): Boolean {
         uri.host?.lowercase() in allowedHosts
 }
 ```
+
+許可したサイトが、別のサイトへ転送（リダイレクト）する場合もあります。アプリ内でリンクを開く処理では、転送を止めるか、転送のたびに行き先のURLを `isAllowedLink` で確認し、許可していない行き先なら中止してください。外部ブラウザで開くと、アプリは転送先を確認できません。
 
 📖 このセクションで登場した用語
 

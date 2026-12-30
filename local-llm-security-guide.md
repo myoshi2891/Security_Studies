@@ -616,6 +616,7 @@ services:
   webui:
     image: ghcr.io/open-webui/open-webui:${WEBUI_VERSION:?v0.14.0以降を指定してください}
     environment:
+      # 最初の起動時だけ使われる。引き継いだデータに保存済みの接続先があれば、そちらが優先される（起動後の手順で直す）
       - OLLAMA_BASE_URL=http://ollama:11434
       - WEBUI_AUTH=True        # ログインを必須にする
       # 署名と暗号化に使う鍵を、消えないボリューム内に置く。ファイルがなければ初回起動時に自動で作られる
@@ -673,18 +674,24 @@ docker exec open-webui sh -c '
   cd /app/backend   # 相対パスの基準。起動時と同じ場所にする
   src="${WEBUI_SECRET_KEY_FILE:-.webui_secret_key}"
   dst=/app/backend/data/.webui_secret_key
-  # 今の鍵ファイルが、すでに写し先そのものなら、何もしない
-  if [ -z "${WEBUI_SECRET_KEY:-}" ] && [ "$src" -ef "$dst" ]; then exit 0; fi
-  # 写し先に別のファイルがあれば、上書きする前に控えを残す
-  if [ -e "$dst" ]; then cp -p "$dst" "$dst.bak-$(date +%Y%m%d%H%M%S)"; fi
+  # 今の鍵ファイルが、すでに写し先そのものなら、本人だけが読める権限（600）にして終わる
+  if [ -z "${WEBUI_SECRET_KEY:-}" ] && [ "$src" -ef "$dst" ]; then chmod 600 "$dst"; exit 0; fi
+  # 写し先に別のファイルがあれば、上書きする前に控えを残す。cp -p は元のゆるい権限も写すため、控えも600にする
+  if [ -e "$dst" ]; then
+    bak="$dst.bak-$(date +%Y%m%d%H%M%S)"
+    cp -p "$dst" "$bak"
+    chmod 600 "$bak"
+  fi
   if [ -n "${WEBUI_SECRET_KEY:-}" ]; then
     printf "%s\n" "$WEBUI_SECRET_KEY" > "$dst"
   else
     cp -p "$src" "$dst"
-  fi' && echo "鍵の準備ができました" && docker stop open-webui
+  fi
+  # umask は、すでにあるファイルと cp -p には効かないため、最後に必ず600にする
+  chmod 600 "$dst"' && echo "鍵の準備ができました" && docker stop open-webui
 ```
 
-3で「鍵の準備ができました」と表示されない場合、古いコンテナは止まらず、動き続けます。先へ進まずに鍵の場所を確認してください。次に、2の表示に合わせて `compose.yaml` を直します。
+3で「鍵の準備ができました」と表示されない場合、古いコンテナは止まらず、動き続けます。先へ進まずに、鍵の場所と、鍵ファイルの権限を変更できるかを確認してください。次に、2の表示に合わせて `compose.yaml` を直します。
 
 | 2の表示 | `compose.yaml` の直し方 |
 |---|---|
@@ -704,6 +711,12 @@ docker compose rm -sf ollama-fetch   # 使い終わったら消す
 
 docker compose up -d ollama webui    # 通常運用
 ```
+
+今のデータを引き継いだ場合は、最初の起動後に、Ollamaの接続先を直します。接続先は会話と同じデータの中に保存されていて、`OLLAMA_BASE_URL` を変えただけでは置き換わらないためです。前の接続先のままだと、モデルが表示されなかったり、隔離していない以前のOllamaにつながり続けたりします。
+
+1. 管理者でログインし、Settings > Connections（管理者用の項目）を開きます
+2. OllamaのURLを確認し、`http://ollama:11434` でなければ書き換えて保存します
+3. ほかにもOllamaの接続があれば、使わないものを削除します
 
 注意点は次のとおりです。
 
@@ -983,6 +996,7 @@ flowchart TD
 |---|---|
 | Ollama FAQ | https://docs.ollama.com/faq |
 | Docker ポートの公開（2026年12月29日閲覧） | https://docs.docker.com/engine/network/port-publishing/ |
+| Open WebUI 環境変数と保存済みの設定（2026年12月30日閲覧） | https://docs.openwebui.com/reference/env-configuration |
 | LM Studio 認証 | https://lmstudio.ai/docs/developer/core/authentication |
 | LM Studio サーバー設定 | https://lmstudio.ai/docs/developer/core/server/settings |
 | llama.cpp セキュリティ方針 | https://github.com/ggml-org/llama.cpp/security |
