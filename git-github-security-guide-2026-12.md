@@ -161,18 +161,32 @@ cat ~/.ssh/id_ed25519.pub
 
 ### 3.3 HTTPSを使う場合
 
-先に、`store` が設定されていないか確認します。理由は、Gitが全スコープ（system、global、localという設定の適用範囲）のヘルパーすべてにトークンを渡すためです。`manager` を追加しても、`store` が残っていれば平文での保存が続きます。
+先に、トークンを平文で保存する `git-credential-store` が設定されていないか確認します。理由は、Gitが全スコープ（system、global、localという設定の適用範囲）のヘルパーすべてにトークンを渡すためです。`manager` を追加しても、`git-credential-store` を動かす設定が1つでも残っていれば、平文での保存が続きます。
+
+設定の値は `store` だけとは限りません。次の形は、どれも `git-credential-store` を動かします。
+
+| 値の形 | 例 |
+|---|---|
+| 短い名前 | `store`、`store --file=保存先` |
+| 絶対パス | `/usr/lib/git-core/git-credential-store` |
+| `!` で始まるコマンド | `!git credential-store` |
 
 ```bash
-# 設定済みのヘルパーを、適用範囲と設定ファイルの場所付きで表示する。対象のリポジトリ内で実行する
+# 設定済みのヘルパーを、適用範囲と設定ファイルの場所付きで表示する。対象のリポジトリの一番上のフォルダで実行する
 git config --show-scope --show-origin --get-all credential.helper
 
 # 特定のURLだけに設定されたヘルパーは上のコマンドに出ないため、こちらも確認する
 git config --show-scope --show-origin --get-regexp '^credential\..*\.helper$'
 
-# store が表示された場合だけ、その適用範囲から取り除く。global の部分は表示に合わせて local や system に替える
-# system の変更には管理者権限が必要。URL別の設定は、credential.helper の部分を表示された名前に替える
-git config --global --unset-all credential.helper '^store'
+# 上の表の形に当てはまる値が表示された場合だけ、1行ずつ取り除く。適用範囲がsystem、global、localのどれでも、方法は同じ
+# --file には「file:」の後ろに表示された場所を、最後の引用符の中には表示された値を、そのまま書く。systemのファイルの変更には管理者権限が必要
+# --fixed-value は、値を正規表現ではなく文字どおりに比べる指定。「.」や「+」などの記号をエスケープせずに済み、別のヘルパーを巻き込まない
+git config --file ~/.gitconfig --fixed-value --unset-all credential.helper 'store'
+
+# URL別の設定は、credential.helper の部分も、表示された名前に替える
+# git config --file ~/.gitconfig --fixed-value --unset-all credential.https://github.com.helper '/usr/lib/git-core/git-credential-store'
+
+# 最初の2つのコマンドをもう一度実行し、表の形に当てはまる値が残っていないことを確認する
 
 # Git Credential Manager を別途導入しておくと、OSの保管庫にトークンを保存できる
 # 今のヘルパーを調べ、manager がない場合だけ追加する。--add は、cache などの既存のヘルパーを残すために付ける
@@ -192,7 +206,22 @@ git config --get-all credential.helper | awk '/^$/ {ok=0} /manager/ {ok=1} END {
 git remote -v
 ```
 
-`store` を取り除いても、保存済みのトークンは消えません。GitHubでそのトークンを失効させてから、`~/.git-credentials` などの保存ファイルに残った行を削除してください。
+最後に、偽の認証情報を保存させて、平文のファイルに書かれないことを確かめます。
+
+```bash
+# 対象のリポジトリ内で実行する。実在しないユーザー名を使い、本物の認証情報を上書きしないようにする
+# URL別の設定があった場合は、host をそのホスト名に替えて、もう一度確かめる
+printf '%s\n' protocol=https host=github.com username=plaintext-check password=dummy | git credential approve
+
+# 何も表示されなければ、平文では保存されていない。値に --file があった場合は、その保存先も後ろに書き足す
+# ファイル名が表示されたら、取り除けていない設定が残っている
+grep -ls plaintext-check ~/.git-credentials ~/.config/git/credentials
+
+# 確認に使った偽の認証情報を、保管庫から消す
+printf '%s\n' protocol=https host=github.com username=plaintext-check password=dummy | git credential reject
+```
+
+設定を取り除いても、保存済みのトークンは消えません。GitHubでそのトークンを失効させてから、`~/.git-credentials` などの保存ファイルに残った行を削除してください。
 
 ### 3.4 トークンは細粒度と期限付きにする
 
@@ -374,12 +403,32 @@ mkdir -p "$hooks_dir"
 echo "$hooks_dir"
 ```
 
-次の内容を、表示されたフォルダに `pre-commit` という名前で保存します。すでに `pre-commit` がある場合は、上書きせずに `gitleaks` の行を追記してください。
+Husky、pre-commit、Lefthookなどの管理ツールを使っている場合は、次の方法でフックを置き換えず、そのツールの設定に `gitleaks` を追加してください。ツールが作ったフックは、名前を変えると動かなくなったり、再インストールで上書きされたりするためです。
+
+すでに `pre-commit` がある場合は、上書きせず、名前を変えて残します。末尾に `gitleaks` の行を追記する方法は使いません。元のフックが途中の `exit 0` で終わると `gitleaks` が動かず、逆に元の検査が失敗しても、最後の `gitleaks` が成功するとコミットできてしまうためです。
+
+```bash
+# 場所を調べたときと同じターミナルで、同じフォルダから実行する。pre-commit がない場合は何も起きない
+if [ -e "$hooks_dir/pre-commit.existing" ]; then
+  echo "pre-commit.existing がすでにあります。上書きせず、中身を確認してください"
+elif [ -e "$hooks_dir/pre-commit" ]; then
+  mv "$hooks_dir/pre-commit" "$hooks_dir/pre-commit.existing"
+fi
+```
+
+次の内容を、表示されたフォルダに `pre-commit` という名前で保存します。元のフックと `gitleaks` の両方が成功した場合だけ、コミットできます。
 
 ```bash
 #!/bin/sh
 # 1行目の #! は先頭に置く必要がある
+# 元のフックを別のプログラムとして先に動かし、失敗したらここで止める。中に exit 0 があっても、次の gitleaks は動く
+existing="$(dirname "$0")/pre-commit.existing"
+if [ -e "$existing" ]; then
+  "$existing" "$@" || exit 1
+fi
+
 # ステージ済みの変更だけを検査する。--redact は検出した値を画面に残さないため
+# 元のフックがファイルを整形してステージし直す場合があるので、最後に検査する
 gitleaks git --pre-commit --staged --redact
 ```
 
