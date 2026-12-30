@@ -621,10 +621,11 @@ def execute_tool(call, user, approve_fn):
     validate_arguments(call)                 # 引数のスキーマ・範囲検証（Step 5参照）
     if policy.needs_approval and not approve_fn(call):  # 人間が「実際の操作内容」を見て承認
         raise PermissionError(&quot;approval denied&quot;)
-    # 承認待ちの間に降格・削除されていないか、実行の直前に最新の状態を取得し直して確認する
+    # 承認待ちの間に降格・削除やリソース権限剥奪が起きていないか、実行直前に再確認する
     current_user = get_current_user(user.id)
     if current_user is None or current_user.role not in policy.allowed_roles:
         raise PermissionError(&quot;role not allowed&quot;)
+    authorize_resource(current_user, call)   # 対象リソースへの現在権限も再確認
     return run_in_sandbox(call)              # 隔離環境で実行
 </code></pre></div>
 <p>承認には時間がかかるため、その間に権限が取り消されることがあります。承認されても実行されないことを、次のテストで確かめます。</p>
@@ -650,10 +651,26 @@ class ExecuteToolTest(unittest.TestCase):
 
                 call = SimpleNamespace(name=&quot;delete_record&quot;, args={&quot;id&quot;: 1})
                 with patch.multiple(tools, create=True, get_current_user=users.get,
-                                    validate_arguments=Mock(), run_in_sandbox=sandbox):
+                                    validate_arguments=Mock(), authorize_resource=Mock(),
+                                    run_in_sandbox=sandbox):
                     with self.assertRaisesRegex(PermissionError, &quot;role not allowed&quot;):
                         tools.execute_tool(call, requester, approve)
                 sandbox.assert_not_called()      # 承認されていても、実行されていない
+
+    def test_denies_when_resource_access_is_revoked_while_approval_is_pending(self):
+        requester = SimpleNamespace(id=&quot;u1&quot;, role=&quot;admin&quot;)
+        users = {&quot;u1&quot;: requester}                # admin のままだが、対象リソースの権限を失った状態
+        sandbox = Mock()
+        authorize = Mock(side_effect=PermissionError(&quot;resource access denied&quot;))
+        call = SimpleNamespace(name=&quot;delete_record&quot;, args={&quot;id&quot;: 1})
+
+        with patch.multiple(tools, create=True, get_current_user=users.get,
+                            validate_arguments=Mock(), authorize_resource=authorize,
+                            run_in_sandbox=sandbox):
+            with self.assertRaisesRegex(PermissionError, &quot;resource access denied&quot;):
+                tools.execute_tool(call, requester, lambda _call: True)
+        authorize.assert_called_once_with(requester, call)
+        sandbox.assert_not_called()              # admin のままでも、リソース権限がなければ実行されない
 </code></pre></div>
 <p>承認の流れを図にすると次のとおりです。</p>
 <div class="dg" id="d-4"></div>
@@ -1545,7 +1562,7 @@ Agent-->>利用者: 「要約しました」(流出に気づかない)
 "3": `
 flowchart TD
 accTitle: Rule of Twoによる設計判断の流れ
-accDescr: 新しい機能やエージェントを設計するとき、3つの質問に順番に答える。質問A、信頼できない入力を読むか。いいえなら低リスクで、通常のアプリ設計と最小権限で進める。はいなら質問Bへ進む。質問B、機密データや本番システムにアクセスするか。いいえならBを外せており、サンドボックス内なら被害は限定的。はいなら質問Cへ進む。質問C、書込み・送信・外部通信ができるか。いいえならCを外せており、読み取り専用で出口がない。はいならA・B・Cが揃った危険な状態で、対策は3つある。対策1はどれか1つを外す。対策2は読む係と実行する係にセッションを分割する。対策3は自律実行を禁止し、人間の承認を必須にする。
+accDescr: 新しい機能やエージェントを設計するとき、3つの質問に順番に答える。質問A、信頼できない入力を読むか。いいえなら低リスクで、通常のアプリ設計と最小権限で進める。はいなら質問Bへ進む。質問B、機密データや本番システムにアクセスするか。いいえならBを外せており、サンドボックス内なら被害は限定的。はいなら質問Cへ進む。質問C、書込み・送信・外部通信ができるか。いいえならCを外せており、読み取り専用で出口がない。はいならA・B・Cが揃った危険な状態で、対策は3つある。対策1はどれか1つを外す。対策2は読む係と実行する係にセッションを分割したうえで受け渡しを制御し、実行側で宛先と機密データを制限するか、実操作に対する人間の承認を必須にする。対策3は自律実行を禁止し、人間の承認を必須にする。
 Start["新しい機能・エージェントを設計する"] --> QA{"A:信頼できない入力<br/>(Web・メール・外部文書)を読む？"}
 QA -- いいえ --> OK1["リスク低<br/>通常のアプリ設計＋最小権限"]
 QA -- はい --> QB{"B:機密データ／本番システムに<br/>アクセスする？"}
@@ -1554,7 +1571,7 @@ QB -- はい --> QC{"C:書込み・送信・外部通信<br/>ができる？"}
 QC -- いいえ --> OK3["Cを外せている<br/>読み取り専用・出口なし"]
 QC -- はい --> Danger["A+B+C が揃った:危険"]
 Danger --> Fix1["対策1:どれか1つを外す<br/>(例:送信を禁止／データを分離)"]
-Danger --> Fix2["対策2:セッションを分割<br/>(読む係と実行する係を別コンテキストに)"]
+Danger --> Fix2["対策2:セッション分割＋受け渡し制御<br/>(読む係と実行する係を別コンテキストにし、<br/>実行側で宛先・機密データを制限するか<br/>実操作に人間承認を必須化)"]
 Danger --> Fix3["対策3:自律実行を禁止し<br/>人間承認(HITL)を必須化"]
 `,
 "4": `
