@@ -161,15 +161,20 @@ flowchart TD
     B --> C{"アドレス欄は公式ドメインか"}
     C -->|"いいえ"| X["閉じる"]
     C -->|"はい"| D["ダウンロード"]
-    D --> E{"署名者は Anthropic か"}
+    D --> E{"署名の検証に合格したか"}
     E -->|"いいえ"| X
-    E -->|"はい"| F["インストール"]
+    E -->|"はい"| G{"署名者は Anthropic か"}
+    G -->|"いいえ"| X
+    G -->|"はい"| F["インストール"]
 ```
 
 各ノードの意味は次のとおりです。
 
 - 「claude.com/download を直接開く」：検索広告を経由せず、自分で入力するか公式のブックマークを使います。
-- 「署名者は Anthropic か」：次のコマンドで確認します。
+- 「署名の検証に合格したか」：次のコマンドで確認します。Windows では `Status` が `Valid` であること、macOS では `codesign --verify` と `spctl --assess` の両方が成功することが条件です。
+- 「署名者は Anthropic か」：Windows では `Signer`、macOS では `codesign -dv` の `Authority` に、Anthropic と表示されることが条件です。`codesign -dv` は別の会社の署名でもエラーにならないため、表示された名前を必ず読みます。
+
+どちらか一方でも満たさない場合は、インストールしません。
 
 ### Windows（PowerShell）
 
@@ -560,6 +565,24 @@ Background でも、画面全体の操作を一度承認すると、同じセッ
 - この項目が表示されないことは、アクセスが無効だという意味ではありません [S28]。
 - スマートフォンの画面ロックも設定してください。
 
+**Claude Code の Remote Control は、別の設定で止めます。** Remote Control は、パソコンで動いている Claude Code のセッションを、スマートフォンやブラウザから操作する機能です。「Allow Claude access to this computer」をオフにしても、Remote Control は止まりません。不要なら、次の方法で止めます [S22]。
+
+| 止める範囲 | 方法 |
+|---|---|
+| 接続中のセッション1つ | そのセッションの詳細パネルにある Environment の「Remote Control」スイッチをオフにする |
+| Desktop でこれから始めるセッション | 設定 → Code（または Claude Code）→「Use Remote Control from your phone and other devices」を「Off」にする。代わりに「Connect new sessions to Remote Control」が表示される場合は、それをオフにする |
+| ターミナルも含む、このパソコンのすべてのセッション | `~/.claude/settings.json` で `disableRemoteControl` を `true` にする |
+
+```json
+{
+  "disableRemoteControl": true
+}
+```
+
+- `settings.json` がすでにある場合は、ほかの設定を消さずに、この項目だけを追加します。
+- 保存した時点で接続中だったセッションは、つながったままの場合があります。表の1行目の方法で、セッションごとに Remote Control をオフにしてください [S22]。
+- 一度も変更していないのに「Off」と表示されている場合は、選択がまだ保存されておらず、新しいセッションが自動で接続されることがあります [S22]。確実に止めるには、`disableRemoteControl` を使います。
+
 📖 このセクションで登場した用語
 
 - セッション：1回の作業のまとまり
@@ -612,6 +635,13 @@ Get-ItemProperty -Path "HKCU:\SOFTWARE\Policies\Claude" -ErrorAction SilentlyCon
 [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 ```
 
+**共用端末で、ログインできる組織を利用者ごとに分けている場合は、手順2と手順3へ進まないでください。** HKLM の `forceLoginOrgUUID` は端末の利用者全員に効き、書かれた組織のアカウントであれば、どの利用者でもログインできます [S29]。例えば、利用者Aを組織X、利用者Bを組織Yに制限していた端末で、HKLM に X と Y を書くと、A は組織Y、B は組織X のアカウントでもログインできるようになります。
+
+利用者ごとの制限を残すには、次のどちらかを選びます。
+
+- **すべての設定を HKCU で配布する**：手順3の制限も、グループポリシーや Intune で利用者ごとに HKCU へ配布します。HKLM の `SOFTWARE\Policies\Claude` には、`forceLoginOrgUUID` に限らず、値を1つも置きません。1つでもあると、HKCU の設定がすべて無視されるためです [S29]。
+- **端末を組織ごとに分ける**：1台を1つの組織だけで使い、HKLM にはその組織IDだけを書きます。HKLM に置くよう案内されているキー（`computerUseEnabled` など）[S29] を使う場合も、こちらを選びます。
+
 **手順2：必要なユーザー単位の設定を、マシン全体へ移します。** 利用者がサインインしたまま、Claude Desktop を終了し、管理者権限の PowerShell で実行します。
 
 ```powershell
@@ -641,7 +671,7 @@ foreach ($name in $keep) {
 Get-ItemProperty -Path $key
 ```
 
-- マシン全体の設定は、端末の利用者全員に効きます。利用者ごとに組織が違う場合、`forceLoginOrgUUID` には複数の組織IDも指定できます [S29]。
+- マシン全体の設定は、端末の利用者全員に効きます。`forceLoginOrgUUID` に複数の組織IDを指定すると、どの利用者も、指定したすべての組織のアカウントでログインできます [S29]。利用者ごとの制限にはならないため、組織を分けたい場合は手順1の後の説明に従ってください。
 - ユーザー単位の設定をグループポリシーや Intune で配布している場合は、配布元の設定もマシン全体向けに変更します。
 
 **手順3：制限を追加します。** 管理者権限の PowerShell で実行します。
@@ -795,7 +825,7 @@ URL は2026年12月29日に確認した検索結果などに基づきます。X 
 | S15 | データ保存期間 | https://privacy.claude.com/en/articles/10023548 |
 | S16 | 商用プランの学習利用とフィードバック | https://privacy.claude.com/en/articles/7996868 |
 | S21 | Claude Code 承認モード（日本語） | https://code.claude.com/docs/ja/permission-modes.md |
-| S22 | Desktop の Code タブ | https://code.claude.com/docs/en/desktop |
+| S22 | Desktop の Code タブ（Remote Control の項は2026年12月30日閲覧） | https://code.claude.com/docs/en/desktop |
 | S25 | ローカルMCPサーバー | https://support.claude.com/en/articles/10949351 |
 | S27 | 画面操作の利用 | https://support.claude.com/en/articles/14128542 |
 | S28 | このパソコンへのアクセス許可 | https://claude.com/docs/claude-science-in-claude/troubleshooting |
