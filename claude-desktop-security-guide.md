@@ -583,11 +583,14 @@ Background でも、画面全体の操作を一度承認すると、同じセッ
 - `~/.claude/settings.json` は、今のOSユーザーだけに効きます。共用パソコンで全員のセッションを止めるには、OSユーザーごとに、自分の `settings.json` で `disableRemoteControl` を `true` にします。管理者がまとめて止める場合は、管理設定に同じ項目を書きます。
 - 管理者は、書く前に、**その端末で実際に使われている管理設定の配布元**を確認します。配布元が複数あると、既定では優先順位が最も高い1つだけが使われるためです。サーバー管理設定（claude.ai の管理画面から配る設定）や MDM のポリシーがすでにあると、`managed-settings.json` に書いても無視される場合があります [S37]。
   1. 対象の端末のターミナルで Claude Code を起動し、`/status` の `Setting sources` の行を見ます。Desktop の Code タブの `/status` には、この行が表示されません [S37]。
-  2. `Enterprise managed settings` の後ろのかっこに表示された配布元へ、`"disableRemoteControl": true` を追加します。`(remote)` はサーバー管理設定、`(plist)` と `(HKLM)` は MDM などの OS のポリシー、`(file)` は `managed-settings.json`、`(helper)` は `policyHelper` が出力する管理設定です。`(drop-ins)` を含む場合は、同じ場所の `managed-settings.d` フォルダのファイルも使われています。`managed-settings.json` の後に、このフォルダの `*.json` がファイル名のアルファベット順に読み込まれ、同じ項目は後のファイルの値に置き換わります [S37]。1つのファイルに `true` を追加しても、後のファイルに `false` があると無効になるため、フォルダ内のすべての JSON ファイルを開き、`disableRemoteControl` が `true` か、項目自体が書かれていないことを確認してください。`false` があれば、`true` に変えるか、その項目を削除します。`(helper)` が表示される環境では、元の管理設定ファイルだけに追記しても不十分なため、`policyHelper` が返す管理設定にも `"disableRemoteControl": true` を追加してください。変更後は、次の2点を確認します。
+  2. `Enterprise managed settings` の後ろのかっこに表示された配布元へ、`"disableRemoteControl": true` を追加します。`(remote)` はサーバー管理設定、`(plist)` と `(HKLM)` は MDM などの OS のポリシー、`(file)` は `managed-settings.json`、`(helper)` は `policyHelper` が出力する管理設定です。`(HKCU)` の場合は、追加するだけでは不十分なため、次の3に従います。`(drop-ins)` を含む場合は、同じ場所の `managed-settings.d` フォルダのファイルも使われています。`managed-settings.json` の後に、このフォルダの `*.json` がファイル名のアルファベット順に読み込まれ、同じ項目は後のファイルの値に置き換わります [S37]。1つのファイルに `true` を追加しても、後のファイルに `false` があると無効になるため、フォルダ内のすべての JSON ファイルを開き、`disableRemoteControl` が `true` か、項目自体が書かれていないことを確認してください。`false` があれば、`true` に変えるか、その項目を削除します。`(helper)` が表示される環境では、元の管理設定ファイルだけに追記しても不十分なため、`policyHelper` が返す管理設定にも `"disableRemoteControl": true` を追加してください。変更後は、次の2点を確認します。
      - `policyHelper` に指定されたコマンドを実行し、終了コード 0 で返る JSON 出力に `"disableRemoteControl": true` が含まれていることを確認する。
      - Claude Code を再起動して `/status` で `Enterprise managed settings (helper)` が引き続き適用されていることを確認し、`/remote-control` を実行するなどして Remote Control が制限されていることを確かめる。
-  3. 管理設定が何も表示されない場合は、`managed-settings.json` を新しく作って追加します。作成前に、Desktop などのホスト側が与えている制限（通信、ファイルアクセス、権限など）を確認してください。既定では管理設定を作るとホスト側の制限が引き継がれなくなるため、引き継ぎたい場合は `"parentSettingsBehavior": "merge"` を設定します（ただし、`allowManagedPermissionRulesOnly` などの `allowManaged*Only` 設定を併用しない限り、ホスト側の許可ルールやサンドボックスの許可リストは残ります）。必ず維持したい制限は、新しい `managed-settings.json` にも明示的に書いてください。
-  4. Windows で WSL を使う組織では、WSL セッションを維持できるよう `disableWslSessions` が適切に設定されているか確認し、あわせて WSL 内にも管理設定を適用してください。
+  3. `(HKCU)` と表示された場合、その設定は今のOSユーザーだけに効き、そのユーザー自身が書き換えられます。`"disableRemoteControl": true` を追加しても、共用パソコンの利用者全員は制限できません。次のどちらかを選びます [S37]。
+     - 管理者が管理する配布元へ移す（推奨）：HKLM（`HKLM\SOFTWARE\Policies\ClaudeCode` の `Settings`）、`managed-settings.json`、サーバー管理設定のどれかを使います。移すと、HKCU の設定は使われなくなります（`managedSourcesBehavior` を `merge` にしても統合されません）。そのため、**移す前に、各OSユーザーの HKCU にある既存の制限をすべて控え、`disableRemoteControl` と一緒に新しい配布元へ書きます。** 移した後は、各OSユーザーの `/status` で、配布元が新しいものに変わったことを確認します。
+     - OSユーザーごとに設定する：全員のアカウントで、それぞれ HKCU に追加します。本人が元に戻せるため、強制にはなりません。
+  4. 管理設定が何も表示されない場合は、`managed-settings.json` を新しく作って追加します。作成前に、Desktop などのホスト側が与えている制限（通信、ファイルアクセス、権限など）を確認してください。既定では管理設定を作るとホスト側の制限が引き継がれなくなるため、引き継ぎたい場合は `"parentSettingsBehavior": "merge"` を設定します（ただし、`allowManagedPermissionRulesOnly` などの `allowManaged*Only` 設定を併用しない限り、ホスト側の許可ルールやサンドボックスの許可リストは残ります）。必ず維持したい制限は、新しい `managed-settings.json` にも明示的に書いてください。
+  5. Windows で WSL を使う組織では、WSL セッションを維持できるよう `disableWslSessions` が適切に設定されているか確認し、あわせて WSL 内にも管理設定を適用してください。
 - 保存した時点で接続中だったセッションは、つながったままの場合があります。使い方に合わせて、セッションごとに切断してください。
   - Desktop のセッション：表の1行目の方法で、Remote Control をオフにします [S22]。
   - ターミナルの対話セッション：そのセッションで `/remote-control` と入力し、表示されたパネルで切断を選びます。手元の作業は続けられます [S38]。設定の保存後は `/remote-control` が拒否される場合があるため、そのときは Claude Code を終了します。
@@ -853,7 +856,7 @@ URL は2026年12月29日に確認した検索結果などに基づきます。X 
 | S30 | 設定キー一覧（3P向け） | https://claude.com/docs/third-party/claude-desktop/configuration |
 | S31 | テレメトリと通信（3P向け） | https://claude.com/docs/third-party/claude-desktop/telemetry |
 | S33 | How we contain Claude across products | https://www.anthropic.com/engineering/how-we-contain-claude |
-| S37 | Claude Code の管理設定（2026年12月30日閲覧） | https://code.claude.com/docs/en/managed-settings |
+| S37 | Claude Code の管理設定（2026年12月31日閲覧） | https://code.claude.com/docs/en/managed-settings |
 | S38 | Claude Code の Remote Control（2026年12月31日閲覧） | https://code.claude.com/docs/en/remote-control |
 
 ### 著名な開発者・研究者の発信
