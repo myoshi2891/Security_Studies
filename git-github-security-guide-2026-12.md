@@ -188,13 +188,16 @@ git config --file ~/.gitconfig --fixed-value --unset-all credential.helper 'stor
 
 # 最初の2つのコマンドをもう一度実行し、表の形に当てはまる値が残っていないことを確認する
 
-# Git Credential Manager を別途導入しておくと、OSの保管庫にトークンを保存できる
+# Git Credential Manager を別途導入しておくと、OSの保管庫にトークンを保存できる（Windows/macOSは既定でOSの保管庫を使うが、Linuxには既定の保存先がないため下の追加設定が必要）
 # 今のヘルパーを調べ、manager がない場合だけ追加する。--add は、cache などの既存のヘルパーを残すために付ける
 git config --get-all credential.helper | grep -q manager || git config --global --add credential.helper manager
 
 # 値が空のヘルパーは、それより前に読まれたヘルパーをすべて取り消す。リポジトリの設定に空の値があると、global の manager は使われない
 # 最後の空の値より後ろに manager がない場合だけ、このリポジトリの設定にも追加する
 git config --get-all credential.helper | awk '/^$/ {ok=0} /manager/ {ok=1} END {exit !ok}' || git config --local --add credential.helper manager
+
+# Linuxの場合のみ：GCMには既定の保存先がないため、安全な保存先を明示的に設定する（例：Secret Service）
+# git config --global credential.credentialStore secretservice
 
 # 次の設定は使わない。トークンが平文のファイルに残るため
 # git config --global credential.helper store
@@ -206,6 +209,11 @@ git config --get-all credential.helper | awk '/^$/ {ok=0} /manager/ {ok=1} END {
 git remote -v
 ```
 
+**Linuxで Git Credential Manager（GCM）を使う場合の追加設定**：Linuxでは `credential.helper` に `manager` を指定しただけでは既定の保存先が決まりません。GCM公式の `credstores.md` の制約に従い、`credential.credentialStore`（または環境変数 `GCM_CREDENTIAL_STORE`）で安全な保存先を明示的に設定してください。
+
+- **Secret Service（`secretservice`）**：デスクトップ環境向けの推奨設定です。`libsecret`、稼働中の D-Bus セッションバス、および freedesktop.org Secret Service API のプロバイダー（GNOME Keyring や KWallet など）が必要です。キーリングの作成やロック解除には原則 GUI が必要なため、GUI のない SSH やヘッドレス環境では、ログイン時に解除済みのキーリングとセッションバスに接続できない限り使えません。
+- **GUI がない環境での代替**：`gpg`（`gpg`・`pass`・GPG鍵ペアが必要。ファイルを暗号化して保存）や `cache`（メモリ上に一時保持）を使います。`plaintext` は平文ファイルに保存するため使いません。
+
 最後に、偽の認証情報を保存させて、平文のファイルに書かれないことを確かめます。
 
 ```bash
@@ -215,17 +223,29 @@ git remote -v
 # 例：https://github.com/OWNER/REPO.git の設定なら、host=github.com path=OWNER/REPO.git
 printf '%s\n' protocol=https host=github.com username=plaintext-check password=dummy | git credential approve
 
-# 何も表示されなければ、平文では保存されていない。値に --file があった場合は、その保存先も後ろに書き足す
-# ファイル名が表示されたら、取り除けていない設定が残っている
+# 1. Git側の平文ファイルを確認する。値に --file があった場合は、その保存先も後ろに書き足す
+#    ファイル名が表示されたら、取り除けていない設定が残っている
+#    ここで何も表示されなくても、Git Credential Manager（GCM）による平文保存がないとは限らないため、次の確認も行う
 grep -ls plaintext-check ~/.git-credentials ~/.config/git/credentials
+
+# 2. GCMで plaintext 保存先が有効になっていないか確認する（URL別の credential.<url>.credentialStore を含む）
+#    有効な場合は GCM_PLAINTEXT_STORE_PATH または credential.plaintextStorePath（未設定なら ~/.gcm/store）も検索する
+if [ "${GCM_CREDENTIAL_STORE:-}" = "plaintext" ] \
+  || [ "$(git config --get credential.credentialStore 2>/dev/null)" = "plaintext" ] \
+  || git config --get-regexp '^credential\..*\.credentialStore$' 2>/dev/null | grep -q '[[:space:]]plaintext$'; then
+  gcm_store_path="${GCM_PLAINTEXT_STORE_PATH:-$(git config --path --get credential.plaintextStorePath 2>/dev/null)}"
+  gcm_store_path="${gcm_store_path:-$HOME/.gcm/store}"
+  echo "警告：GCMの平文保存（plaintext）が設定されています（保存先：$gcm_store_path）。安全な保存先へ切り替えてください"
+  [ -e "$gcm_store_path" ] && grep -rls plaintext-check "$gcm_store_path"
+fi
 
 # 確認に使った偽の認証情報を、保管庫から消す
 printf '%s\n' protocol=https host=github.com username=plaintext-check password=dummy | git credential reject
 ```
 
-この確認で分かるのは、`grep` に書いたファイルへの保存だけです。`!f() { …; }; f` のような独自の関数や、自作のスクリプトがヘルパーに設定されている場合は、上の表の形に当てはまらなくても、中身を1つずつ読んでください。トークンをファイルに書き込む処理や、直接書かれたトークンがあれば、設定ファイルを開いて、そのヘルパーの行を取り除きます。
+この確認で分かるのは、`grep` で調べたGit側の認証情報ファイルと、GCMの `plaintext` 保存先（設定されている場合）への保存だけです。Git側のファイル（`~/.git-credentials` など）を検索しただけでは、GCMによる平文保存は除外できません。また、`!f() { …; }; f` のような独自の関数や、自作のスクリプトがヘルパーに設定されている場合は、上の表の形に当てはまらなくても、中身を1つずつ読んでください。トークンをファイルに書き込む処理や、直接書かれたトークンがあれば、設定ファイルを開いて、そのヘルパーの行を取り除きます。
 
-設定を取り除いても、保存済みのトークンは消えません。GitHubでそのトークンを失効させてから、`~/.git-credentials` などの保存ファイルに残った行を削除してください。
+設定を取り除いても、保存済みのトークンは消えません。GitHubでそのトークンを失効させてから、`~/.git-credentials` などの保存ファイル（GCMの `plaintext` を使っていた場合は `~/.gcm/store` などの保存先）に残った行やファイルを削除してください。
 
 ### 3.4 トークンは細粒度と期限付きにする
 
@@ -401,25 +421,26 @@ git diff --staged
 まず、フックの置き場所を調べます。`core.hooksPath` の設定やworktree（1つのリポジトリに追加した別の作業フォルダ）を使っていると、`.git/hooks` とは限らないためです。
 
 ```bash
-# 対象のリポジトリ内で実行する。表示されたフォルダが、フックの置き場所になる
+# 対象のリポジトリ内で実行する。表示されたフォルダが、現在のフックの置き場所になる
 hooks_dir="$(git rev-parse --git-path hooks)"
-mkdir -p "$hooks_dir"
 echo "$hooks_dir"
 ```
 
 Husky、pre-commit、Lefthookなどの管理ツールを使っている場合は、次の方法でフックを置き換えず、そのツールの設定に `gitleaks` を追加してください。ツールが作ったフックは、名前を変えると動かなくなったり、再インストールで上書きされたりするためです。
 
-すでに `pre-commit` がある場合は、元のファイルを移動も変更もしません。新しいフォルダ（`hooks-gitleaks`）に `gitleaks` 用の `pre-commit` を置き、そこから元のフックを元の場所のまま呼び出します。フックには、自分のファイル名で動きを切り替えるものや、`$(dirname "$0")` を使って同じフォルダの別のファイルを読むものがあり、名前や場所を変えると動かなくなるためです。末尾に `gitleaks` の行を追記する方法は使いません。元のフックが途中の `exit 0` で終わると `gitleaks` が動かず、逆に元の検査が失敗しても、最後の `gitleaks` が成功するとコミットできてしまうためです。
+すでに `pre-commit` がある場合や、複数のworktreeで同じリポジトリを共有している場合は、共有のフック置き場へ直接 `pre-commit` を置いたり元のファイルを移動・変更したりしません。新しいフォルダ（`hooks-gitleaks`）に `gitleaks` 用の `pre-commit` を置き、元のフックがあれば元の場所のまま呼び出します（複数のworktreeがある場合は、`pre-commit` がまだなくても共有のフック置き場を変更せず、対象worktree専用の設定として切り替えます）。フックには、自分のファイル名で動きを切り替えるものや、`$(dirname "$0")` を使って同じフォルダの別のファイルを読むものがあり、名前や場所を変えると動かなくなるためです。末尾に `gitleaks` の行を追記する方法は使いません。元のフックが途中の `exit 0` で終わると `gitleaks` が動かず、逆に元の検査が失敗しても、最後の `gitleaks` が成功するとコミットできてしまうためです。
 
 ```bash
-# 場所を調べたときと同じターミナルで、同じフォルダから実行する。pre-commit がない場合は何も起きない
+# 場所を調べたときと同じターミナルで、同じフォルダから実行する
+# pre-commit がある場合だけでなく、複数のworktreeがある場合も共有フォルダへ直接置かず、対象worktree専用のフォルダへ切り替える
 original_dir=""
 config_scope=""
-if [ -e "$hooks_dir/pre-commit" ]; then
+switched_dir=""
+wt_count="$(git worktree list --porcelain | grep -c '^worktree ')"
+if [ -e "$hooks_dir/pre-commit" ] || [ "$wt_count" -gt 1 ]; then
   # 対象worktreeで実際に効いている core.hooksPath のスコープと、worktree単位の設定が使えるかを確認する
   hooks_scope="$(git config --show-scope --get core.hooksPath 2>/dev/null | cut -f1)"
   worktree_cfg="$(git config --type=bool --get extensions.worktreeConfig 2>/dev/null)"
-  wt_count="$(git worktree list --porcelain | grep -c '^worktree ')"
   if [ "$hooks_scope" = "command" ]; then
     echo "中止：core.hooksPath がコマンド引数または環境変数で上書きされているため、設定を変更できません。この先の手順へ進まないでください" >&2
   elif [ "$worktree_cfg" = "true" ] || [ "$hooks_scope" = "worktree" ]; then
@@ -427,37 +448,44 @@ if [ -e "$hooks_dir/pre-commit" ]; then
     config_scope="--worktree"
     new_dir="$(cd "$(git rev-parse --git-dir)" && pwd)/hooks-gitleaks"
   elif [ "$wt_count" -gt 1 ]; then
-    echo "中止：複数のworktreeがあり、worktree単位の設定が無効です。他のworktreeへ影響させずに切り替えるには git config extensions.worktreeConfig true を有効にしてからやり直してください" >&2
+    echo "中止：複数のworktreeがあり、worktree単位の設定が無効です。他のworktreeへ影響させずに設定するには git config extensions.worktreeConfig true を有効にしてからやり直してください" >&2
   else
     config_scope="--local"
     new_dir="$(cd "$(git rev-parse --git-common-dir)" && pwd)/hooks-gitleaks"
   fi
   if [ -n "$config_scope" ]; then
     if mkdir "$new_dir"; then
-      original_dir="$(cd "$hooks_dir" && pwd)"
-      git config "$config_scope" gitleaks.originalHooksDir "$original_dir"
-      # Gitが使うフックの置き場所は1つだけ。commit-msg などの他のフックも、元の場所と hooksPath を保ったまま呼び出す中継ファイルを作る
-      for hook in "$original_dir"/*; do
-        name="$(basename "$hook")"
-        case "$name" in pre-commit|*.sample) continue ;; esac
-        if [ -f "$hook" ] && [ -x "$hook" ]; then
-          printf '%s\n' '#!/bin/sh' \
-            'orig_dir="$(git config --get gitleaks.originalHooksDir)"' \
-            'n="${GIT_CONFIG_COUNT:-0}"' \
-            'exec env "GIT_CONFIG_COUNT=$((n + 1))" "GIT_CONFIG_KEY_${n}=core.hooksPath" "GIT_CONFIG_VALUE_${n}=$orig_dir" "$orig_dir/$(basename "$0")" "$@"' > "$new_dir/$name"
-          chmod +x "$new_dir/$name"
-        fi
-      done
+      if [ -d "$hooks_dir" ]; then
+        original_dir="$(cd "$hooks_dir" && pwd)"
+        git config "$config_scope" gitleaks.originalHooksDir "$original_dir"
+        # Gitが使うフックの置き場所は1つだけ。commit-msg などの他のフックも、元の場所と hooksPath を保ったまま呼び出す中継ファイルを作る
+        for hook in "$original_dir"/*; do
+          name="$(basename "$hook")"
+          case "$name" in pre-commit|*.sample) continue ;; esac
+          if [ -f "$hook" ] && [ -x "$hook" ]; then
+            printf '%s\n' '#!/bin/sh' \
+              'orig_dir="$(git config --get gitleaks.originalHooksDir)"' \
+              'n="${GIT_CONFIG_COUNT:-0}"' \
+              'exec env "GIT_CONFIG_COUNT=$((n + 1))" "GIT_CONFIG_KEY_${n}=core.hooksPath" "GIT_CONFIG_VALUE_${n}=$orig_dir" "$orig_dir/$(basename "$0")" "$@"' > "$new_dir/$name"
+            chmod +x "$new_dir/$name"
+          fi
+        done
+      else
+        git config "$config_scope" gitleaks.originalHooksDir ""
+      fi
+      switched_dir="$new_dir"
       hooks_dir="$new_dir"
       echo "$hooks_dir"
     else
       echo "中止：hooks-gitleaks を作れません。この先の手順へ進まないでください" >&2
     fi
   fi
+else
+  mkdir -p "$hooks_dir"
 fi
 ```
 
-「中止」と表示された場合は、**ここで手順を止めます**。既存のフックは変更されていませんが、このまま進むと、今動いている `pre-commit` を次の内容で上書きしてしまいます。`hooks-gitleaks` がすでにある場合は、先に、最初に調べた置き場所の `pre-commit` の中身を確認してください。
+「中止」と表示された場合は、**ここで手順を止めます**。既存のフックや設定は変更されていませんが、このまま進むと、今動いている `pre-commit` を上書きしたり、共有のフック置き場へ書き込んで他のworktreeへ影響させたりしてしまいます。`hooks-gitleaks` がすでにある場合は、先に、最初に調べた置き場所の `pre-commit` の中身を確認してください。
 
 - 次の内容と同じなら、設定は済んでいます。何もする必要はありません。
 - 違っていて、置き場所が `hooks-gitleaks` でない場合は、前回の設定が途中で止まっています。`hooks-gitleaks` を別の名前に変えてから、上のコマンドをもう一度実行します。
@@ -489,14 +517,14 @@ gitleaks git --pre-commit --staged --redact
 # 実行権限がないとフックは動かない。場所を調べたときと同じターミナルで、同じフォルダから実行する
 chmod +x "$hooks_dir/pre-commit"
 
-# 元の pre-commit があった場合だけ、判定したスコープ（--worktree または --local）で置き場所を切り替える。検査が途切れないよう、保存が済んでから行う
-if [ -n "$original_dir" ]; then
-  git config "$config_scope" core.hooksPath "$hooks_dir"
+# 新しいフォルダ（hooks-gitleaks）へ切り替えた場合だけ、判定したスコープ（--worktree または --local）で置き場所を切り替える。検査が途切れないよう、保存が済んでから行う
+if [ -n "$switched_dir" ]; then
+  git config "$config_scope" core.hooksPath "$switched_dir"
   git config --show-scope --get core.hooksPath
 fi
 ```
 
-- `core.hooksPath` をglobalに設定していて、元の `pre-commit` がなかった場合、このフックは他のリポジトリでも動きます。新しいフォルダに切り替えた場合は、worktree単位の設定が有効ならこのworktreeだけ、無効ならこのリポジトリだけで動きます。
+- 単独のworktreeで `core.hooksPath` をglobalに設定していて、元の `pre-commit` がなかった場合、このフックは他のリポジトリでも動きます。新しいフォルダに切り替えた場合は、worktree単位の設定が有効ならこのworktreeだけ、無効ならこのリポジトリだけで動きます。
 - 切り替えた後に追加するフックは、元のフォルダではなく `hooks-gitleaks` に置きます。
 - 切り替えた後にリポジトリやworktreeのフォルダを移動・改名すると、元のフックも `gitleaks` も動かなくなります。設定したスコープ（`git config --worktree` または `git config --local`）で、`core.hooksPath` と `gitleaks.originalHooksDir` を新しい場所に直してください。
 
