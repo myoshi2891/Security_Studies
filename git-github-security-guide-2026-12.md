@@ -628,9 +628,35 @@ git clone https://github.com/OWNER/REPO.git
 cd REPO
 
 # git-filter-repo 2.47以降が必要
-# 指定したファイルを全履歴から取り除く
-git filter-repo --sensitive-data-removal --invert-paths --path path/to/secret-file
+# 指定したファイルを全履歴から取り除く。書き換えの前に、サーバーの全参照が自動で取得される
+# 取得に失敗しても警告が出るだけで書き換えは続くため、出力を保存して次の手順で調べる
+git filter-repo --sensitive-data-removal --invert-paths --path path/to/secret-file 2>&1 | tee ../filter-repo.log
+```
 
+プッシュの前に、全参照を取得できたことを確かめます。`--mirror` は、手元にない参照をサーバーから削除するためです。取得に失敗した場合も、`git filter-repo` は最後に強制プッシュのコマンドを案内するので、案内だけで判断しないでください。
+
+```bash
+(
+  if ! grep -q 'Completely finished' ../filter-repo.log ||
+     grep -q 'Fetching all refs from origin failed' ../filter-repo.log; then
+    echo "中止：全参照の取得か書き換えに失敗しています"; exit 1
+  fi
+  server="$(git ls-remote --refs origin)" || { echo "中止：サーバーの参照を確認できません"; exit 1; }
+  # サーバーにあるのに、手元にも書き換えの記録（ref-map）にもない参照を探す
+  missing="$(printf '%s\n' "$server" | cut -f2 | grep -vxF -f <(
+    git for-each-ref --format='%(refname)'
+    awk 'NR > 1 { print $3 }' .git/filter-repo/ref-map
+  ))"
+  if [ -n "$missing" ]; then
+    printf '中止：取得できていない参照があります\n%s\n' "$missing"; exit 1
+  fi
+  echo "OK：全参照を取得できています"
+)
+```
+
+「OK」と表示されない場合は、**プッシュせずに止めます**。この複製は使わず、別のフォルダーに新しく `git clone` するところからやり直してください。「OK」と表示された場合だけ、次へ進みます。
+
+```bash
 # 影響範囲を確認してから、全参照を上書きする
 # refs/pull/ への反映は拒否されるが、これは想定された動作
 git push --force --mirror origin
