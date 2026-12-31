@@ -622,10 +622,22 @@ flowchart TD
 
 書き換えには、コミットIDの変化、署名の消失、他の人のクローンからの再混入といった副作用があります [S10]。
 
+**始める前に、ほかの人と自動処理のプッシュを止めます。** 最後の強制プッシュは、作業中に追加された他の人の変更も上書きして消すためです。
+
+1. 関係者全員に、プッシュとPRの取り込みを止めるよう伝えます
+2. **Settings → Rules → Rulesets** で、全ブランチ用と全タグ用のルールセットを作り、「Restrict creations」「Restrict updates」「Restrict deletions」を有効にします。バイパスに登録した人だけが変更できるようになります [S36]。バイパスは役割やチームの単位で登録するため、作業者と同じ役割の人には、手順1の連絡で止めてもらいます
+3. ルールセットを使えないプランでは、作業者以外の書き込み権限を一時的に外します
+
+この停止は、**強制プッシュが終わり、関係者が古いクローンを捨てて取得し直すまで**解除しません。途中で中止してやり直す間も続けます。
+
 ```bash
 # 作業は新しく取得した複製で行う。失敗しても元に戻れるようにするため
 git clone https://github.com/OWNER/REPO.git
 cd REPO
+
+# 書き換え前の、サーバーの全参照とコミットIDを控える。プッシュの前に、変わっていないかを比べるため
+# git-filter-repo の記録（ref-map）だけでは比べられない。プルリクエストの参照（refs/pull/）など、clone の後に取得された参照が載らないため
+git ls-remote --refs origin > ../refs-before.txt
 
 # git-filter-repo 2.47以降が必要
 # 指定したファイルを全履歴から取り除く。書き換えの前に、サーバーの全参照が自動で取得される
@@ -633,7 +645,7 @@ cd REPO
 git filter-repo --sensitive-data-removal --invert-paths --path path/to/secret-file 2>&1 | tee ../filter-repo.log
 ```
 
-プッシュの前に、全参照を取得できたことを確かめます。`--mirror` は、手元にない参照をサーバーから削除するためです。取得に失敗した場合も、`git filter-repo` は最後に強制プッシュのコマンドを案内するので、案内だけで判断しないでください。
+プッシュの前に、全参照を取得できたことと、書き換えの間にサーバーの参照が変わっていないことを確かめます。`--mirror` は、手元にない参照をサーバーから削除し、ある参照は手元の内容で上書きするためです。取得に失敗した場合も、`git filter-repo` は最後に強制プッシュのコマンドを案内するので、案内だけで判断しないでください。
 
 ```bash
 (
@@ -650,11 +662,15 @@ git filter-repo --sensitive-data-removal --invert-paths --path path/to/secret-fi
   if [ -n "$missing" ]; then
     printf '中止：取得できていない参照があります\n%s\n' "$missing"; exit 1
   fi
-  echo "OK：全参照を取得できています"
+  # 名前が同じでも中身が新しくなっている場合があるため、コミットIDまで比べる。追加と削除も見つかる
+  if ! changed="$(printf '%s\n' "$server" | diff ../refs-before.txt -)"; then
+    printf '中止：書き換え前からサーバーの参照が変わっています（< は書き換え前、> は今）\n%s\n' "$changed"; exit 1
+  fi
+  echo "OK：全参照を取得できていて、書き換え前から変わっていません"
 )
 ```
 
-「OK」と表示されない場合は、**プッシュせずに止めます**。この複製は使わず、別のフォルダーに新しく `git clone` するところからやり直してください。「OK」と表示された場合だけ、次へ進みます。
+「OK」と表示されない場合は、**プッシュせずに止めます**。この複製は使わず、別のフォルダーに新しく `git clone` するところからやり直してください。`refs/pull/` だけが変わっていた場合も同じです。フォークからのPRの更新はルールセットでは止められず、新しいコミットにも秘密が含まれている可能性があるためです。「OK」と表示された場合だけ、プッシュの停止を続けたまま、すぐに次へ進みます。時間が空いた場合は、確認をもう一度実行します。
 
 ```bash
 # 影響範囲を確認してから、全参照を上書きする
@@ -866,7 +882,7 @@ PRのタイトルだけでなく、ブランチ名、Issue本文、コメント�
 
 | トリガー | 秘密情報 | 注意点 |
 |---|---|---|
-| `pull_request`（フォークから） | 渡らない | 外部コードの検査はこれを使う |
+| `pull_request`（フォークから） | 原則渡らない。非公開リポジトリで「Send secrets to workflows from pull requests」を有効にすると渡る [S37] | 外部コードの検査はこれを使う。左の設定が有効だと、フォークのコードが秘密を読めるため、無効のままにする |
 | `pull_request_target` | 渡る | 外部コードを取得して実行してはいけない |
 | `workflow_run` | 渡る | 前段の成果物やコミットIDは信用しない |
 | `issue_comment` | 渡る | 誰のコメントかを確認する |
@@ -1155,6 +1171,8 @@ Redisの事例では、公開リポジトリ側の悪意あるワークフロー
 | S28 | Dependabotの既定クールダウン告知 | https://github.com/dependabot/dependabot-core/discussions/15582 |
 | S30 | npmの公開方式に関する告知 | https://github.com/orgs/community/discussions/215216 |
 | S35 | Vercelのセキュリティ設定 | https://vercel.com/docs/project-configuration/security-settings |
+| S36 | ルールセットで使える規則（2026年12月31日閲覧） | https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets |
+| S37 | リポジトリのGitHub Actions設定：非公開リポジトリのフォーク（2026年12月31日閲覧） | https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository |
 
 ### 調査機関・報道・事例報告
 
