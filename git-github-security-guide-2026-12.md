@@ -437,18 +437,19 @@ original_dir=""
 config_scope=""
 switched_dir=""
 wt_count="$(git worktree list --porcelain | grep -c '^worktree ')"
-if [ -f "$hooks_dir/pre-commit" ] \
+# 対象worktreeで実際に効いている core.hooksPath のスコープを、ほかの判定より先に確認する。一時的な上書きがあると、$hooks_dir が本来の置き場所ではなく、一時的な場所を指すため
+hooks_scope="$(git config --show-scope --get core.hooksPath 2>/dev/null | cut -f1)"
+if [ "$hooks_scope" = "command" ]; then
+  echo "中止：core.hooksPath がコマンド引数または環境変数（GIT_CONFIG_* など）で一時的に上書きされています。設定は変更していません。この先の手順へ進まず、上書きを外してから、フックの置き場所を調べる手順からやり直してください" >&2
+elif [ -f "$hooks_dir/pre-commit" ] \
   && grep -Fq 'gitleaks.originalHooksDir' "$hooks_dir/pre-commit" 2>/dev/null \
   && grep -Fq 'gitleaks git --pre-commit' "$hooks_dir/pre-commit" 2>/dev/null; then
   # すでにこのガイドのフックとして設定済みなら、設定を変更せず終了する（既定のフック置き場を元のフックとして登録し、自己呼び出しになるのを防ぐ）
   echo "中止：既存の pre-commit はすでにこのガイドのフックとして設定済みです。設定は変更していません。この先の手順へ進まないでください" >&2
 elif [ -e "$hooks_dir/pre-commit" ] || [ "$wt_count" -gt 1 ]; then
-  # 対象worktreeで実際に効いている core.hooksPath のスコープと、worktree単位の設定が使えるかを確認する
-  hooks_scope="$(git config --show-scope --get core.hooksPath 2>/dev/null | cut -f1)"
+  # worktree単位の設定が使えるかを確認する
   worktree_cfg="$(git config --type=bool --get extensions.worktreeConfig 2>/dev/null)"
-  if [ "$hooks_scope" = "command" ]; then
-    echo "中止：core.hooksPath がコマンド引数または環境変数で上書きされているため、設定を変更できません。この先の手順へ進まないでください" >&2
-  elif [ "$worktree_cfg" = "true" ] || [ "$hooks_scope" = "worktree" ]; then
+  if [ "$worktree_cfg" = "true" ] || [ "$hooks_scope" = "worktree" ]; then
     # worktree単位の設定が使える場合は --worktree を使い、共有の --local 設定や他のworktreeを変更しない
     config_scope="--worktree"
     new_dir="$(cd "$(git rev-parse --git-dir)" && pwd)/hooks-gitleaks"
