@@ -1,6 +1,6 @@
 # Security Studies — Progress Tracker
 
-> **最終更新**: 2026-12-26（レビュー2件対応: `secdev-guide` の図の一時コンテナ後始末・ツール呼び出しスナップショットの型保持の契約明記。現在3509定義/384ファイル、HEAD `2faab2b`）
+> **最終更新**: 2026-12-31（依存関係の脆弱性対応: `js-yaml` 3.15.3 / 4.3.3、`ws` 8.23.4。CI監査の一時除外を全廃。3509定義/384ファイルで変更なし）
 > **ブランチ**: `dev` → `main` マージ済み (#34)
 > **デプロイ**: Netlify 自動デプロイ（`main` push トリガー）
 
@@ -409,7 +409,9 @@
 | next RCE/DoS（GHSA-2464-fhr4-w9xw・GHSA-673q-mjm6-r5xr・GHSA-p3m5-59mp-jv5r） | ✅ **解消** | 2026-10-23: `next` / `@next/mdx` / `eslint-config-next` を 16.4.2 へ更新（`62a4951`）。同梱の `eslint-plugin-react-hooks` 7.1.1 の新ルールに合わせ `Checklist` の effect 内 setState を描画中の同期へ変更（`5c85320`） |
 | dompurify（GHSA-cg2g-xh64-v4q7・GHSA-mrv2-3pqr-j5jr） | ✅ **解消** | 2026-10-23: mermaid 経由の推移依存を overrides で 3.4.17 に固定（mermaid の `^3.2.5` 範囲内） |
 | toml DoS（GHSA-4qx8-w7c3-pj3p・GHSA-9j65-hcg3-gc64・GHSA-9qmh-m7c6-f92p） | ✅ **解消** | 2026-10-23: remark-mdx-frontmatter 経由。overrides の固定値を 4.3.0 → 5.0.1 へ更新し、`parse` の名前付き import が動作することを確認 |
-| braces DoS（GHSA-vfj7-8cjw-p6xm） | ⚠️ **一時除外** | パッチ未提供（<=3.0.3 全版が対象）。`eslint-config-next` 経由の dev 依存のみで、本番バンドル・ユーザー入力経路に含まれない。CI で `--ignore` 指定、**期限 2026-11-05** までに修正版の有無を再確認 |
+| braces DoS（GHSA-vfj7-8cjw-p6xm） | ✅ **解消（取り下げ）** | 2026-12-31: GitHub Advisory Database で 2026-10-23 に取り下げ済み（withdrawn）であり、`bun audit` でも検出されないことを確認したため CI の `--ignore` 指定を解除。現在、一時除外はなし |
+| js-yaml DoS（GHSA-2xrw-5p2q-h55j） | ✅ **解消** | 2026-12-31: ロックファイルを再解決し、`gray-matter` 経由（本番依存）を 3.15.2 → 3.15.3、`@eslint/eslintrc` 経由（dev 依存）を 4.3.2 → 4.3.3 へ更新。両者は異なるメジャー系を必要とするため overrides では固定しない |
+| ws DoS（GHSA-rx28-c24h-x234・GHSA-w7p6-25gg-jppr） | ✅ **解消** | 2026-12-31: `happy-dom` 経由の dev 依存。overrides の固定値を 8.23.1 → 8.23.4 へ更新。両勧告の修正版は 8.23.2 だが、8.23.4 で修正された別の DoS 2件（GHSA-8862-65x6-997w・GHSA-25qv-j4h4-x525）も含める |
 | picomatch ReDoS（GHSA-fc5q-39xc-vjpf） | ✅ **解消（取り下げ）** | 2026-11-21: GitHub Advisory Database で 2026-11-18 に取り下げ済み（withdrawn）であり、`bun audit` でも検出されないことを確認したため CI の `--ignore` 指定を解除 |
 
 #### CSP 現行構成（2026-05-20）
@@ -1702,3 +1704,5 @@ CSSLPデザイン改善: 第13章の全10問を番号・設問・40選択肢に�
 2026-12-26 レビュー2件対応: (1) `secdev-guide` の `MermaidFigure` で、図の描画が終わる前に画面を離れたり図の内容が変わったりすると、一時コンテナが `document.body` に残る問題を修正。effect の後始末で中断と同時にコンテナも削除する（完了時の `finally` と中断チェックは維持）。Red `6698333` → Green `683c135`。遅れて失敗した古い描画が新しい図をエラー表示に変えないことの確認も1件追加（こちらは修正前から成功）。Chromeで、描画保留中のページ移動により残留コンテナが1→0になること、戻ると全11図を描画することを確認。描画中にコンテナを切り離しても失敗はその図だけで、残り10図は描画され、再試行で11図に復帰（pageErrors0）。(2) `llm-ai-security-best-practices.md` の `canonicalize_snapshot` に、保存先が引数の型を保って復元する契約を明記（`2faab2b`）。例のコードを動かし、整数5が5.0で復元されると完了済み・実行前中断のどちらも `idempotency key conflict` で拒否されること、サンドボックス実行は0回であることを確認。型を区別する比較は意図した強化のため変更なし。全体3509定義/384ファイルを4分割・`--timeout 30000` で並列実行し、初回は3497成功/12時間切れ（591,399 expect）。他アプリの高負荷とメモリ逼迫が重なったためで、期待値の不一致は0件。該当4ファイル（`hacking-kubernetes/contrast`・`issep-guide/styles`・`issmp-guide/styles`・`mitre-atlas/integration`）は、負荷が下がった後の再実行で全件成功。`secdev-guide` 専用184件/12ファイル成功、原本なし環境109成功/75skip/0失敗。lint・型チェック成功。ビルド禁止/未実行、push未実施。
 
 再開プロンプト: 「`docs/progress.md` 末尾の2026-12-26の記録を確認し、HEAD `2faab2b` 以降の状態から再開してください。未対応の候補は、SCSガイドのモバイル目次（重なり順60）とArchitectureガイドのモバイル目次（同80）が検索モーダルを隠す可能性の確認と、`secdev-guide` の目次ボタン（同70）が検索モーダルの上に残る点です。ブラウザー検証の接続先は `localhost` を使ってください（`127.0.0.1` ではNext.jsの開発サーバーが開発用リソースを遮断し、画面が操作可能になりません）。npm使用・ビルド禁止、目視はユーザー担当です。」
+
+2026-12-31 CI `bun audit` のhigh 3件に対応: `js-yaml`（GHSA-2xrw-5p2q-h55j）は `gray-matter` 経由を3.15.3、`@eslint/eslintrc` 経由を4.3.3へロックファイルで更新。`ws`（GHSA-rx28-c24h-x234、CIログ後に検出されたGHSA-w7p6-25gg-jpprも含む）は overrides を8.23.4へ更新。取り下げ済みの `braces`（GHSA-vfj7-8cjw-p6xm）はCIの `--ignore` を解除。CIと同じBun 1.5.0で `bun audit --audit-level=high` と `bun audit --prod --audit-level=high` が除外指定なしで成功。`npm run lint`・`npm run types:check` 成功、静的検索索引44件は再生成後もバイト一致。全体3509定義/384ファイルを3分割で実行し2068成功/1441skip/0失敗（138,264 expect）。skipは作業環境に `archive/` がないための原本比較で、今回は未実施。Chromium検証は未実行、ビルド禁止/未実行。
