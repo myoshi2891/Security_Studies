@@ -588,7 +588,10 @@ Background でも、画面全体の操作を一度承認すると、同じセッ
      - Claude Code を再起動して `/status` で `Enterprise managed settings (helper)` が引き続き適用されていることを確認し、`/remote-control` を実行するなどして Remote Control が制限されていることを確かめる。
   3. 管理設定が何も表示されない場合は、`managed-settings.json` を新しく作って追加します。作成前に、Desktop などのホスト側が与えている制限（通信、ファイルアクセス、権限など）を確認してください。既定では管理設定を作るとホスト側の制限が引き継がれなくなるため、引き継ぎたい場合は `"parentSettingsBehavior": "merge"` を設定します（ただし、`allowManagedPermissionRulesOnly` などの `allowManaged*Only` 設定を併用しない限り、ホスト側の許可ルールやサンドボックスの許可リストは残ります）。必ず維持したい制限は、新しい `managed-settings.json` にも明示的に書いてください。
   4. Windows で WSL を使う組織では、WSL セッションを維持できるよう `disableWslSessions` が適切に設定されているか確認し、あわせて WSL 内にも管理設定を適用してください。
-- 保存した時点で接続中だったセッションは、つながったままの場合があります。表の1行目の方法で、セッションごとに Remote Control をオフにしてください [S22]。
+- 保存した時点で接続中だったセッションは、つながったままの場合があります。使い方に合わせて、セッションごとに切断してください。
+  - Desktop のセッション：表の1行目の方法で、Remote Control をオフにします [S22]。
+  - ターミナルの対話セッション：そのセッションで `/remote-control` と入力し、表示されたパネルで切断を選びます。手元の作業は続けられます [S38]。設定の保存後は `/remote-control` が拒否される場合があるため、そのときは Claude Code を終了します。
+  - `claude remote-control` で起動したサーバー：起動したターミナルで Ctrl+C を押して止めます [S38]。
 - 一度も変更していないのに「Off」と表示されている場合は、選択がまだ保存されておらず、新しいセッションが自動で接続されることがあります [S22]。確実に止めるには、`disableRemoteControl` を使います。
 
 📖 このセクションで登場した用語
@@ -851,6 +854,7 @@ URL は2026年12月29日に確認した検索結果などに基づきます。X 
 | S31 | テレメトリと通信（3P向け） | https://claude.com/docs/third-party/claude-desktop/telemetry |
 | S33 | How we contain Claude across products | https://www.anthropic.com/engineering/how-we-contain-claude |
 | S37 | Claude Code の管理設定（2026年12月30日閲覧） | https://code.claude.com/docs/en/managed-settings |
+| S38 | Claude Code の Remote Control（2026年12月31日閲覧） | https://code.claude.com/docs/en/remote-control |
 
 ### 著名な開発者・研究者の発信
 
