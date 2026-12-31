@@ -571,7 +571,7 @@ Background でも、画面全体の操作を一度承認すると、同じセッ
 |---|---|
 | 接続中のセッション1つ | そのセッションの詳細パネルにある Environment の「Remote Control」スイッチをオフにする |
 | Desktop でこれから始めるセッション | 設定 → Code（または Claude Code）→「Use Remote Control from your phone and other devices」を「Off」にする。代わりに「Connect new sessions to Remote Control」が表示される場合は、それをオフにする |
-| ターミナルも含む、このパソコンで自分（今のOSユーザー）が使うすべてのセッション | `~/.claude/settings.json` で `disableRemoteControl` を `true` にする。Windows 側の `~/.claude/settings.json` は WSL のセッションには効かないため、WSL を使う場合は利用する WSL ディストリビューションごとの `~/.claude/settings.json` でも `disableRemoteControl` を `true` にする |
+| ターミナルも含む、このパソコンで自分（今のOSユーザー）が使うすべてのセッション | `~/.claude/settings.json` で `disableRemoteControl` を `true` にする。Claude Code v2.1.339 以降はスコープをまたいで `disableRemoteControl: true` が優先されるが、v2.1.338 以前はプロジェクト側の設定で `false` を書くと上書きされる場合がある（古い版では v2.1.339 以降へ更新するか、競合するプロジェクト側の設定を削除する）。Windows 側の `~/.claude/settings.json` は WSL のセッションには効かないため、WSL を使う場合は利用する WSL ディストリビューションごとの `~/.claude/settings.json` でも `disableRemoteControl` を `true` にする |
 
 ```json
 {
