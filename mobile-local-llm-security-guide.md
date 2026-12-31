@@ -384,7 +384,7 @@ func verifyManifest(_ manifest: Data, signatureDER: Data, publicKeyDER: Data) ->
 }
 ```
 
-署名確認後は、Android版と同じ順で版、サイズ、ハッシュを確認します。
+署名確認後は、Android版（`installModel`）と同じ順で、まず署名済みマニフェストの `modelId` が期待するモデルIDと一致することを確認し、続けて版、サイズ、ハッシュを確認します。
 
 📖 このセクションで登場した用語
 
