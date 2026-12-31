@@ -665,7 +665,7 @@ export WEBUI_VERSION=v0.14.0    # 同上。より新しい安定版があれば�
 
 すでにOpen WebUIを使っている場合は、コンテナを作り直す**前に**、今の会話データと鍵を引き継ぐ準備をします。外部のデータベースを使っている場合は、その接続設定も引き継がないと、会話は引き継がれません。添付ファイルをS3などの外部ストレージに置いている場合も、同じように接続設定が必要です。上の例のまま起動すると、新しい空のボリュームが使われ、これまでの会話が見えなくなる場合があります。また、鍵が変わると、全員がログアウトされ、保存済みのOAuthトークンなどを復号できなくなります。
 
-元のコンテナで `MFA_ENCRYPTION_KEY`、`OAUTH_SESSION_TOKEN_ENCRYPTION_KEY`、`OAUTH_CLIENT_INFO_ENCRYPTION_KEY` のいずれかをすでに設定していた場合は、設定済みの変数についてだけ `compose.yaml` の該当行の `#` を外し、元の値を変えずにホスト側の環境変数（または `.gitignore` で除外した `.env` など）から `webui` サービスへ渡してください。参照した環境変数文書にはこれら3つの `_FILE` 形式がないため環境変数を使います。未設定の変数まで追加する必要はありません。また、鍵の値はGitに含めず、環境変数として渡した値は `docker inspect` で見える点にも注意してください。
+元のコンテナで `MFA_ENCRYPTION_KEY`、`OAUTH_SESSION_TOKEN_ENCRYPTION_KEY`、`OAUTH_CLIENT_INFO_ENCRYPTION_KEY` のいずれかをすでに設定していた場合は（設定済みの名前は、下の3で表示されます）、設定済みの変数についてだけ `compose.yaml` の該当行の `#` を外し、元の値を変えずにホスト側の環境変数（または `.gitignore` で除外した `.env` など）から `webui` サービスへ渡してください。参照した環境変数文書にはこれら3つの `_FILE` 形式がないため環境変数を使います。未設定の変数まで追加する必要はありません。また、鍵の値はGitに含めず、環境変数として渡した値は `docker inspect` で見える点にも注意してください。
 
 古いコンテナが動いているうちに、次を実行します。
 
@@ -682,10 +682,13 @@ from dotenv import load_dotenv
 load_dotenv("/app/.env")  # すでにある環境変数は上書きしない
 if sys.argv[1] == "data_dir":
     print(pathlib.Path(os.getenv("DATA_DIR", "/app/backend/data")).resolve())
+elif sys.argv[1] == "gcs_file":
+    # 認証ファイルの場所だけを表示する。中身は表示しない
+    print(os.path.abspath(os.getenv("GOOGLE_APPLICATION_CREDENTIALS") or sys.exit("GOOGLE_APPLICATION_CREDENTIALS は未設定です")))
 else:
     # 値にはパスワードや鍵が含まれる場合があるため、変数の名前だけを表示する
     for name in sorted(os.environ):
-        if re.match(r"(DATABASE|STORAGE|S3|GCS|AZURE|AWS)_|GOOGLE_APPLICATION_CREDENTIALS", name):
+        if re.match(r"(DATABASE|STORAGE|S3|GCS|AZURE|AWS)_|GOOGLE_APPLICATION_CREDENTIALS|(MFA|OAUTH_SESSION_TOKEN|OAUTH_CLIENT_INFO)_ENCRYPTION_KEY$", name):
             print(name)
 PY
 }
@@ -697,8 +700,11 @@ data_dir="$(owui_settings data_dir)" && echo "$data_dir"
 docker inspect open-webui --format '{{range .Mounts}}{{.Destination}}{{"\t"}}{{.Type}} {{.Name}} {{.Source}}{{"\n"}}{{end}}' \
   | DATA_DIR="${data_dir:?先にDATA_DIRを取得してください}" awk -F '\t' '$1 == ENVIRON["DATA_DIR"] { print $2 }'
 
-# 3. データベースと、添付ファイルの保存先（STORAGE_PROVIDER とその接続設定）があるかを調べる。変数の名前だけが表示される
+# 3. データベース、添付ファイルの保存先（STORAGE_PROVIDER とその接続設定）、専用の暗号化鍵の設定があるかを調べる。変数の名前だけが表示される
 owui_settings names
+
+# GOOGLE_APPLICATION_CREDENTIALS（末尾に _JSON が付かないもの）が表示された場合だけ、認証ファイルの場所も調べる。4で古いコンテナを止めると調べられなくなる
+gcs_file="$(owui_settings gcs_file)" && echo "$gcs_file"
 
 # 4. 今の鍵を、会話データと同じ場所（$data_dir）へ写す。環境変数の鍵がファイルより優先されるので、あればそちらを写す
 #    鍵ファイルの場所は、Open WebUIの起動時と同じ決め方で探す（WEBUI_SECRET_KEY_FILE、なければ /app/backend/.webui_secret_key）
@@ -778,17 +784,30 @@ SH
 | `bind` で始まる | `webui:/app/backend/data` を `表示されたホスト側の場所:/app/backend/data` に替える |
 | 何も表示されない | データはコンテナの中だけにあり、コンテナを消すと失われる。`[ ! -e ./webui-data ] && docker cp "open-webui:$data_dir/." ./webui-data` で、中身だけを新しいフォルダに取り出し（`./webui-data` がすでにあると何も起きないので、別の名前に変えてからやり直す）、`webui:/app/backend/data` を `./webui-data:/app/backend/data` に替える（新しいサービスでは `/app/backend/data` にマウントする） |
 
-続いて、3で変数の名前が表示された場合は、会話や添付ファイルが2の保存場所ではなく、外部にある可能性があります。
+続いて、3で変数の名前が表示された場合は、新しいコンテナへ引き継ぐ設定があります。会話や添付ファイルが、2の保存場所ではなく外部にある可能性もあります。
 
 - `DATABASE_` で始まる変数：会話が外部のデータベースにある可能性があります。**この設定を渡さずに起動すると、空のデータベースが新しく作られ、会話は引き継がれません。**
 - `STORAGE_PROVIDER` と、`S3_` などで始まる接続設定：添付ファイルがS3などの外部ストレージにある可能性があります。**この設定を渡さずに起動すると、会話は表示されても、以前の添付ファイルを開けません。**
+- `_ENCRYPTION_KEY` で終わる変数：専用の暗号化鍵が設定されています。**渡さずに起動すると、その鍵で暗号化された保存済みの情報（OAuthトークンや多要素認証の秘密など）を復号できません。**
 
 起動する前に、次のとおり設定します。3がエラーなしで終わり、何も表示されなければ、この設定は不要です。
 
-1. 表示された変数ごとに、`compose.yaml` の `webui` へ `- DATABASE_URL=${DATABASE_URL:?元のコンテナと同じ値を渡してください}` と同じ形の行を足します。`compose.yaml` に値は書きません
+1. 表示された変数ごとに、`compose.yaml` の `webui` へ `- DATABASE_URL=${DATABASE_URL:?元のコンテナと同じ値を渡してください}` と同じ形の行を足します。`_ENCRYPTION_KEY` で終わる変数は、行を足す代わりに、用意してある行の `#` を外します。`compose.yaml` に値は書きません
 2. 元のコンテナの設定（`docker run` のコマンドや以前の `compose.yaml` など）にある値を、ホスト側の環境変数（または `.gitignore` で除外した `.env`）に、変えずに入れます。そこにない変数は、コンテナ内の `/app/.env` にあります。このファイルは新しいコンテナに引き継がれないため、古いコンテナを消す前に値を写します
 3. データベースやS3互換ストレージが別のコンテナで動いている場合は、`webui` をそのコンテナと同じネットワークにも参加させます
 4. `DATABASE_URL` の値が `sqlite:` で始まる場合は、外部のデータベースではなく、コンテナ内のファイルを指します。古いコンテナを止め（4の停止後）、上の手順で既存の `DATA_DIR` の中身を `./webui-data` などへ取り出したあとで、実際のSQLiteファイルが `DATA_DIR` の外や古いコンテナの書き込みレイヤーにある場合も含め、現在の場所から新しいサービスで `/app/backend/data` にマウントするデータディレクトリ（`./webui-data` など）へSQLiteファイルを保全します。SQLite が WAL モードのときはコミット済みの会話が同名の `-wal` ファイルに残っている場合があるため、**データベース本体と同名の `-wal` ファイル（例：`webui.db` と `webui.db-wal`）をあわせて移行するか、SQLite のバックアップ API（`sqlite3` コマンドの `.backup` や Python の `sqlite3.Connection.backup()`）で整合性のある単一コピーを作成してください**。そのうえで、新しいコンテナでの場所（`/app/backend/data` の下）に合わせて `DATABASE_URL` のパスを直します
+5. `GOOGLE_APPLICATION_CREDENTIALS` が表示された場合、その値はGoogle Cloudの認証ファイル（JSON）の場所です。変数を渡すだけでは、ファイルは引き継がれません。3で表示された場所が `DATA_DIR` の外なら、**古いコンテナを消す前に**次のコマンドで取り出し、`webui` の `volumes` に `- ./gcs-credentials.json:表示された場所:ro` を足して、同じ場所へ読み取り専用でマウントします。`DATA_DIR` の中なら会話データと一緒に引き継がれるので、取り出しは不要です。ただし、元の `DATA_DIR` が `/app/backend/data` 以外なら、変数の値を新しい場所に直します
+
+   ```bash
+   # 認証ファイルは秘密なので、先にGitの対象から外し、取り出した後は本人だけが読める権限にする
+   # 同じ名前のファイルがすでにあれば、上書きせずに止まる
+   printf '\n/gcs-credentials.json\n' >> .gitignore
+   [ ! -e ./gcs-credentials.json ] &&
+     docker cp -L "open-webui:${gcs_file:?先に3で認証ファイルの場所を調べてください}" ./gcs-credentials.json &&
+     chmod 600 ./gcs-credentials.json && [ -s ./gcs-credentials.json ] && echo "認証ファイルを取り出しました"
+   ```
+
+   「認証ファイルを取り出しました」と表示されない場合は、起動に進まないでください。ファイルがないまま起動すると、同じ名前の空のフォルダが作られ、添付ファイルの保存先に接続できません
 
 `docker cp` や SQLite の移行を行った場合は、新しいコンテナを起動する**前に**（同じCompose構成から起動すると、古いコンテナは自動で作り直されて元のデータや `-wal` ファイルが失われるため）、次を確認します。
 
