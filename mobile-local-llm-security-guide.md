@@ -528,7 +528,9 @@ flowchart TD
     R -->|"外部への送信"| Tri{"危険な3条件がそろうか"}
     Tri -->|"はい"| Deny
     Tri -->|"いいえ"| Ask
-    Ask -->|"承認"| Run
+    Ask -->|"承認"| Lock{"実行直前もロック解除済みか"}
+    Lock -->|"はい"| Run
+    Lock -->|"いいえ"| Deny
     Ask -->|"取消"| Deny
 ```
 
@@ -537,8 +539,9 @@ flowchart TD
 - 「許可リスト」：この画面で使ってよいツールの一覧です
 - 「危険な3条件」：非公開データと外部コンテンツが同じセッションにあり、外部送信する状態です
 - 「利用者に確認」：内容を見せて承認を求めます
+- 「実行直前もロック解除済みか」：確認画面の表示中や承認後に画面がロックされた場合、実行を中止（拒否）します
 
-図では省略していますが、次のコードはロック中の変更と送信も拒否します。
+図では確認前のロック判定を省略していますが、次の `decide` 関数では確認画面を出す前にもロック中の変更と送信を拒否します。`Decision.Confirm` で利用者が承認したあとも、実行直前に端末がロック解除済みかを再確認し、ロックされていれば実行を中止してください。
 
 この例は、3条件がそろう送信を拒否する厳しめの方針です。業務上必要な場合は、全内容を表示した確認に置き換える方法もあります。
 
@@ -596,6 +599,14 @@ fun decide(
             if (hasUntrustedData && hasPrivateData) Decision.Deny("rule of two")
             else Decision.Confirm
     }
+}
+
+// 確認画面の表示中や承認後に端末がロックされる場合があるため、
+// Decision.Confirm の承認後も実行直前にロック解除状態を再確認する。
+fun runIfStillUnlocked(isUnlocked: () -> Boolean, action: () -> Unit): Boolean {
+    if (!isUnlocked()) return false
+    action()
+    return true
 }
 ```
 
