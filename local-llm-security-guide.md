@@ -274,8 +274,23 @@ Dockerでは `-p 11434:11434` と書くとすべての入口に公開され、uf
 # 28.0.0以上であることを確認する。クライアントではなく、サーバー（Engine）側の版を見る
 docker version --format '{{.Server.Version}}'
 
-# 良い例：ホスト自身からだけ接続できる（Docker 28.0.0以降）
-docker run -d -p 127.0.0.1:11434:11434 -v ollama:/root/.ollama ollama/ollama
+# Ollamaを使うコンテナだけを参加させる、専用のネットワークを作る
+docker network create llm-net
+
+# 良い例：ホストへの公開を127.0.0.1に限定し（Docker 28.0.0以降）、専用のネットワークにつなぐ
+docker run -d --network llm-net --name ollama -p 127.0.0.1:11434:11434 -v ollama:/root/.ollama ollama/ollama
+```
+
+`127.0.0.1` の指定が制限するのは、ホスト側の入口だけです。同じDockerネットワークにいる別のコンテナは、この指定に関係なく、コンテナのIPアドレスで認証のないAPIに接続できます。`--network` を付けずに起動したコンテナはすべて既定のネットワークに入るため、Ollamaは専用のネットワークに分け、信頼できるコンテナだけを参加させてください。分けられたことは、次のように確かめます。
+
+```bash
+ollama_ip="$(docker inspect ollama --format '{{(index .NetworkSettings.Networks "llm-net").IPAddress}}')"
+
+# 専用のネットワークからは接続でき、版が表示される
+docker run --rm --network llm-net busybox wget -qO- -T 5 "http://$ollama_ip:11434/api/version"
+
+# 既定のネットワークからは接続できず、時間切れなどのエラーになる。版が表示されたら、分けられていない
+docker run --rm busybox wget -qO- -T 5 "http://$ollama_ip:11434/api/version"
 ```
 
 📖 このセクションで登場した用語
@@ -602,9 +617,12 @@ services:
     image: ollama/ollama:${OLLAMA_VERSION:?確認済みの版を指定してください}
     environment:
       - OLLAMA_NO_CLOUD=1
+      - OLLAMA_NOPRUNE=1       # 起動時の掃除を止める。読み取り専用の場所では削除に失敗し、起動できない場合がある
     volumes:
-      - models:/root/.ollama
-    read_only: true            # 本体側の書き換えを防ぐ
+      # :ro で読み取り専用にする。書き込めるのは、取得用の ollama-fetch だけ
+      # 起動に必要な鍵ファイルも ollama-fetch がここに作るため、初回は必ず ollama-fetch を先に起動する（下の手順）
+      - models:/root/.ollama:ro
+    read_only: true            # 本体側の書き換えを防ぐ。ボリュームには効かないため、上の :ro も必要
     tmpfs:
       - /tmp                   # 一時ファイルだけはメモリ上に許可する
     cap_drop: [ALL]            # Linuxの特権を全部外す
@@ -781,13 +799,35 @@ SH
 
 4で「鍵の準備と古いコンテナの停止が完了しました」と表示されない場合、鍵の準備または古いコンテナの停止に失敗しています（古いコンテナが動いたままになっている場合があります）。古いコンテナが停止する前にデータのコピーや移行へ進まず、移行を中止して、鍵の場所、実行中の鍵との一致、鍵ファイルの権限を変更できるか、および古いコンテナが停止しているかを確認してください。
 
-次に、2の表示に合わせて `compose.yaml` を直します。まず、先頭の場所が `$data_dir` と同じ行を見ます。その行がない場合は、SQLiteファイルの保全より先に、ここで既存の `DATA_DIR` の中身（鍵と会話データ）を `./webui-data` へ取り出してください（先に `./webui-data` を作ってしまうと、この `docker cp` がスキップされて鍵と会話データがコピーされません）。
+次に、2の表示に合わせて `compose.yaml` を直します。まず、先頭の場所が `$data_dir` と同じ行を見ます。その行がない場合は、SQLiteファイルの保全より先に、ここで、表の下のコマンドを使って、既存の `DATA_DIR` の中身（鍵と会話データ）を `./webui-private/webui-data` へ取り出してください（先に `webui-data` を作ってしまうと、`docker cp` がスキップされて鍵と会話データがコピーされません）。
 
 | `$data_dir` と同じ場所の行 | `compose.yaml` の直し方 |
 |---|---|
 | 種類が `volume` | 末尾の `webui: {}` を `webui: {external: true, name: 表示されたボリューム名}` に替える |
 | 種類が `bind` | `webui:/app/backend/data` を `表示されたホスト側の場所:/app/backend/data` に替える |
-| 行がない | データはコンテナの中だけにあり、コンテナを消すと失われる。`./webui-data/` には鍵（`.webui_secret_key`）と会話データが入るため、Gitリポジトリ内で作業する場合はコピーする前に `printf '\n/webui-data/\n' >> .gitignore` でGitの対象から外すか、リポジトリ外のフォルダへ取り出す（後述の5で行うGCS認証ファイルの `.gitignore` 追加は `./webui-data/` を保護しない）。そのうえで `[ ! -e ./webui-data ] && docker cp "open-webui:$data_dir/." ./webui-data` で中身だけを新しいフォルダに取り出し（`./webui-data` がすでにあると何も起きないので、別の名前に変えてからやり直す）、`webui:/app/backend/data` を `./webui-data:/app/backend/data`（リポジトリ外へ取り出した場合はその場所）に替える（新しいサービスでは `/app/backend/data` にマウントする） |
+| 行がない | データはコンテナの中だけにあり、コンテナを消すと失われる。下のコマンドで取り出してから、`webui:/app/backend/data` を `./webui-private/webui-data:/app/backend/data`（リポジトリ外へ取り出した場合はその場所）に替える（新しいサービスでは `/app/backend/data` にマウントする） |
+
+「行がない」場合は、次のコマンドで取り出します。
+
+```bash
+# 鍵（.webui_secret_key）と会話データが入るため、コピーする前にGitの対象から外す。後述の5で行う .gitignore への追加は、このフォルダを保護しない
+# リポジトリ外へ取り出す場合は、この行を飛ばし、以降の ./webui-private をその場所に替える
+printf '\n/webui-private/\n' >> .gitignore
+
+# 本人だけが入れる親フォルダ（権限700）を先に作り、その中へ中身だけを取り出す
+# docker cp はコンテナ内の権限をそのまま写すため、直接取り出すと、同じPCのほかの利用者が会話データを読める場合がある
+# webui-data がすでにあると、何もせずに止まる。その場合は、別の名前に変えてからやり直す
+(umask 077 && mkdir -p ./webui-private) &&
+  [ -d ./webui-private ] && [ ! -L ./webui-private ] &&
+  chmod 700 ./webui-private &&
+  [ ! -e ./webui-private/webui-data ] &&
+  docker cp "open-webui:${data_dir:?先にDATA_DIRを取得してください}/." ./webui-private/webui-data &&
+  case "$(ls -ld ./webui-private)" in drwx------[[:space:].@]*) ;; *) echo "中止：./webui-private の権限が700ではありません" >&2; false ;; esac &&
+  ls -ld ./webui-private ./webui-private/webui-data/.webui_secret_key &&
+  echo "会話データを取り出しました"
+```
+
+「会話データを取り出しました」と表示され、`./webui-private` が `drwx------`（700）であることを確認してから、次へ進んでください。
 
 2で `$data_dir` の中の場所（例：`$data_dir/uploads`）も表示された場合は、その部分だけが別の場所に保存されています。引き継がないと、会話は表示されても、以前の添付ファイルなどを開けない場合があります。表示された行ごとに、次のとおりマウントを足します。`uploads` の部分は、表示された場所に合わせて替えます。
 
@@ -806,7 +846,7 @@ SH
 1. 表示された変数ごとに、`compose.yaml` の `webui` へ `- DATABASE_URL=${DATABASE_URL:?元のコンテナと同じ値を渡してください}` と同じ形の行を足します。`_ENCRYPTION_KEY` で終わる変数は、行を足す代わりに、用意してある行の `#` を外します。`compose.yaml` に値は書きません
 2. 元のコンテナの設定（`docker run` のコマンドや以前の `compose.yaml` など）にある値を、ホスト側の環境変数（または `.gitignore` で除外した `.env`）に、変えずに入れます。そこにない変数は、コンテナ内の `/app/.env` にあります。このファイルは新しいコンテナに引き継がれないため、古いコンテナを消す前に値を写します
 3. データベース、S3互換ストレージ、ベクトルデータベースが別のコンテナで動いている場合は、`webui` をそのコンテナと同じネットワークにも参加させます
-4. `DATABASE_URL` の値が `sqlite:` で始まる場合は、外部のデータベースではなく、コンテナ内のファイルを指します。古いコンテナを止め（4の停止後）、上の手順で既存の `DATA_DIR` の中身を `./webui-data` などへ取り出したあとで、実際のSQLiteファイルが `DATA_DIR` の外や古いコンテナの書き込みレイヤーにある場合も含め、現在の場所から新しいサービスで `/app/backend/data` にマウントするデータディレクトリ（`./webui-data` など）へSQLiteファイルを保全します。SQLite が WAL モードのときはコミット済みの会話が同名の `-wal` ファイルに残っている場合があるため、**データベース本体と同名の `-wal` ファイル（例：`webui.db` と `webui.db-wal`）をあわせて移行するか、SQLite のバックアップ API（`sqlite3` コマンドの `.backup` や Python の `sqlite3.Connection.backup()`）で整合性のある単一コピーを作成してください**。そのうえで、新しいコンテナでの場所（`/app/backend/data` の下）に合わせて `DATABASE_URL` のパスを直します
+4. `DATABASE_URL` の値が `sqlite:` で始まる場合は、外部のデータベースではなく、コンテナ内のファイルを指します。古いコンテナを止め（4の停止後）、上の手順で既存の `DATA_DIR` の中身を `./webui-private/webui-data` などへ取り出したあとで、実際のSQLiteファイルが `DATA_DIR` の外や古いコンテナの書き込みレイヤーにある場合も含め、現在の場所から新しいサービスで `/app/backend/data` にマウントするデータディレクトリ（`./webui-private/webui-data` など）へSQLiteファイルを保全します。SQLite が WAL モードのときはコミット済みの会話が同名の `-wal` ファイルに残っている場合があるため、**データベース本体と同名の `-wal` ファイル（例：`webui.db` と `webui.db-wal`）をあわせて移行するか、SQLite のバックアップ API（`sqlite3` コマンドの `.backup` や Python の `sqlite3.Connection.backup()`）で整合性のある単一コピーを作成してください**。そのうえで、新しいコンテナでの場所（`/app/backend/data` の下）に合わせて `DATABASE_URL` のパスを直します
 5. `GOOGLE_APPLICATION_CREDENTIALS` が表示された場合、その値はGoogle Cloudの認証ファイル（JSON）の場所です。変数を渡すだけでは、ファイルは引き継がれません。3で表示された場所が `DATA_DIR` の外なら、**古いコンテナを消す前に**次のコマンドで取り出し、`webui` の `volumes` に `- ./secrets/gcs-credentials.json:表示された場所:ro` を足して、同じ場所へ読み取り専用でマウントします。`DATA_DIR` の中なら会話データと一緒に引き継がれるので、取り出しは不要です。ただし、元の `DATA_DIR` が `/app/backend/data` 以外なら、変数の値を新しい場所に直します
 
    ```bash
@@ -831,7 +871,7 @@ SH
 
 `docker cp` や SQLite の移行を行った場合は、新しいコンテナを起動する**前に**（同じCompose構成から起動すると、古いコンテナは自動で作り直されて元のデータや `-wal` ファイルが失われるため）、次を確認します。
 
-- `./webui-data` の**直下**に `.webui_secret_key` と、`DATABASE_URL` で指定したSQLiteのファイル名（`DATABASE_URL` が未設定なら `webui.db`。外部のデータベースを使っている場合を除く）があること（1つ下のフォルダに入っていると、新しいコンテナは空のデータで起動します）
+- `./webui-private/webui-data` の**直下**に `.webui_secret_key` と、`DATABASE_URL` で指定したSQLiteのファイル名（`DATABASE_URL` が未設定なら `webui.db`。外部のデータベースを使っている場合を除く）があること（1つ下のフォルダに入っていると、新しいコンテナは空のデータで起動します）
 - 移行後のデータに WAL の内容（コミット済みの全会話）が含まれていること。ファイル単位で移行した場合は、移行元にあった同名の `-wal` ファイルもデータベース本体と同じ場所へ移されていることを確認し、バックアップ API で作成したコピーや移行後のデータベースは SQLite で開いて直近のコミット済み会話や件数が反映されていることを確認してください
 
 古いコンテナが別に残る場合は、新しいコンテナで会話とログインを確認してから削除してください。外部のデータベースを使っている場合は、以前のアカウントでログインでき、以前の会話が表示されれば、同じデータベースにつながっています。最初の管理者を作る画面が出た場合は、別の空のデータベースにつながっているので、アカウントを作らずに止め、接続設定を見直します。
@@ -870,6 +910,7 @@ docker compose --profile fetch up -d ollama-fetch &&
 
 注意点は次のとおりです。
 
+- 推論用の `ollama` はモデルの保存領域に書き込めないため、Open WebUIの画面からモデルを取得・削除しようとすると失敗します。追加や削除は、上と同じように `ollama-fetch` を起動して行います
 - GPUを使う場合はデバイスの割り当てが必要で、`cap_drop` などの調整が必要になることがあります
 - Open WebUIは外側のネットワークにも参加するため、外への通信を完全には止めていません。厳格に止めるには、ホストのファイアウォールも使います
 - `/var/run/docker.sock` やホームディレクトリをコンテナに渡さないでください
@@ -946,8 +987,13 @@ def decide(tool: str, path: str, saw_untrusted: bool) -> str:
     # resolve() で ../ やシンボリックリンクを解決してから判定する
     try:
         target = (WORKSPACE / path).resolve()
+        try:
+            # Python 3.13以降の resolve() は、リンクが循環していても例外を出さない。strict=True で解決し直して見つける
+            target.resolve(strict=True)
+        except FileNotFoundError:
+            pass  # これから作るファイルは、まだ存在しなくてよい
     except (OSError, RuntimeError, TypeError, ValueError):
-        # NULL文字、文字列でない値、リンクの循環（Python 3.12以前）など。場所を確かめられないものは拒否する
+        # NULL文字、文字列でない値、リンクの循環など。場所を確かめられないものは拒否する
         return "deny"
     if not target.is_relative_to(WORKSPACE):
         return "deny"
@@ -966,6 +1012,7 @@ def decide(tool: str, path: str, saw_untrusted: bool) -> str:
 | `read_file` | `../../etc/passwd` | はい | `deny` | 作業場所の外へ出る |
 | `read_file` | `/etc/passwd` | いいえ | `deny` | 絶対パスで外を指す |
 | `read_file` | `a\0b`（`\0` はNULL文字） | いいえ | `deny` | パスを解決できない |
+| `read_file` | `loop`（自分自身を指すリンク） | いいえ | `deny` | リンクが循環し、パスを解決できない |
 | `write_file` | `summary.md` | はい | `ask` | 人の確認が必要 |
 
 これは考え方を示す最小例です。判定後にファイルが差し替わる攻撃もあるため、OSレベルの隔離（STEP 5）と併用します。
@@ -1197,9 +1244,9 @@ flowchart TD
 | 項目 | 状態 |
 |---|---|
 | GGUF点検スクリプト | 小さな試験用ファイルで動作確認済み。実在の大型モデルでは未確認 |
-| 権限判定コード | 表の6ケースで動作確認済み |
+| 権限判定コード | 表の7ケースで動作確認済み（Python 3.9、3.12、3.13、3.14） |
 | Mermaid図 | 全9点の描画を確認済み |
-| Docker Compose構成 | YAML構文のみ確認済み。実機での起動、既存データの引き継ぎ、GPU利用は未検証 |
+| Docker Compose構成 | YAML構文のみ確認済み。モデルの保存領域を読み取り専用にした起動と推論は、macOS版のOllama 0.40.26で確認済み。コンテナとしての実機での起動、STEP 2-3のネットワークの分離、既存データの引き継ぎ、GPU利用は未検証 |
 | Nginx設定 | 構文確認と模擬バックエンドで、キーなしは401、許可パスは200、pullとcreateは404、後ろへAuthorizationヘッダーが渡らないことを確認済み。実際のOllamaとは未接続 |
 | CVE情報 | 一部は集約サイトや解説記事に基づく。対応前にベンダー情報を確認すること |
 
