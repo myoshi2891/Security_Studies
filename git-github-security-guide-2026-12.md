@@ -532,10 +532,11 @@ fi
 common_dir="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
 
 # 共有設定に core.bare=true がある場合だけ、本体専用の設定へ移す。本体は bare のままで、今後追加するworktreeにも影響しない
+# --unset は同じ設定が重複していると失敗するため、--unset-all ですべて消す
 if [ "$(git config --file "$common_dir/config" --type=bool --get core.bare)" = "true" ]; then
   git config --file "$common_dir/config.worktree" core.bare true &&
     git config --file "$common_dir/config" extensions.worktreeConfig true &&
-    git config --file "$common_dir/config" --unset core.bare
+    git config --file "$common_dir/config" --unset-all core.bare
 fi
 
 # 本体が false になることを確かめる。4.3節の safe.bareRepository=explicit では、bareリポジトリの自動認識が拒否されるため、--git-dir で場所を明示する
