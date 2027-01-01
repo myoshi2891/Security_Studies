@@ -454,7 +454,7 @@ elif [ -e "$hooks_dir/pre-commit" ] || [ "$wt_count" -gt 1 ]; then
     config_scope="--worktree"
     new_dir="$(cd "$(git rev-parse --git-dir)" && pwd)/hooks-gitleaks"
   elif [ "$wt_count" -gt 1 ]; then
-    echo "中止：複数のworktreeがあり、worktree単位の設定が無効です。他のworktreeへ影響させずに設定するには git config extensions.worktreeConfig true を有効にしてからやり直してください" >&2
+    echo "中止：複数のworktreeがあり、worktree単位の設定が無効です。他のworktreeへ影響させずに設定するには、先に共有設定に core.worktree がないか確認し、必要な値があればメインworktreeの設定（config.worktree）へ移してから git config extensions.worktreeConfig true を有効にし、各worktreeのパス（git worktree list など）を確認したうえでやり直してください" >&2
   else
     config_scope="--local"
     new_dir="$(cd "$(git rev-parse --git-common-dir)" && pwd)/hooks-gitleaks"
@@ -540,8 +540,11 @@ chmod +x "$hooks_dir/pre-commit"
 
 # 新しいフォルダ（hooks-gitleaks）へ切り替えた場合だけ、判定したスコープ（--worktree または --local）で置き場所を切り替える。検査が途切れないよう、保存が済んでから行う
 if [ -n "$switched_dir" ]; then
-  git config "$config_scope" core.hooksPath "$switched_dir"
-  git config --show-scope --get core.hooksPath
+  if git config "$config_scope" core.hooksPath "$switched_dir"; then
+    git config --show-scope --get core.hooksPath
+  else
+    echo "中止：core.hooksPath を切り替えられません。対象スコープ（$config_scope）の既存の core.hooksPath 設定（git config $config_scope --get-all core.hooksPath）を確認して競合を解消し、この切り替えをやり直してから先へ進んでください" >&2
+  fi
 fi
 ```
 
