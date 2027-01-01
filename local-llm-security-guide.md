@@ -811,8 +811,10 @@ SH
 
 ```bash
 # $1 の場所を、本人（所有者）だけが使えることを確かめる。$2 は、ls で表示されるはずの権限
+# 所有者が別の利用者なら、権限が700や600でもその利用者が読めるため、先に所有者を調べる
 # 権限が700や600でも、ACL（利用者ごとに追加された権限）が別に効いている場合があるため、あれば中身まで調べる
 is_private() {
+  [ -O "$1" ] || { echo "中止：$1 の所有者が、このコマンドを実行している本人であることを確認できません" >&2; return 1; }
   case "$(ls -ld "$1")" in
     "$2"@*)
       # macOS では、ACL があっても @ と表示されることがある。macOS の ACL は700でも効くため、1行でもあれば認めない
@@ -1013,12 +1015,15 @@ def decide(tool: str, path: str, saw_untrusted: bool) -> str:
         return "deny"
     # resolve() で ../ やシンボリックリンクを解決してから判定する
     try:
-        target = (WORKSPACE / path).resolve()
-        try:
-            # Python 3.13以降の resolve() は、リンクが循環していても例外を出さない。strict=True で解決し直して見つける
-            target.resolve(strict=True)
-        except FileNotFoundError:
-            pass  # これから作るファイルは、まだ存在しなくてよい
+        requested = WORKSPACE / path
+        target = requested.resolve()
+        # Python 3.13以降の resolve() は、リンクが循環していても例外を出さない。strict=True で解決し直して見つける
+        # loop/../ok のように途中で循環を通る指定は、解決後の target には循環が残らないため、元の指定も調べる
+        for candidate in (requested, target):
+            try:
+                candidate.resolve(strict=True)
+            except FileNotFoundError:
+                pass  # これから作るファイルは、まだ存在しなくてよい
     except (OSError, RuntimeError, TypeError, ValueError):
         # NULL文字、文字列でない値、リンクの循環など。場所を確かめられないものは拒否する
         return "deny"
@@ -1040,6 +1045,7 @@ def decide(tool: str, path: str, saw_untrusted: bool) -> str:
 | `read_file` | `/etc/passwd` | いいえ | `deny` | 絶対パスで外を指す |
 | `read_file` | `a\0b`（`\0` はNULL文字） | いいえ | `deny` | パスを解決できない |
 | `read_file` | `loop`（自分自身を指すリンク） | いいえ | `deny` | リンクが循環し、パスを解決できない |
+| `read_file` | `loop/../ok`（`ok` は作業場所内のファイル） | いいえ | `deny` | 行き先は作業場所の中でも、途中で循環するリンクを通る |
 | `write_file` | `summary.md` | はい | `ask` | 人の確認が必要 |
 
 これは考え方を示す最小例です。判定後にファイルが差し替わる攻撃もあるため、OSレベルの隔離（STEP 5）と併用します。
