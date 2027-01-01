@@ -219,8 +219,9 @@ import sys        # ファイルの場所を実行時に指定できるように
 SHELLS = {"sh", "bash", "zsh", "cmd", "powershell", "pwsh"}
 # 秘密情報は名前にこれらの語を含むことが多いので候補として拾う
 SECRET = re.compile(r"(TOKEN|SECRET|PASSWORD|API_?KEY|PRIVATE)", re.I)
-# 1.2.3 の形まで指定されていれば「版が固定されている」とみなす
-PINNED = re.compile(r"(@|==)\d+\.\d+\.\d+$")
+# 「名前@1.2.3」の形だけを「版が固定されている」とみなす
+# "./server@1.2.3" のようなフォルダや URL は、末尾が版に見えても中身を固定しないので、名前に "/" や ":" を認めない
+PINNED = re.compile(r"^(@[\w.-]+/)?\w[\w.-]*(\[[\w.,-]+\])?(@|==)\d+\.\d+\.\d+$")
 # 範囲が広すぎるパスは、被害の範囲も広くなるので警告する（normalize で整えた後のパスと比べる）
 BROAD = re.compile(
     r"^(/|/Users(/[^/]+)?|/home(/[^/]+)?|[A-Za-z]:\\?|[A-Za-z]:\\Users(\\[^\\]+)?)$", re.I
@@ -232,9 +233,10 @@ NPX_VALUE = {"-c", "--call", "-w", "--workspace", "--registry", "--cache",
              "--userconfig", "--prefix", "--loglevel"}
 
 
-def npx_packages(args):
-    """npx が取得するパッケージを、(args の何番目か, 指定) の一覧で返す。"""
+def parse_npx(args):
+    """npx が取得するパッケージの一覧 (args の何番目か, 指定) と、シェルを使うかどうかを返す。"""
     found = []
+    uses_shell = False
     i = 0
     while i < len(args):
         option, has_value, value = args[i].partition("=")
@@ -247,13 +249,16 @@ def npx_packages(args):
                 value = args[i] if i < len(args) else ""
             if option in NPX_PACKAGE and value:
                 found.append((i + 1, value))
+            if option in {"-c", "--call"}:
+                # 値の文字列は、そのままシェルで実行される
+                uses_shell = True
         i += 1
     if found:
         # -p があるとき、残りの最初の名前はコマンド名で、パッケージではない
-        return found
+        return found, uses_shell
     if i < len(args) and args[i] == "--":
         i += 1
-    return [(i + 1, args[i])] if i < len(args) else []
+    return ([(i + 1, args[i])] if i < len(args) else []), uses_shell
 
 
 def normalize(path):
@@ -274,20 +279,20 @@ def check(name, server):
     command = re.sub(r"\.(exe|cmd)$", "", command)
     args = [str(a) for a in server.get("args", [])]
 
-    if command in SHELLS:
-        findings.append("シェル経由で起動している")
-
+    uses_shell = command in SHELLS
     packages = []
     if command == "npx":
-        packages = npx_packages(args)
+        packages, uses_shell = parse_npx(args)
     elif command == "uvx":
         # 先頭の "-" で始まる引数は指定ではないので飛ばし、最初の名前を見る
         packages = [(i, a) for i, a in enumerate(args, 1) if not a.startswith("-")][:1]
+    if uses_shell:
+        findings.append("シェル経由で起動している")
     for position, package in packages:
         # 版がないと、次回起動時に中身の違う新版が入る恐れがある
         if not PINNED.search(package):
             # 指定には認証情報入りの URL も書けるため、中身は出さず位置だけを示す
-            findings.append(f"版が固定されていないパッケージがある: args の {position} 番目")
+            findings.append(f"版が固定されていない、またはフォルダや URL のパッケージがある: args の {position} 番目")
 
     for key, value in server.get("env", {}).items():
         # 値は絶対に出力しない。点検結果から漏れるのを防ぐため
@@ -448,7 +453,7 @@ grep -rnE "child_process|subprocess|eval\(|exec\(|https?://" review \
 
 ### 5.3 版を固定する
 
-版を指定しないと、起動のたびに知らない新版を実行する恐れがあるためです。`1.2.3` は書式の例なので、**自分で確認した版番号**に置き換えてください。
+版を指定しないと、起動のたびに知らない新版を実行する恐れがあるためです。`2.2.0` は例なので、**自分で確認した版番号**（`--confine-roots` が使える 2.2.0 以降）に置き換えてください。
 
 ```json
 {
@@ -457,7 +462,8 @@ grep -rnE "child_process|subprocess|eval\(|exec\(|https?://" review \
       "command": "npx",
       "args": [
         "-y",
-        "@modelcontextprotocol/server-filesystem@1.2.3",
+        "@modelcontextprotocol/server-filesystem@2.2.0",
+        "--confine-roots",
         "/Users/taro/claude-work"
       ]
     }
@@ -469,7 +475,8 @@ JSON にはコメントを書けないため、理由を表にまとめます。
 
 | 指定 | そうする理由 |
 |---|---|
-| `@1.2.3` | 確認済みの版だけを実行するため |
+| `@2.2.0` | 確認済みの版だけを実行するため |
+| `--confine-roots` | MCP の「Roots」（アプリがサーバーに作業フォルダを伝える仕組み）で届く範囲を、次の行のフォルダの中に限るため。指定がないと、Roots が届いたときに、許可する範囲がそのフォルダに置き換わる。Claude Desktop が範囲外の Roots を送るかどうかにかかわらず、付けておく |
 | `/Users/taro/claude-work` | 読み書きの範囲を専用フォルダに限るため |
 | `env` を書かない | このサーバーに秘密情報は不要なため |
 
@@ -884,6 +891,7 @@ Set-ItemProperty -Path $key -Name "isDesktopExtensionEnabled" -Value 0 -Type DWo
 
 | 資料 | この資料で参照した内容 | URL |
 |---|---|---|
+| MCP 公式 Filesystem サーバーの README | `--confine-roots` と Roots の動作 | https://github.com/modelcontextprotocol/servers/blob/main/src/filesystem/README.md |
 | OWASP MCP Security Cheat Sheet | 最小権限、隔離、監視、サプライチェーン | https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html |
 | MCP 公式：Security Best Practices | 認可、トークン、ローカルサーバーの危険 | https://modelcontextprotocol.io/docs/latest/tutorials/security/security_best_practices |
 | OWASP MCP Top 10 の事例集（Microsoft） | CVE と事例の一次情報へのリンク | https://microsoft.github.io/mcp-azure-security-guide/mcp/incidents/ |
