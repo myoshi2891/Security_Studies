@@ -640,8 +640,8 @@ Background でも、画面全体の操作を一度承認すると、同じセッ
 ```powershell
 # 利用者本人のアカウントの PowerShell で実行する。別の管理者アカウントで実行すると、その管理者の設定が表示されるため
 # 共用端末では、利用者ごとにサインインして実行し、全員分の結果を控える。HKCU で見えるのは、実行した本人の設定だけのため
-# マシン全体の設定。ここに何か表示されたら、ユーザー単位の設定はすでに使われていないので、手順2は不要
-Get-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Claude" -ErrorAction SilentlyContinue
+# マシン全体の設定（登録されている値の名前一覧）。値が1つ以上表示された場合だけ、ユーザー単位の設定はすでに使われていないので、手順2は不要
+Get-Item -Path "HKLM:\SOFTWARE\Policies\Claude" -ErrorAction SilentlyContinue | ForEach-Object { $_.GetValueNames() }
 
 # ユーザー単位の設定。何も表示されなければ、手順2は不要（共用端末では、全員分で何も表示されない場合だけ）
 Get-ItemProperty -Path "HKCU:\SOFTWARE\Policies\Claude" -ErrorAction SilentlyContinue
@@ -803,7 +803,7 @@ Anthropic の技術記事は、モデルの判断だけに頼らず、サンド�
 
 - [ ] アプリは最新版
 - [ ] 公式の配布元から入手した
-- [ ] 二段階認証の開始日を過ぎ、有効になっている
+- [ ] 二段階認証の開始日を過ぎ、有効になっている（Enterprise プランや SSO 必須の組織では Claude の二段階認証は使えないため、認証基盤（IdP）側で多要素認証（MFA）が有効になっていることを確認）
 - [ ] バックアップコードを保管した
 - [ ] モデル学習の設定を確認した
 - [ ] 秘密情報を入力していない
