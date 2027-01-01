@@ -372,6 +372,16 @@
             pre code.hljs .hljs-comment {
                 color: #596276;
             }
+            pre code.hljs .hljs-keyword,
+            pre code.hljs .hljs-type {
+                color: #b92534;
+            }
+            pre code.hljs .hljs-built_in {
+                color: #a8480a;
+            }
+            pre code.hljs .hljs-selector-tag {
+                color: #1d7432;
+            }
             .diagram {
                 overflow: auto;
                 border: 1px solid var(--line);
@@ -868,7 +878,7 @@
                         ブラウザ版との大きな違いは、<strong>あなたのパソコンの中身に手が届く経路がある</strong>ことです。たとえるなら、ブラウザ版は「電話相談の相手」、デスクトップ版は「合鍵を渡せるアシスタント」です。
                     </p>
                     <p>
-                        次の図は、依頼がどこを通ってどこに届くかを表しています。上から下へ読んでください。
+                        次の図は、依頼がどこを通ってどこに届くかを表しています。Cowork（コワーク＝長い作業を任せる機能）の実行場所は、プランや組織の設定で2つに分かれます。上から下へ読んでください。
                     </p>
                     <figure
                         class="diagram"
@@ -881,7 +891,12 @@
                     <p>各ノードの意味は次のとおりです。</p>
                     <ul>
                         <li>
-                            「クラウド上の隔離環境」：Cowork（コワーク＝長い作業を任せる機能）のタスクが動く場所です。
+                            「クラウド上の隔離環境」：クラウドで実行する場合に、Cowork
+                            のタスクが動く場所です。
+                        </li>
+                        <li>
+                            「パソコン上の仮想マシン」：パソコン上で実行する場合に、Cowork
+                            のタスクが動く場所です。
                         </li>
                         <li>「許可したフォルダ」：あなたが接続したフォルダです。</li>
                         <li>
@@ -889,8 +904,27 @@
                         </li>
                     </ul>
                     <p>
-                        公式文書によると、Cowork
-                        のタスクはAnthropicのサーバー上の隔離環境で動きます。ただし、開いたローカルファイルもサーバー側で処理されます。また、画面操作・デスクトップ拡張機能・ローカルMCPは、接続したフォルダの範囲に制限されません
+                        <strong>Cowork の実行場所は、プランと組織の設定で変わります。</strong>
+                    </p>
+                    <ul>
+                        <li>
+                            クラウド：公式文書によると、タスクは基本的にAnthropicのサーバー上の隔離環境で動きます
+                            <a class="ref" href="#src-1" aria-label="出典S1">S1</a>。この場合、開いたローカルファイルもサーバー側で処理されます。
+                        </li>
+                        <li>
+                            パソコン上：チャットと Cowork が別々になっている Team / Enterprise
+                            プランでは、パソコン上の仮想マシンでも動きます。この構成の Enterprise
+                            プランでは、クラウド実行は既定でオフです
+                            <a class="ref" href="#src-46" aria-label="出典S46">S46</a>。Pro / Max / Ultra
+                            プランでも、以前にパソコン上で始めたタスクなどは、パソコン上で動く場合があります
+                            <a class="ref" href="#src-1" aria-label="出典S1">S1</a>。
+                        </li>
+                    </ul>
+                    <p>
+                        パソコン上で動く場合は、クラウド側だけを監視・制限しても足りません。会社で使う場合は、どちらで動くかを管理者に確認してください。
+                    </p>
+                    <p>
+                        どちらの場合も、画面操作・デスクトップ拡張機能・ローカルMCPは、接続したフォルダの範囲に制限されません
                         <a class="ref" href="#src-1" aria-label="出典S1">S1</a>。
                     </p>
                     <div class="tw" tabindex="0">
@@ -1466,7 +1500,10 @@ spctl --assess --type execute --verbose &quot;$APP&quot;
                                 </tr>
                                 <tr>
                                     <td>Linux</td>
-                                    <td>apt で更新</td>
+                                    <td>
+                                        apt で更新（<code>.deb</code>
+                                        ファイルから入れた場合は、下の確認が必要）
+                                    </td>
                                 </tr>
                             </tbody>
                         </table>
@@ -1508,7 +1545,11 @@ spctl --assess --type execute --verbose &quot;$APP&quot;
                         </table>
                     </div>
                     <p>
-                        Linux で apt を使って導入した場合は、次のコマンドで更新します
+                        Linux では、Anthropic の配布元（リポジトリ）が apt
+                        で有効になっていることを確認してから更新します。<code>.deb</code>
+                        ファイルから入れただけでは、有効とは限りません。有効でないと、apt
+                        を実行しても新しい版は届きません
+                        <a class="ref" href="#src-47" aria-label="出典S47">S47</a>
                         <a class="ref" href="#src-37" aria-label="出典S37">S37</a>。
                     </p>
                     <div class="code">
@@ -1517,13 +1558,27 @@ spctl --assess --type execute --verbose &quot;$APP&quot;
                         </div>
                         <pre
                             tabindex="0"
-                        ><code class="language-bash"># 配布元の一覧を最新にする。古い一覧のままだと新しい版が見つからないため
+                        ><code class="language-bash"># 配布元の一覧を最新にする。downloads.claude.ai のエラーや警告が出たら、先に解決する
 sudo apt update
 
-# 一覧にある新しい版へ更新する。修正は更新して初めて反映されるため
-sudo apt upgrade
+# 入手できる版と、その配布元を表示する
+apt-cache policy claude-desktop
 </code></pre>
                     </div>
+                    <ul>
+                        <li>
+                            「候補」（Candidate）の版の下に
+                            <code>https://downloads.claude.ai/claude-desktop/apt/stable</code>
+                            の行があれば、有効です。<code>sudo apt upgrade</code>
+                            で更新し、上の表の版以降になったことを確認します。
+                        </li>
+                        <li>
+                            <code>/var/lib/dpkg/status</code>
+                            の行しかなければ、有効な配布元がありません。表示されている候補は、インストール済みの版にすぎません。公式の手順でリポジトリを追加するか、更新のたびに新しい
+                            <code>.deb</code> を入手して入れ直します
+                            <a class="ref" href="#src-47" aria-label="出典S47">S47</a>。
+                        </li>
+                    </ul>
                     <aside class="terms">
                         <p class="terms-h">
                             <i class="ti ti-book-2" aria-hidden="true"></i
@@ -1555,7 +1610,8 @@ sudo apt upgrade
                             Pro / Max / Ultra / Team プランです。Enterprise
                             プランの利用者と、SSO（会社の共通ログイン）を必須にしている組織の利用者は使えません
                             <a class="ref" href="#src-11" aria-label="出典S11">S11</a>。SSO
-                            でログインする人は、会社の認証基盤（IdP）側で多要素認証（MFA）を設定してください。設定方法は管理者に確認します。
+                            でログインする人は、会社の認証基盤（IdP）側で多要素認証（MFA）を設定してください。設定方法は管理者に確認します。有効にすると、SMS
+                            を受け取れないときにログインできなくなるため、先に手順3を読んでください。
                         </li>
                         <li>
                             <strong>開始日を確認します。</strong>
@@ -1563,8 +1619,12 @@ sudo apt upgrade
                             <a class="ref" href="#src-11" aria-label="出典S11">S11</a>。
                         </li>
                         <li>
-                            <strong>バックアップコードを保存します。</strong>
-                            コードの利用が始まった後に作成でき、パスワード管理ツールでの保管が安全です
+                            <strong>SMS を受け取れる状態を保ちます。</strong>
+                            コードを受け取れないと、新しくログインできません。サポートに頼んでも、二段階認証の解除や、コードなしでのログインはできません
+                            <a class="ref" href="#src-11" aria-label="出典S11">S11</a>。長く使う番号を選び、番号を変えるときは、今の番号で受け取れるうちに、設定の
+                            Account で変更します。電話や SIM
+                            をなくしても、番号が自分のもののままなら、通信事業者が新しい SIM
+                            に移せる場合があります
                             <a class="ref" href="#src-11" aria-label="出典S11">S11</a>。
                         </li>
                         <li>
@@ -1576,8 +1636,12 @@ sudo apt upgrade
                         </li>
                         <li>
                             <strong>身に覚えのない通知が来たら</strong>、設定の Account
-                            で全端末からログアウトします
-                            <a class="ref" href="#src-11" aria-label="出典S11">S11</a>。
+                            で全端末からログアウトします。<strong
+                                >SMS の二段階認証を使っている場合は、その前に、今の番号で SMS
+                                を受け取れることを確認してください。</strong
+                            >
+                            受け取れないままログアウトすると、残っているセッションも失い、ログインし直せなくなります
+                            <a class="ref" href="#src-11" aria-label="出典S11">S11</a>。受け取れない場合は、ログアウトせずに、先に通信事業者で番号を使えるように戻します。
                         </li>
                     </ol>
                     <p>
@@ -2448,14 +2512,73 @@ sudo apt upgrade
                                     >
                                     の <code>Setting sources</code> の行を見ます。Desktop の Code
                                     タブの <code>/status</code> には、この行が表示されません
-                                    <a class="ref" href="#src-35" aria-label="出典S35">S35</a>。
+                                    <a class="ref" href="#src-35" aria-label="出典S35">S35</a>。<strong
+                                        >ターミナルの結果が、Desktop
+                                        にも当てはまるとは限りません。</strong
+                                    >
+                                    サーバー管理設定は、そのセッションがログインに使っている認証情報の組織から届くためです
+                                    <a class="ref" href="#src-48" aria-label="出典S48">S48</a>。たとえば、ターミナルが Claude Console の
+                                    APIキー、Desktop が claude.ai
+                                    のアカウントでログインしていると、配布元が変わります。Desktop
+                                    については、次のように確認します。
+                                    <ul>
+                                        <li>
+                                            ターミナルの <code>/status</code>
+                                            に表示されるログイン方法と組織が、Desktop
+                                            でログインしているアカウントの組織と同じかを比べる。同じなら、次の2の配布元だけに書く。その場合も、下の注意（制限の控え、グループ別の設定、設定後の確認）には必ず従う。
+                                        </li>
+                                        <li>
+                                            違う場合や、確かめられない場合は、Desktop
+                                            のアカウントの組織のサーバー管理設定と、端末側で優先される配布元（MDM
+                                            などの OS のポリシー。なければ
+                                            <code>managed-settings.json</code>）の<strong
+                                                >両方</strong
+                                            >に
+                                            <code>&quot;disableRemoteControl&quot;: true</code>
+                                            を書く。ターミナルと Desktop
+                                            で、使われる配布元が違う場合があるためです。端末側に書くときは、次の2から4の注意点にも従う。
+                                        </li>
+                                        <li>
+                                            <strong
+                                                >書く前に、それぞれの配布元で今効いている制限を控え、書いた後も同じ配布元に残す。</strong
+                                            >
+                                            サーバー管理設定を初めて配ると、既定では、それまで効いていた端末側の制限の多くが使われなくなります
+                                            <a class="ref" href="#src-35" aria-label="出典S35">S35</a>。引き続き必要な制限は、サーバー管理設定にも書きます。<code
+                                                >policyHelper</code
+                                            >
+                                            のように、サーバー管理設定では効かない項目もあるため
+                                            <a class="ref" href="#src-48" aria-label="出典S48">S48</a>、移せない制限がある場合は、配る前に扱いを決めてください。
+                                        </li>
+                                        <li>
+                                            <strong
+                                                >サーバー管理設定をグループ別に配っている場合（Enterprise
+                                                プラン）は、すべてのグループの設定と、どのグループにも当てはまらない人向けの「Everyone
+                                                else」の両方に書く。</strong
+                                            >
+                                            グループ別の設定は、互いにも、組織全体の設定とも統合されません
+                                            <a class="ref" href="#src-48" aria-label="出典S48">S48</a>。足りない制限はグループごとに補い、あるグループの緩い設定（許可ルールなど）をほかのグループへ写さないでください。グループの設定が届く利用者には、既定では端末側の設定のほとんどが使われないため、端末側に書いたものを予備として当てにしないでください。
+                                        </li>
+                                        <li>
+                                            設定後に Desktop を再起動し、Code タブで<strong
+                                                >新しいセッション</strong
+                                            >を開いて、次の2点を確かめる。ターミナルでの確認とは別に行う。グループ別に配っている場合は、各グループの利用者で確かめる。
+                                            <ul>
+                                                <li>Remote Control をオンにできない。</li>
+                                                <li>
+                                                    控えておいた制限が今も効いている（例：禁止した操作を試すと、拒否される）。
+                                                </li>
+                                            </ul>
+                                        </li>
+                                    </ul>
                                 </li>
                                 <li>
                                     <code>Enterprise managed settings</code>
                                     の後ろのかっこに表示された配布元へ、<code
                                         >&quot;disableRemoteControl&quot;: true</code
                                     >
-                                    を追加します。<code>(remote)</code> はサーバー管理設定、<code
+                                    を追加します。<code>(remote)</code>
+                                    はサーバー管理設定（グループ別に配っている場合は、上の注意のとおり、すべてのグループの設定と「Everyone
+                                    else」に追加します）、<code
                                         >(plist)</code
                                     >
                                     と <code>(HKLM)</code> は MDM などの OS のポリシー、<code
@@ -2978,7 +3101,16 @@ Get-ItemProperty -Path $key
                         </li>
                         <li>
                             「該当する認証情報を失効して再発行」：Claude
-                            に見せたファイルや会話に、パスワード・APIキー・トークンが含まれていた場合に行います。切断やログアウトをしても、漏れた認証情報そのものは使えるままだからです。
+                            に見せたファイルや会話に、パスワード・APIキー・トークンが含まれていた場合に行います。切断やログアウトをしても、漏れた認証情報そのものは使えるままだからです。偽アプリや不審なコマンドを実行した場合は、端末に保存されていた認証情報がすべて盗まれたと考え、必ず行います。連携していた外部サービス（GitHub
+                            や Google など）の OAuth
+                            トークンとログイン中のセッションも、別の端末から、各サービスの設定画面で失効させてください。パスワードの変更や
+                            Claude
+                            からのログアウトだけでは、外部サービスのトークンが使えるまま残る場合があります。
+                        </li>
+                        <li>
+                            「全端末からログアウト」：SMS
+                            の二段階認証を使っている場合は、先に、今の番号で SMS
+                            を受け取れることを確認します。受け取れない場合は、先に番号を使えるように戻します（第6章の手順5）。
                         </li>
                         <li>
                             「記録を残して報告」：日時、操作、画面を記録します。報告先は
@@ -3155,7 +3287,7 @@ Get-ItemProperty -Path $key
                             ></label
                         ><label class="check"
                             ><input type="checkbox" /><span
-                                >バックアップコードを保管した</span
+                                >二段階認証に登録した番号で、今も SMS を受け取れる</span
                             ></label
                         ><label class="check"
                             ><input type="checkbox" /><span>モデル学習の設定を確認した</span></label
@@ -3526,6 +3658,45 @@ Get-ItemProperty -Path $key
                                 >
                                 <p class="host">trust.anthropic.com</p>
                                 <p class="url">https://trust.anthropic.com/subprocessors</p>
+                            </div>
+                        </li>
+                        <li id="src-46">
+                            <span class="badge">S46</span>
+                            <div>
+                                <a
+                                    href="https://claude.com/docs/cowork/team-enterprise-legacy"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    >Team / Enterprise プランの Cowork 管理（チャットと Cowork が別々の構成。2027年1月1日閲覧）</a
+                                >
+                                <p class="host">claude.com</p>
+                                <p class="url">https://claude.com/docs/cowork/team-enterprise-legacy</p>
+                            </div>
+                        </li>
+                        <li id="src-47">
+                            <span class="badge">S47</span>
+                            <div>
+                                <a
+                                    href="https://code.claude.com/docs/en/desktop-linux"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    >Linux 版 Claude Desktop（2027年1月1日閲覧）</a
+                                >
+                                <p class="host">code.claude.com</p>
+                                <p class="url">https://code.claude.com/docs/en/desktop-linux</p>
+                            </div>
+                        </li>
+                        <li id="src-48">
+                            <span class="badge">S48</span>
+                            <div>
+                                <a
+                                    href="https://code.claude.com/docs/en/server-managed-settings"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    >Claude Code のサーバー管理設定（2027年1月1日閲覧）</a
+                                >
+                                <p class="host">code.claude.com</p>
+                                <p class="url">https://code.claude.com/docs/en/server-managed-settings</p>
                             </div>
                         </li>
                     </ol>
@@ -4103,12 +4274,12 @@ Get-ItemProperty -Path $key
         <script src="https://cdn.jsdelivr.net/npm/mermaid@11.12.0/dist/mermaid.min.js"></script>
         <script>
             window.DIAGRAMS = {
-                d1: 'flowchart TD\n    U["あなたの依頼"] --> D["Claude Desktop"]\n    D --> C["クラウド上の隔離環境"]\n    D --> F["許可したフォルダ"]\n    D --> M["拡張機能とローカルMCP"]\n    D --> S["画面操作"]\n    C --> W["ウェブやコネクタ"]\n    M --> O["パソコン全体に届き得る"]\n    S --> O\n    classDef risk fill:#f9eef2,stroke:#8c3a5c,color:#161b26\n    class M,S,O risk',
+                d1: 'flowchart TD\n    U["あなたの依頼"] --> D["Claude Desktop"]\n    D --> R{"Cowork の実行場所"}\n    R -->|"クラウド"| C["クラウド上の隔離環境"]\n    R -->|"パソコン上"| V["パソコン上の仮想マシン"]\n    D --> F["許可したフォルダ"]\n    D --> M["拡張機能とローカルMCP"]\n    D --> S["画面操作"]\n    C --> W["ウェブやコネクタ"]\n    V --> W\n    M --> O["パソコン全体に届き得る"]\n    S --> O\n    classDef risk fill:#f9eef2,stroke:#8c3a5c,color:#161b26\n    class M,S,O risk',
                 d2: 'flowchart TD\n    A["最初の依頼を送る"] --> B["Claude がチャット名を自動で作る"]\n    B --> C["チャット名がページの見出しになる"]\n    C --> D["Sift のプログラムが見出しを読む"]\n    D --> E["社外の Sift 社に送られる"]\n    classDef risk fill:#f9eef2,stroke:#8c3a5c,color:#161b26\n    class E risk',
                 d3: 'flowchart TD\n    A["インストールしたい"] --> B["claude.com/download を直接開く"]\n    B --> C{"アドレス欄は公式ドメインか"}\n    C -->|"いいえ"| X["閉じる"]\n    C -->|"はい"| D["ダウンロード"]\n    D --> E{"署名の検証に合格したか"}\n    E -->|"いいえ"| X\n    E -->|"はい"| G{"署名者は Anthropic か"}\n    G -->|"いいえ"| X\n    G -->|"はい"| F["インストール"]\n    classDef risk fill:#f9eef2,stroke:#8c3a5c,color:#161b26\n    classDef safe fill:#eaf4ec,stroke:#2f6b3d,color:#161b26\n    class X risk\n    class F safe',
                 d4: 'flowchart TD\n    A["非公開データ"] --> D{"3つすべてそろうか"}\n    B["信頼できない内容"] --> D\n    C["外部への送信手段"] --> D\n    D -->|"はい"| E["データ流出の危険"]\n    D -->|"いいえ"| F["この型の流出は起こりにくい"]\n    E --> G["どれか1つを外す"]\n    G --> F\n    classDef risk fill:#f9eef2,stroke:#8c3a5c,color:#161b26\n    classDef safe fill:#eaf4ec,stroke:#2f6b3d,color:#161b26\n    class E risk\n    class F safe',
                 d5: 'flowchart TD\n    A["拡張機能を追加したい"] --> B{"本当に必要か"}\n    B -->|"いいえ"| N["追加しない"]\n    B -->|"はい"| C{"公式ディレクトリの検証済みか"}\n    C -->|"いいえ"| R{"コードを確認できるか"}\n    R -->|"いいえ"| N\n    R -->|"はい"| P["権限と通信先を確認"]\n    C -->|"はい"| P\n    P --> T["テスト用データで試す"]\n    T --> K["使わない時はオフにする"]\n    classDef risk fill:#f9eef2,stroke:#8c3a5c,color:#161b26\n    class N risk',
-                d6: 'flowchart TD\n    A["異常に気付いた"] --> B["タスクを停止"]\n    B --> C{"偽アプリや不審なコマンドを実行したか"}\n    C -->|"はい"| D["ネットワークを切断"]\n    D --> E["別の端末でパスワードとキーを変更"]\n    C -->|"いいえ"| F["拡張機能とコネクタを切断"]\n    E --> G["全端末からログアウト"]\n    F --> I{"認証情報が漏れた疑いがあるか"}\n    I -->|"はい"| J["該当する認証情報を失効して再発行"]\n    I -->|"いいえ"| G\n    J --> G\n    G --> H["記録を残して報告"]\n    classDef risk fill:#f9eef2,stroke:#8c3a5c,color:#161b26\n    classDef safe fill:#eaf4ec,stroke:#2f6b3d,color:#161b26\n    class A risk\n    class H safe',
+                d6: 'flowchart TD\n    A["異常に気付いた"] --> B["タスクを停止"]\n    B --> C{"偽アプリや不審なコマンドを実行したか"}\n    C -->|"はい"| D["ネットワークを切断"]\n    D --> E["別の端末でパスワードとキーを変更"]\n    C -->|"いいえ"| F["拡張機能とコネクタを切断"]\n    E --> J["該当する認証情報を失効して再発行"]\n    F --> I{"認証情報が漏れた疑いがあるか"}\n    I -->|"はい"| J\n    I -->|"いいえ"| G["全端末からログアウト"]\n    J --> G\n    G --> H["記録を残して報告"]\n    classDef risk fill:#f9eef2,stroke:#8c3a5c,color:#161b26\n    classDef safe fill:#eaf4ec,stroke:#2f6b3d,color:#161b26\n    class A risk\n    class H safe',
             };
             (function () {
                 var body = document.body,
