@@ -45,6 +45,7 @@
 | 10 | Claude アカウントを多要素認証で守る | 同期される指示文を悪用する研究例があるため |
 
 📖 このセクションで登場した用語
+
 - トークン：サービスを使うための合鍵となる文字列
 - スコープ：合鍵でできる操作の範囲
 - コネクタ：Claude を外部サービスにつなぐ接続機能
@@ -88,12 +89,14 @@ flowchart TD
 ```
 
 各ノードの意味：
+
 - 「あなたの依頼」：チャット欄に入力した指示
 - 「承認と権限の判定」：実行前に人や自動チェックが止められる場所
 - 「ツールの実行結果」：**結果の中に悪意ある指示が混ざる可能性がある場所**
 - 結果が「Claude のモデル」に戻る矢印：この戻り道が攻撃の入口になります
 
 📖 このセクションで登場した用語
+
 - MCP サーバー：Claude に道具を提供するプログラム
 - ローカル：自分の PC 上で動くこと
 - フック：特定のタイミングで自動実行されるコマンド
@@ -125,6 +128,7 @@ flowchart TD
 ```
 
 各ノードの意味：
+
 - 「秘密データを読める」：社内文書、メール、ソースコード、鍵ファイルなど
 - 「外部の信頼できない文章を読む」：Web ページ、受信メール、公開 Issue など
 - 「外部へ送信できる」：メール送信、Web アクセス、プルリクエスト作成など
@@ -156,12 +160,14 @@ flowchart TD
 ```
 
 各ノードの意味：
+
 - 「攻撃者が予定に指示を書き込む」：招待を送るだけで仕込める可能性があります
 - 「予定の本文を指示と解釈する」：AI は命令とデータを完全には区別できません
 - 「コマンド実行系の拡張を呼び出す」：読むだけのツールと実行できるツールが混在すると起きます
 - 「承認で停止できれば被害を防げる」：第6章の設定が効く場所です
 
 📖 このセクションで登場した用語
+
 - ツール定義：道具の名前、説明、受け取る引数をまとめた情報
 - パッケージ：配布されるプログラムのまとまり
 - プルリクエスト：コード変更の取り込みを依頼する機能
@@ -198,14 +204,16 @@ flowchart TD
 
 ### 3.3 設定ファイルの自動点検スクリプト
 
-目視では見落としやすい項目を、機械的に見つけるためのスクリプトです。**秘密の値は画面に表示しません**。点検対象は手動設定ファイルだけで、デスクトップ拡張機能とコネクタは対象外です。
+目視では見落としやすい項目を、機械的に見つけるためのスクリプトです。**秘密の値は画面に表示しません**。点検対象は手動設定ファイルだけで、デスクトップ拡張機能とコネクタは対象外です。また、`uvx` で調べるのは最初の名前だけです。`--from` や `--with` などのオプションを使っている場合は、目で確認してください。`npx` でも、スクリプトの `NPX_VALUE` にない、値を取るオプションを使っている場合は同じです。
 
 ```python
 #!/usr/bin/env python3
 """claude_desktop_config.json の危険になりやすい設定を洗い出す。"""
-import json  # 設定ファイルは JSON 形式なので標準ライブラリで読む
-import re    # 版の固定や秘密らしい名前を文字の型で判定する
-import sys   # ファイルの場所を実行時に指定できるようにする
+import json       # 設定ファイルは JSON 形式なので標準ライブラリで読む
+import ntpath     # Windows 形式のパスを、どの OS で点検しても同じように整える
+import posixpath  # macOS・Linux 形式のパスを整える
+import re         # 版の固定や秘密らしい名前を文字の型で判定する
+import sys        # ファイルの場所を実行時に指定できるようにする
 
 # シェル経由の起動は、引数次第で別の命令まで実行できるので目印にする
 SHELLS = {"sh", "bash", "zsh", "cmd", "powershell", "pwsh"}
@@ -213,10 +221,49 @@ SHELLS = {"sh", "bash", "zsh", "cmd", "powershell", "pwsh"}
 SECRET = re.compile(r"(TOKEN|SECRET|PASSWORD|API_?KEY|PRIVATE)", re.I)
 # 1.2.3 の形まで指定されていれば「版が固定されている」とみなす
 PINNED = re.compile(r"(@|==)\d+\.\d+\.\d+$")
-# 範囲が広すぎるパスは、被害の範囲も広くなるので警告する
+# 範囲が広すぎるパスは、被害の範囲も広くなるので警告する（normalize で整えた後のパスと比べる）
 BROAD = re.compile(
-    r"^(/|~|\$HOME|[A-Za-z]:|/Users/[^/]+|/home/[^/]+|[A-Za-z]:[\\/]Users[\\/][^\\/]+)[\\/]?$"
+    r"^(/|/Users(/[^/]+)?|/home(/[^/]+)?|[A-Za-z]:\\?|[A-Za-z]:\\Users(\\[^\\]+)?)$", re.I
 )
+# npx では、これらの直後（または "=" の後）が取得するパッケージ名になる。何度でも指定できる
+NPX_PACKAGE = {"-p", "--package"}
+# 値を1つ取る npx の主なオプション。値をパッケージ名と取り違えないために使う
+NPX_VALUE = {"-c", "--call", "-w", "--workspace", "--registry", "--cache",
+             "--userconfig", "--prefix", "--loglevel"}
+
+
+def npx_packages(args):
+    """npx が取得するパッケージを、(args の何番目か, 指定) の一覧で返す。"""
+    found = []
+    i = 0
+    while i < len(args):
+        option, has_value, value = args[i].partition("=")
+        if args[i] == "--" or not args[i].startswith("-"):
+            # ここから先はコマンドとその引数。-p などがあっても npx の指定ではない
+            break
+        if option in NPX_PACKAGE | NPX_VALUE:
+            if not has_value:
+                i += 1
+                value = args[i] if i < len(args) else ""
+            if option in NPX_PACKAGE and value:
+                found.append((i + 1, value))
+        i += 1
+    if found:
+        # -p があるとき、残りの最初の名前はコマンド名で、パッケージではない
+        return found
+    if i < len(args) and args[i] == "--":
+        i += 1
+    return [(i + 1, args[i])] if i < len(args) else []
+
+
+def normalize(path):
+    """同じ場所を指す書き方（"/home/johndoe/." と "/home/johndoe" など）をそろえる。"""
+    # "~/.." なども正しくたどれるように、ホームを仮の名前に置き換える
+    path = re.sub(r"^(~|\$HOME|\$\{HOME\})(?=[\\/]|$)", "/home/johndoe", path)
+    if re.match(r"[A-Za-z]:", path):
+        return ntpath.normpath(path)
+    # 先頭の "//" は normpath では残るため、1つにまとめる
+    return re.sub(r"^/+", "/", posixpath.normpath(path))
 
 
 def check(name, server):
@@ -230,12 +277,17 @@ def check(name, server):
     if command in SHELLS:
         findings.append("シェル経由で起動している")
 
-    if command in {"npx", "uvx"}:
+    packages = []
+    if command == "npx":
+        packages = npx_packages(args)
+    elif command == "uvx":
         # 先頭の "-" で始まる引数は指定ではないので飛ばし、最初の名前を見る
-        package = next((a for a in args if not a.startswith("-")), "")
+        packages = [(i, a) for i, a in enumerate(args, 1) if not a.startswith("-")][:1]
+    for position, package in packages:
         # 版がないと、次回起動時に中身の違う新版が入る恐れがある
         if not PINNED.search(package):
-            findings.append(f"版が固定されていない: {package}")
+            # 指定には認証情報入りの URL も書けるため、中身は出さず位置だけを示す
+            findings.append(f"版が固定されていないパッケージがある: args の {position} 番目")
 
     for key, value in server.get("env", {}).items():
         # 値は絶対に出力しない。点検結果から漏れるのを防ぐため
@@ -243,7 +295,7 @@ def check(name, server):
             findings.append(f"設定ファイルに秘密情報が直書きの可能性: {key}")
 
     for arg in args:
-        if BROAD.match(arg):
+        if BROAD.match(normalize(arg)):
             findings.append(f"アクセス範囲が広すぎる: {arg}")
 
     return [f"[{name}] {f}" for f in findings]
@@ -285,11 +337,12 @@ if __name__ == "__main__":
 | 順番 | 調べる内容 | 変数の値 | 判定 |
 |---|---|---|---|
 | 1 | 起動コマンド | `command = "npx"` | シェルではない |
-| 2 | パッケージの版 | `package = "@modelcontextprotocol/server-filesystem"` | 版がないので指摘 |
+| 2 | パッケージの版 | `position = 2`、`package = "@modelcontextprotocol/server-filesystem"` | 版がないので、位置（args の 2 番目）を指摘 |
 | 3 | 環境変数 | `key = "API_TOKEN"` | 値があるので指摘 |
 | 4 | 引数のパス | `arg = "/Users/taro"` | ホーム全体なので指摘 |
 
 📖 このセクションで登場した用語
+
 - 台帳：管理対象を一覧にした表
 - 環境変数：プログラムに外から渡す設定値
 - npx・uvx：パッケージを取得してすぐ実行する道具
@@ -320,6 +373,7 @@ flowchart TD
 ```
 
 各ノードの意味：
+
 - 「本当に必要か」：標準機能で足りるなら追加しません
 - 「発行元を確認できるか」：公式サイトから配布元をたどれるかを見ます
 - 「危険な組み合わせになるか」：第2章の3要素がそろうかを見ます
@@ -364,6 +418,7 @@ grep -rnE "child_process|subprocess|eval\(|exec\(|https?://" review \
 | 保守状況 | 脆弱性報告の窓口と最近の更新 |
 
 📖 このセクションで登場した用語
+
 - manifest.json：拡張機能の構成を宣言するファイル
 - レジストリ：パッケージの登録簿
 - 難読化：コードをわざと読みにくくすること
@@ -454,6 +509,7 @@ JSON にはコメントを書けないため、理由を表にまとめます。
 運用では `mcp/filesystem` の後ろにダイジェスト（中身から計算した固有の値）を指定して固定してください。なお、コンテナで通信を止めても、**Claude が読んだ内容を別のツールで送る経路は残ります**。
 
 📖 このセクションで登場した用語
+
 - OAuth：パスワードを渡さずに権限だけを委任する仕組み
 - 平文：暗号化していない状態
 - ロックファイル：依存パッケージの版を記録するファイル
@@ -513,11 +569,13 @@ flowchart TD
 ```
 
 各ノードの意味：
+
 - 「引数をすべて読んだか」：長い値は横にスクロールして末尾まで読みます
 - 「不審な値がある」：鍵らしい文字列、見知らぬ URL、長い符号化文字列など
 - 「今回だけ許可する」：常時許可にすると次回から確認がなくなります
 
 📖 このセクションで登場した用語
+
 - 引数：ツールに渡す入力値
 - 注釈：ツールの性質を示す追加情報
 - 符号化：データを別の文字の並びに変換すること
@@ -551,6 +609,7 @@ flowchart TD
 ```
 
 各ノードの意味：
+
 - 「外部の文章を読むか」：自分や組織が管理していない文章かを判断します
 - 「外へ送れる道具があるか」：Web 取得も、URL に情報を載せれば送信手段になります
 - 「会話を分けるか送信手段を外す」：調べる会話と社内データを扱う会話を分けます
@@ -558,6 +617,7 @@ flowchart TD
 公式ヘルプは、ネットワークの送信制限が **Web 検索、アーティファクト、MCP には適用されない**と明記しています。通信制限を設定しただけで安心しないでください。
 
 📖 このセクションで登場した用語
+
 - リポジトリ：コードと履歴の保管場所
 - アーティファクト：Claude が作る成果物の画面
 
@@ -604,6 +664,7 @@ claude --plugin-dir ./target-plugin plugin details target-plugin
 Enterprise では、スキルとプラグインの悪性コード検査を有効にできます。便利な追加の層ですが、第三者の解説ではフックや MCP サーバーは検査対象外とされています。対象範囲を公式情報で確認し、人の審査も続けてください。
 
 📖 このセクションで登場した用語
+
 - サンドボックス：影響が外に出ないように隔離した実行環境
 - マーケットプレイス：プラグインの一覧を配布する場所
 
@@ -630,6 +691,7 @@ Enterprise では、スキルとプラグインの悪性コード検査を有効
 - 取得先 URL を許可リストで制限し、SSRF を防ぐ
 
 📖 このセクションで登場した用語
+
 - 攻撃面：攻撃者が狙える入口の総量
 - localhost：自分の PC だけを指すアドレス
 - SSRF：サーバーに内部向けの通信をさせる攻撃
@@ -656,6 +718,7 @@ Enterprise では、スキルとプラグインの悪性コード検査を有効
 - Team と Enterprise では、Cowork のイベントを OpenTelemetry で監視基盤へ送れます。
 
 📖 このセクションで登場した用語
+
 - ログ：動作の記録
 - OpenTelemetry：動作データを収集する共通規格
 
@@ -679,6 +742,7 @@ flowchart TD
 ```
 
 各ノードの意味：
+
 - 「作業を停止する」：定期実行タスクも一時停止します
 - 「サービス側でトークンを失効させる」：Claude 側で切断するだけでは鍵が有効なままの場合があります
 - 「ログと会話を保存する」：削除する前に証拠を残します
@@ -687,6 +751,7 @@ flowchart TD
 コマンド実行が疑われる場合は、PC をネットワークから切り離し、セキュリティ担当者に相談してください。
 
 📖 このセクションで登場した用語
+
 - 失効：発行した鍵を使えなくすること
 
 ---
@@ -735,6 +800,7 @@ Set-ItemProperty -Path $key -Name "isDesktopExtensionEnabled" -Value 0 -Type DWo
 - 審査の記録と見直し期限を残す
 
 📖 このセクションで登場した用語
+
 - MDM：会社の端末をまとめて管理する仕組み
 - 許可リスト：使ってよいものだけを登録する方式
 - シャドー MCP：管理者が把握していない MCP サーバー
@@ -759,6 +825,7 @@ Set-ItemProperty -Path $key -Name "isDesktopExtensionEnabled" -Value 0 -Type DWo
 補足：LayerX の記事は、発見者の評価で深刻度が最高の10とされ、掲載時点で Anthropic は修正しない判断だったと述べています。その後の承認モードの変更などを踏まえた現行版での再現性は、本ガイドでは確認できていません。
 
 📖 このセクションで登場した用語
+
 - CVE：公開された脆弱性に付く識別番号
 - BCC：受信者に知られずに写しを送る指定
 - STDIO：標準入出力を使う通信方式
