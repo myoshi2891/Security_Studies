@@ -153,6 +153,25 @@
                 background: transparent;
                 padding: 0;
             }
+            pre code.hljs .hljs-comment {
+                color: #5b6884;
+            }
+            pre code.hljs .hljs-string {
+                color: #2f7a2e;
+            }
+            pre code.hljs .hljs-built_in {
+                color: #8f5f00;
+            }
+            pre code.hljs .hljs-meta,
+            pre code.hljs .hljs-bullet {
+                color: var(--a);
+            }
+            pre code.hljs .hljs-literal {
+                color: #01699a;
+            }
+            pre code.hljs .hljs-subst {
+                color: #b93a30;
+            }
             .dg {
                 display: flex;
                 justify-content: center;
@@ -577,12 +596,57 @@ git remote -v
                 <a href="#S4">[S4]</a
                 >。以前からログインしている場合は、入り直さないと切り替わりません。
             </p>
-            <pre><code class="language-bash"># 古い非期限トークンを手放す
+            <p>
+                入り直す前に、<code>gh</code> を更新してください。<code>gh auth logout</code>
+                がGitHub上のトークンも失効させるのは、2.106.0以降だけです
+                <a href="#S40">[S40]</a> <a href="#S41">[S41]</a
+                >。それより古い版は端末の認証情報を消すだけなので、トークンはGitHub上で有効なまま残ります。
+            </p>
+            <pre><code class="language-bash"># 2.108.0以上であることを確認する。古い場合は、ログアウトより先に更新する（例：brew upgrade gh）
+gh --version
+
+# 古い非期限トークンを失効させ、端末からも消す。警告もエラーも出ずに終われば、失効している
 gh auth logout
 
 # 新しく期限付きトークンでログインする
 gh auth login
 </code></pre>
+            <p>
+                <code>gh auth logout</code> で失効するのは、<code>gh</code>
+                がブラウザ経由のログインで受け取ったトークンだけです。ほかの種類のトークンは、「失効していない」という警告が出て、端末から消えるだけです
+                <a href="#S40">[S40]</a
+                >。次の場合は、新しくログインする前に、GitHubの画面で失効させ、一覧から消えたことを確認してください。
+            </p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>場合</th>
+                            <th>失効させる場所</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>古い版の <code>gh</code> でログアウトした</td>
+                            <td>
+                                <strong>Settings → Applications → Authorized OAuth Apps</strong>
+                                で、GitHub CLI を <strong>Revoke</strong> する
+                                <a href="#S42">[S42]</a>。ほかの端末の <code>gh</code>
+                                も、入り直しが必要になることがある
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>個人アクセストークンを貼り付けてログインしていた</td>
+                            <td>
+                                <strong
+                                    >Settings → Developer settings → Personal access tokens</strong
+                                >
+                                で、そのトークンを削除する
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
             <p>
                 スクリプトでトークンが必要な場合は、値を保存せず、使うたびに
                 <code>gh auth token</code> を呼びます。自動更新されるのは
@@ -770,15 +834,29 @@ git diff --staged
             </p>
             <h3>5.3 コミット前フックで自動検査する</h3>
             <p>
-                <strong>既存のフックを上書きしないでください。</strong> 置き場所は
-                <code>git rev-parse --git-path hooks</code>
-                で確認します。Husky、pre-commitなどを使う場合はその設定にgitleaksを追加し、既存の
+                <strong>既存のフックを上書きしないでください。</strong> Husky、pre-commitなどを使う場合はその設定にgitleaksを追加し、既存の
                 <code>pre-commit</code>
                 や複数のworktreeがある場合は、下の例をそのまま保存しないでください。
             </p>
             <p>
                 例として、秘密検出ツールのgitleaksを使います。事前にgitleaks本体をインストールしてください。
             </p>
+            <p>まず、フックの置き場所を調べます。</p>
+            <pre><code class="language-bash"># リポジトリの一番上のフォルダへ移動してから調べる。別のフォルダでは表示が変わるため
+cd "$(git rev-parse --show-toplevel)"
+git rev-parse --git-path hooks
+</code></pre>
+            <p>
+                <strong
+                    ><code>.git/hooks</code>
+                    以外が表示されたら、ここで止めてください。</strong
+                >
+                <code>core.hooksPath</code>
+                の設定やworktreeにより、実際の置き場所が変わっています。次の例のとおりに
+                <code>.git/hooks</code>
+                へ保存してもフックは動かず、表示された場所へ保存すると、ほかのリポジトリやworktreeにも影響する場合があります。その場所を管理しているツールや設定のほうに、gitleaksを追加してください。
+            </p>
+            <p><code>.git/hooks</code> と表示された場合だけ、次へ進みます。</p>
             <pre><code class="language-bash">#!/bin/sh
 # このファイルは .git/hooks/pre-commit として保存する。1行目の #! は先頭に置く必要がある
 # ステージ済みの変更だけを検査する。--redact は検出した値を画面に残さないため
@@ -1829,7 +1907,7 @@ gh attestation verify ./app.tar.gz --repo OWNER/REPO
             <hr />
             <h2 id="参考文献">参考文献</h2>
             <p>
-                本文の事実は、次の資料に基づきます（確認日：2026年12月28日。追加情報とS36以降は12月31日）。コマンドや設定例の一部は、一般的な知識に基づく補足です。自分の環境で試してから本番に適用してください。
+                本文の事実は、次の資料に基づきます（確認日：2026年12月28日。追加情報とS36からS39は12月31日、S40以降は2027年1月1日）。コマンドや設定例の一部は、一般的な知識に基づく補足です。自分の環境で試してから本番に適用してください。
             </p>
             <h3>開発者・研究者の投稿</h3>
             <div class="tw">
@@ -2112,20 +2190,86 @@ gh attestation verify ./app.tar.gz --repo OWNER/REPO
                                 >
                             </td>
                         </tr>
+                        <tr>
+                            <td id="S36">S36</td>
+                            <td>ルールセットで使える規則</td>
+                            <td>
+                                <a
+                                    href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets"
+                                    rel="noopener"
+                                    >https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S37">S37</td>
+                            <td>GitHub Actionsのリポジトリ設定</td>
+                            <td>
+                                <a
+                                    href="https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository"
+                                    rel="noopener"
+                                    >https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S38">S38</td>
+                            <td>Andrew Nesbitt：12月30日の週次まとめ</td>
+                            <td>
+                                <a
+                                    href="https://nesbitt.io/2026/12/30/this-week-in-source-control.html"
+                                    rel="noopener"
+                                    >https://nesbitt.io/2026/12/30/this-week-in-source-control.html</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S39">S39</td>
+                            <td>git-credential-oauthのセキュリティ勧告</td>
+                            <td>
+                                <a
+                                    href="https://github.com/hickford/git-credential-oauth/security/advisories/GHSA-vcv3-8jrf-g6v3"
+                                    rel="noopener"
+                                    >https://github.com/hickford/git-credential-oauth/security/advisories/GHSA-vcv3-8jrf-g6v3</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S40">S40</td>
+                            <td>GitHub CLI：<code>gh auth logout</code>（2027年1月1日閲覧）</td>
+                            <td>
+                                <a
+                                    href="https://cli.github.com/manual/gh_auth_logout"
+                                    rel="noopener"
+                                    >https://cli.github.com/manual/gh_auth_logout</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S41">S41</td>
+                            <td>GitHub CLI 2.106.0の変更点（2027年1月1日閲覧）</td>
+                            <td>
+                                <a
+                                    href="https://github.com/cli/cli/releases/tag/v2.106.0"
+                                    rel="noopener"
+                                    >https://github.com/cli/cli/releases/tag/v2.106.0</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S42">S42</td>
+                            <td>許可したOAuthアプリの確認と取り消し（2027年1月1日閲覧）</td>
+                            <td>
+                                <a
+                                    href="https://docs.github.com/en/apps/oauth-apps/using-oauth-apps/reviewing-your-authorized-applications-oauth"
+                                    rel="noopener"
+                                    >https://docs.github.com/en/apps/oauth-apps/using-oauth-apps/reviewing-your-authorized-applications-oauth</a
+                                >
+                            </td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
-            <p>
-                | S36 | ルールセットで使える規則 |
-                https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets
-                | | S37 | GitHub Actionsのリポジトリ設定 |
-                https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository
-                | | S38 | Andrew Nesbitt：12月30日の週次まとめ |
-                https://nesbitt.io/2026/12/30/this-week-in-source-control.html | | S39 |
-                git-credential-oauthのセキュリティ勧告 |
-                https://github.com/hickford/git-credential-oauth/security/advisories/GHSA-vcv3-8jrf-g6v3
-                |
-            </p>
             <h3>調査機関・報道・事例報告</h3>
             <div class="tw">
                 <table>

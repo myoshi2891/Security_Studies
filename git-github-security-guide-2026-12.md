@@ -538,8 +538,11 @@ if [ "$(git config --file "$common_dir/config" --type=bool --get core.bare)" = "
     git config --file "$common_dir/config" --unset core.bare
 fi
 
-# 本体だけが false、ほかのworktreeがすべて true になることを確かめる
-git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r wt; do
+# 本体が false になることを確かめる。4.3節の safe.bareRepository=explicit では、bareリポジトリの自動認識が拒否されるため、--git-dir で場所を明示する
+echo "$(git --git-dir="$common_dir" rev-parse --is-inside-work-tree)  $common_dir"
+
+# 一覧の先頭（本体）を除いた、ほかのworktreeがすべて true になることを確かめる
+git worktree list --porcelain | sed -n 's/^worktree //p' | tail -n +2 | while IFS= read -r wt; do
   echo "$(git -C "$wt" rev-parse --is-inside-work-tree)  $wt"
 done
 ```
