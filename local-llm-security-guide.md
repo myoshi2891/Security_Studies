@@ -807,7 +807,33 @@ SH
 | 種類が `bind` | `webui:/app/backend/data` を `表示されたホスト側の場所:/app/backend/data` に替える |
 | 行がない | データはコンテナの中だけにあり、コンテナを消すと失われる。下のコマンドで取り出してから、`webui:/app/backend/data` を `./webui-private/webui-data:/app/backend/data`（リポジトリ外へ取り出した場合はその場所）に替える（新しいサービスでは `/app/backend/data` にマウントする） |
 
-「行がない」場合は、次のコマンドで取り出します。
+「行がない」場合は、データを取り出します。その前に、取り出し先を本人だけが使えることを確かめる関数を、同じターミナルで定義します（後述の認証ファイルの取り出しでも使います）。
+
+```bash
+# $1 の場所を、本人（所有者）だけが使えることを確かめる。$2 は、ls で表示されるはずの権限
+# 権限が700や600でも、ACL（利用者ごとに追加された権限）が別に効いている場合があるため、あれば中身まで調べる
+is_private() {
+  case "$(ls -ld "$1")" in
+    "$2"@*)
+      # macOS では、ACL があっても @ と表示されることがある。macOS の ACL は700でも効くため、1行でもあれば認めない
+      acl="$(ls -lde "$1")" && [ -z "$(printf '%s\n' "$acl" | sed 1d)" ]
+      ;;
+    "$2"+*)
+      # Linux の ACL は、追加された権限が実際には効いていない（有効な権限が ---）ときだけ認める
+      # getfacl がない、または調べられない種類の ACL（macOS の ACL を含む）なら認めない
+      getfacl -cpe "$1" 2>/dev/null | awk -F: '
+        /^default:|^mask:/ { acl = 1; next }
+        /^user::/ { owner = 1; next }
+        /^(user|group|other):/ { perm = ($4 != "") ? $4 : $3; if (perm !~ /^---/) bad = 1 }
+        END { exit !(acl && owner && !bad) }'
+      ;;
+    "$2"[[:space:].]*) ;;
+    *) false ;;
+  esac || { echo "中止：$1 を本人だけが使えることを確認できません（期待する権限：$2。ACL がある場合は、その設定も確認してください）" >&2; false; }
+}
+```
+
+次のコマンドで取り出します。Linux で `ls -ld` の権限の末尾に `+` が付くフォルダでは、確認に `getfacl`（Ubuntu や Debian では `acl` パッケージ）を使います。
 
 ```bash
 # 鍵（.webui_secret_key）と会話データが入るため、コピーする前にGitの対象から外す。後述の5で行う .gitignore への追加は、このフォルダを保護しない
@@ -821,13 +847,13 @@ printf '\n/webui-private/\n' >> .gitignore
   [ -d ./webui-private ] && [ ! -L ./webui-private ] &&
   chmod 700 ./webui-private &&
   [ ! -e ./webui-private/webui-data ] &&
+  is_private ./webui-private 'drwx------' &&
   docker cp "open-webui:${data_dir:?先にDATA_DIRを取得してください}/." ./webui-private/webui-data &&
-  case "$(ls -ld ./webui-private)" in drwx------[[:space:].@]*) ;; *) echo "中止：./webui-private の権限が700ではありません" >&2; false ;; esac &&
   ls -ld ./webui-private ./webui-private/webui-data/.webui_secret_key &&
   echo "会話データを取り出しました"
 ```
 
-「会話データを取り出しました」と表示され、`./webui-private` が `drwx------`（700）であることを確認してから、次へ進んでください。
+「会話データを取り出しました」と表示され、`./webui-private` が `drwx------`（700）であることを確認してから、次へ進んでください。Linux で末尾に `+` が付いていても、完了の表示が出ていれば、ほかの利用者の権限が実際には効かないことを確認済みなので、問題ありません。
 
 2で `$data_dir` の中の場所（例：`$data_dir/uploads`）も表示された場合は、その部分だけが別の場所に保存されています。引き継がないと、会話は表示されても、以前の添付ファイルなどを開けない場合があります。表示された行ごとに、次のとおりマウントを足します。`uploads` の部分は、表示された場所に合わせて替えます。
 
@@ -852,21 +878,22 @@ printf '\n/webui-private/\n' >> .gitignore
    ```bash
    # 認証ファイルは秘密なので、先にGitの対象から外し、本人だけが入れる専用フォルダ（権限700）へ取り出す
    # 同じ名前のファイルがすでにあれば、上書きせずに止まる
+   # is_private は、上の「行がない」場合の手順で定義した関数。まだなら、先に同じターミナルで定義する
    printf '\n/secrets/\n' >> .gitignore
    (umask 077 && mkdir -p ./secrets) &&
      [ -d ./secrets ] && [ ! -L ./secrets ] &&
      chmod 700 ./secrets &&
-     case "$(ls -ld ./secrets)" in drwx------[[:space:].@]*) ;; *) echo "中止：./secrets の権限が700ではありません" >&2; false ;; esac &&
+     is_private ./secrets 'drwx------' &&
      [ ! -e ./secrets/gcs-credentials.json ] &&
      docker cp -L "open-webui:${gcs_file:?先に3で認証ファイルの場所を調べてください}" ./secrets/gcs-credentials.json &&
      chmod 600 ./secrets/gcs-credentials.json &&
      [ -s ./secrets/gcs-credentials.json ] &&
-     case "$(ls -ld ./secrets/gcs-credentials.json)" in -rw-------[[:space:].@]*) ;; *) echo "中止：認証ファイルの権限が600ではありません" >&2; false ;; esac &&
+     is_private ./secrets/gcs-credentials.json '-rw-------' &&
      ls -ld ./secrets ./secrets/gcs-credentials.json &&
      echo "認証ファイルを取り出しました"
    ```
 
-   「認証ファイルを取り出しました」と表示され、`./secrets` が `drwx------`（700）、`./secrets/gcs-credentials.json` が `-rw-------`（600）であることを確認してから、マウントと起動へ進んでください。表示されない場合や権限が異なる場合は、起動に進まないでください。ファイルがないまま起動すると、同じ名前の空のフォルダが作られ、添付ファイルの保存先に接続できません
+   「認証ファイルを取り出しました」と表示され、`./secrets` が `drwx------`（700）、`./secrets/gcs-credentials.json` が `-rw-------`（600）であることを確認してから、マウントと起動へ進んでください。Linux で末尾に `+` が付いていても、完了の表示が出ていれば、ほかの利用者の権限が実際には効かないことを確認済みなので、問題ありません。表示されない場合や権限が異なる場合は、起動に進まないでください。ファイルがないまま起動すると、同じ名前の空のフォルダが作られ、添付ファイルの保存先に接続できません
 6. `MILVUS_SERVER_PEM_PATH`、`ELASTICSEARCH_CA_CERTS`、`ORACLE_WALLET_DIR` のように、値がコンテナ内のファイルやフォルダの場所を指す変数も、変数を渡すだけではファイルが引き継がれません。場所が `DATA_DIR` の外なら、5と同じように、**古いコンテナを消す前に**Gitの対象から外したうえで取り出し、同じ場所へ読み取り専用でマウントします（変数の値のパスは変えません）。場所が `DATA_DIR` の中なら会話データと一緒に引き継がれるため取り出しは不要ですが、元の `DATA_DIR` が `/app/backend/data` 以外だった場合は、5の `GOOGLE_APPLICATION_CREDENTIALS` と同様に、変数の値を `/app/backend/data` 配下の対応するパスへ書き換えます
 
 `docker cp` や SQLite の移行を行った場合は、新しいコンテナを起動する**前に**（同じCompose構成から起動すると、古いコンテナは自動で作り直されて元のデータや `-wal` ファイルが失われるため）、次を確認します。
