@@ -374,6 +374,15 @@ private fun syncDirectory(dir: File) {
     }
 }
 
+// モデルの置き場所を用意する。親フォルダ（filesDir など）は、すでにあるものを使うこと。
+// syncDirectory(modelDir) が確定させるのは中身だけで、modelDir 自体が残るかどうかは親フォルダの側で決まる。
+// 前回、作った直後に電源が切れた可能性もあるため、すでにある場合も親を書き出す。
+private fun ensureModelDir(modelDir: File) {
+    val parent = modelDir.absoluteFile.parentFile ?: throw IOException("model directory has no parent")
+    if (!modelDir.isDirectory && !modelDir.mkdir()) throw IOException("cannot create model directory")
+    syncDirectory(parent)
+}
+
 private fun writeInstalled(modelDir: File, installed: InstalledModel) {
     val temp = File(modelDir, "$RECORD_NAME.tmp")
     FileOutputStream(temp).use { out ->
@@ -406,6 +415,7 @@ private fun isRollback(modelDir: File, manifest: ModelManifest): Boolean {
 }
 
 // manifest は verifySignature が true になった後で解析したものを渡すこと。
+// modelDir はなければ作るが、その親フォルダは、すでにあるもの（filesDir など）にすること。
 // downloaded は modelDir と同じ内部ストレージに置く。別の場所からは一括で移動できないため（API 26以上）。
 fun installModel(
     downloaded: File,
@@ -440,6 +450,7 @@ fun installModel(
             if (isRollback(modelDir, manifest)) {
                 false
             } else {
+                ensureModelDir(modelDir)
                 // モデルを置いてから、最後に記録を置き換える。切り替わるのは、記録を置き換えた瞬間だけ。
                 // 途中で終了しても、記録は前のモデルを指したままなので、前のモデルを使い続けられる。
                 val placed = File(modelDir, next.fileName)
@@ -635,7 +646,7 @@ flowchart TD
     R -->|"外部への送信"| Tri{"危険な3条件がそろうか"}
     Tri -->|"はい"| Deny
     Tri -->|"いいえ"| Ask
-    Ask -->|"承認"| Lock{"実行直前もロック解除済みか"}
+    Ask -->|"承認"| Lock{"実行直前も同じ画面で、ロック解除済みか"}
     Lock -->|"はい"| Run
     Lock -->|"いいえ"| Deny
     Ask -->|"取消"| Deny
@@ -646,9 +657,9 @@ flowchart TD
 - 「許可リスト」：この画面で使ってよいツールの一覧です
 - 「危険な3条件」：非公開データと外部コンテンツが同じセッションにあり、外部送信する状態です
 - 「利用者に確認」：内容を見せて承認を求めます
-- 「実行直前もロック解除済みか」：確認画面の表示中や承認後に画面がロックされた場合、実行を中止（拒否）します
+- 「実行直前も同じ画面で、ロック解除済みか」：確認画面の表示中や承認後に、端末がロックされた場合や、利用者が別の画面へ移った場合、実行を中止（拒否）します
 
-図では確認前のロック判定を省略していますが、次の `decide` 関数では確認画面を出す前にもロック中の変更と送信を拒否します。`Decision.Confirm` で利用者が承認したあとも、実行直前に端末がロック解除済みかを再確認し、ロックされていれば実行を中止してください。
+図では確認前のロック判定を省略していますが、次の `decide` 関数では確認画面を出す前にもロック中の変更と送信を拒否します。`Decision.Confirm` で利用者が承認したあとも、実行直前に `runIfStillAllowed` で、端末がロック解除済みかと、今の画面を再確認します。ロックされているか、確認したときと違う画面なら、実行を中止してください。移った先の画面で同じツールが使える場合も、前の承認は引き継ぎません。続けるには、今の画面で `decide` からやり直し、もう一度承認を得ます。
 
 この例は、3条件がそろう送信を拒否する厳しめの方針です。業務上必要な場合は、全内容を表示した確認に置き換える方法もあります。
 
@@ -718,9 +729,20 @@ fun decide(
     }
 }
 
-// 確認画面の表示中や承認後に端末がロックされる場合があるため、
-// Decision.Confirm の承認後も実行直前にロック解除状態を再確認する。
-fun runIfStillUnlocked(isUnlocked: () -> Boolean, action: () -> Unit): Boolean {
+// 確認画面の表示中や承認後に、端末がロックされたり、別の画面へ移ったりする場合があるため、
+// Decision.Confirm の承認後も、実行直前に画面とロック解除状態を再確認する。
+// false なら実行していない。続けるには、decide からやり直して、もう一度承認を得る。
+fun runIfStillAllowed(
+    confirmedScreen: String,     // decide に渡した画面
+    tool: String,                // decide に渡したツール
+    currentScreen: () -> String, // アプリが今表示している画面。確認画面ではなく、その下の画面を返す
+    isUnlocked: () -> Boolean,
+    action: () -> Unit,
+): Boolean {
+    val screen = currentScreen()
+    // 移った先で同じツールが使えても、承認したときとは状況が違うため、実行しない。
+    if (screen != confirmedScreen) return false
+    if (tool !in screenTools[screen].orEmpty()) return false
     if (!isUnlocked()) return false
     action()
     return true
