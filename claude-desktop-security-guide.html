@@ -2124,7 +2124,8 @@ apt-cache policy claude-desktop
                         次の例は、ファイル操作サーバーの範囲を1つのフォルダに絞るためのものです。そのままでは使えないため、次の2か所を自分の値に置き換えてください。<code
                             >VERSION</code
                         >
-                        は確認した版番号に、末尾の
+                        は確認した版番号（<code>--confine-roots</code> が使える 2.2.0
+                        以降）に、末尾の
                         <code>/ABSOLUTE/PATH/TO/claude-work</code>
                         は自分の作業専用フォルダの絶対パスにします。JSON
                         はコメントを書くと読み込めないため、説明は表にまとめます。
@@ -2140,6 +2141,7 @@ apt-cache policy claude-desktop
       &quot;args&quot;: [
         &quot;-y&quot;,
         &quot;@modelcontextprotocol/server-filesystem@VERSION&quot;,
+        &quot;--confine-roots&quot;,
         &quot;/ABSOLUTE/PATH/TO/claude-work&quot;
       ]
     }
@@ -2166,6 +2168,7 @@ apt-cache policy claude-desktop
         &quot;npx&quot;,
         &quot;-y&quot;,
         &quot;@modelcontextprotocol/server-filesystem@VERSION&quot;,
+        &quot;--confine-roots&quot;,
         &quot;C:\\ABSOLUTE\\PATH\\TO\\claude-work&quot;
       ]
     }
@@ -2214,6 +2217,15 @@ apt-cache policy claude-desktop
                                     <td>版の固定</td>
                                     <td>
                                         新しい版に悪意のある変更が混ざっても、自動で取り込まないため
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td><code>--confine-roots</code></td>
+                                    <td>許可する範囲を、末尾のパスの中に固定する</td>
+                                    <td>
+                                        MCP
+                                        の「Roots」（アプリがサーバーに作業フォルダを伝える仕組み）が使われると、指定がない場合は、末尾のパスがアプリから届いたフォルダに置き換わるため
+                                        <a class="ref" href="#src-34" aria-label="出典S34">S34</a>
                                     </td>
                                 </tr>
                                 <tr>
@@ -2568,6 +2580,13 @@ apt-cache policy claude-desktop
                                                     控えておいた制限が今も効いている（例：禁止した操作を試すと、拒否される）。
                                                 </li>
                                             </ul>
+                                        </li>
+                                        <li>
+                                            Desktop から SSH
+                                            で接続するセッションは、接続先の設定を読む。接続先の管理設定にも、同じ項目（<code
+                                                >&quot;disableRemoteControl&quot;: true</code
+                                            >）が必要
+                                            <a class="ref" href="#src-49" aria-label="出典S49">S49</a>。
                                         </li>
                                     </ul>
                                 </li>
@@ -3697,6 +3716,19 @@ Get-ItemProperty -Path $key
                                 >
                                 <p class="host">code.claude.com</p>
                                 <p class="url">https://code.claude.com/docs/en/server-managed-settings</p>
+                            </div>
+                        </li>
+                        <li id="src-49">
+                            <span class="badge">S49</span>
+                            <div>
+                                <a
+                                    href="https://code.claude.com/docs/en/settings-reference"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    >Claude Code の設定項目一覧（2027年1月1日閲覧）</a
+                                >
+                                <p class="host">code.claude.com</p>
+                                <p class="url">https://code.claude.com/docs/en/settings-reference</p>
                             </div>
                         </li>
                     </ol>
