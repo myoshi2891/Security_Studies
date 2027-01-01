@@ -196,6 +196,12 @@ git config --get-all credential.helper | grep -q manager || git config --global 
 # 最後の空の値より後ろに manager がない場合だけ、このリポジトリの設定にも追加する
 git config --get-all credential.helper | awk '/^$/ {ok=0} /manager/ {ok=1} END {exit !ok}' || git config --local --add credential.helper manager
 
+# URL別の設定に空の値がある場合も、そのURLでは、それより前に読まれた manager が取り消される。上の2つのコマンドは credential.helper しか調べないため、これを見つけられない
+# github.com で使われるヘルパーを読み込み順に調べ、最後の空の値より後ろに1つもない場合だけ、同じURLに manager を追加する
+# gh auth setup-git は、空の値のすぐ後ろに gh のヘルパーを設定する。この場合は gh が使われるため、何も追加されない
+# 最初の確認で、ほかのURLにも空の値が表示された場合は、2か所のURLをそのURLに替えて、もう一度実行する
+git config --get-regexp '^credential\.(https://github\.com\.)?helper$' | awk 'NF==1 {ok=0; next} {ok=1} END {exit !ok}' || git config --local --add credential.https://github.com.helper manager
+
 # Linuxの場合のみ：GCMには既定の保存先がないため、安全な保存先を明示的に設定する（例：Secret Service）
 # git config --global credential.credentialStore secretservice
 
@@ -260,13 +266,25 @@ GitHubは、可能な場合は従来型（classic）ではなく、細粒度の�
 
 GitHub CLI（`gh`）は2.108.0で、ブラウザ経由の新規ログインが期限付きトークンになりました [S4]。以前からログインしている場合は、入り直さないと切り替わりません。
 
+入り直す前に、`gh` を更新してください。`gh auth logout` がGitHub上のトークンも失効させるのは、2.106.0以降だけです [S38] [S39]。それより古い版は端末の認証情報を消すだけなので、トークンはGitHub上で有効なまま残ります。
+
 ```bash
-# 古い非期限トークンを手放す
+# 2.108.0以上であることを確認する。古い場合は、ログアウトより先に更新する（例：brew upgrade gh）
+gh --version
+
+# 古い非期限トークンを失効させ、端末からも消す。警告もエラーも出ずに終われば、失効している
 gh auth logout
 
 # 新しく期限付きトークンでログインする
 gh auth login
 ```
+
+`gh auth logout` で失効するのは、`gh` がブラウザ経由のログインで受け取ったトークンだけです。ほかの種類のトークンは、「失効していない」という警告が出て、端末から消えるだけです [S38]。次の場合は、新しくログインする前に、GitHubの画面で失効させ、一覧から消えたことを確認してください。
+
+| 場合 | 失効させる場所 |
+|---|---|
+| 古い版の `gh` でログアウトした | **Settings → Applications → Authorized OAuth Apps** で、GitHub CLI を **Revoke** する [S40]。ほかの端末の `gh` も、入り直しが必要になることがある |
+| 個人アクセストークンを貼り付けてログインしていた | **Settings → Developer settings → Personal access tokens** で、そのトークンを削除する |
 
 スクリプトでトークンが必要な場合は、値を保存せず、使うたびに `gh auth token` を呼びます。自動更新されるのは `gh` が管理する側のトークンだけだからです [S4]。
 
@@ -454,7 +472,7 @@ elif [ -e "$hooks_dir/pre-commit" ] || [ "$wt_count" -gt 1 ]; then
     config_scope="--worktree"
     new_dir="$(cd "$(git rev-parse --git-dir)" && pwd)/hooks-gitleaks"
   elif [ "$wt_count" -gt 1 ]; then
-    echo "中止：複数のworktreeがあり、worktree単位の設定が無効です。他のworktreeへ影響させずに設定するには、先に共有設定に core.worktree がないか確認し、必要な値があればメインworktreeの設定（config.worktree）へ移してから git config extensions.worktreeConfig true を有効にし、各worktreeのパス（git worktree list など）を確認したうえでやり直してください" >&2
+    echo "中止：複数のworktreeがあり、worktree単位の設定が無効です。他のworktreeへ影響させずに設定するには、先に共有設定に core.worktree や core.bare=true がないか確認し、あればメインworktreeの設定（config.worktree）へ移してから git config extensions.worktreeConfig true を有効にし（bareリポジトリの手順は、このコードの下にあります）、各worktreeのパス（git worktree list など）を確認したうえでやり直してください" >&2
   else
     config_scope="--local"
     new_dir="$(cd "$(git rev-parse --git-common-dir)" && pwd)/hooks-gitleaks"
@@ -506,6 +524,27 @@ fi
 - 次の内容と同じなら、設定は済んでいます。何もする必要はありません。
 - 違っていて、置き場所が `hooks-gitleaks` でない場合は、前回の設定が途中で止まっています。`hooks-gitleaks` を別の名前に変えてから、上のコマンドをもう一度実行します。
 - 違っていて、置き場所が `hooks-gitleaks` の場合は、設定後に中身が変更されています。控えを取ってから、必要な検査をその `pre-commit` にまとめます。
+
+**bareリポジトリ**（作業フォルダを持たないリポジトリ）にworktreeを追加して使っている場合は、`extensions.worktreeConfig` を有効にするだけでは足りません。共有設定に残った `core.bare=true` が全worktreeに効き、`git status` などが `this operation must be run in a work tree` というエラーで止まるためです。次のように、`core.bare` をリポジトリ本体専用の設定へ移します [S41]。
+
+```bash
+# どのworktreeから実行してもよい。共有設定があるフォルダ（bareリポジトリでは、リポジトリ本体）を調べる
+common_dir="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
+
+# 共有設定に core.bare=true がある場合だけ、本体専用の設定へ移す。本体は bare のままで、今後追加するworktreeにも影響しない
+if [ "$(git config --file "$common_dir/config" --type=bool --get core.bare)" = "true" ]; then
+  git config --file "$common_dir/config.worktree" core.bare true &&
+    git config --file "$common_dir/config" extensions.worktreeConfig true &&
+    git config --file "$common_dir/config" --unset core.bare
+fi
+
+# 本体だけが false、ほかのworktreeがすべて true になることを確かめる
+git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r wt; do
+  echo "$(git -C "$wt" rev-parse --is-inside-work-tree)  $wt"
+done
+```
+
+表示が期待どおりになったら、次へは進まず、フックを設定したいworktreeのフォルダで、フックの置き場所を調べる手順からやり直します。中止されたときに表示されたフォルダは全worktreeの共有の置き場なので、そこには保存しないでください。
 
 次の内容を、最後に表示されたフォルダに `pre-commit` という名前で保存します。元のフックと `gitleaks` の両方が成功した場合だけ、コミットできます。
 
@@ -943,7 +982,7 @@ flowchart TD
 |---|---|---|
 | タグ指定 | 固定されない | 信頼できる作者に限る |
 | コミットSHAで固定 | 指定したAction | 中で呼ばれる依存までは固定できない場合がある |
-| ロックファイル | 間接的な依存も含む | 2026年10月28日に一般提供 [S21] |
+| ロックファイル | 間接的な依存も含む。ただし、再利用可能ワークフローの呼び出しは対象外 [S23] | 2026年10月28日に一般提供 [S21] |
 
 ```bash
 # GitHub公式の拡張を導入する
@@ -956,8 +995,9 @@ gh actions-lock
 gh actions-lock --verify
 ```
 
-重要な注意点は次の3つです。
+重要な注意点は次の4つです。
 
+- 再利用可能ワークフロー（別のワークフローを部品として呼び出す仕組み）の呼び出し（`jobs.<job_id>.uses`）は、ロックファイルでは固定されません。タグではなく、完全なコミットSHAで指定してください。呼び出し先が使うActionは、呼び出し先のリポジトリのロックファイルで固定されるため、そちらに導入されているかも確認します [S23]
 - ロックは「中身が変わらないこと」を保証し、「安全であること」は判断しません [S22]
 - ロックファイルは手で編集しないでください [S23]
 - 「ロックファイル必須」の強制は、プランと公開状態で適用範囲が異なります。実地検証の記事では、Freeの非公開リポジトリは強制されないと報告されています [S24]
@@ -1181,6 +1221,10 @@ Redisの事例では、公開リポジトリ側の悪意あるワークフロー
 | S35 | Vercelのセキュリティ設定 | https://vercel.com/docs/project-configuration/security-settings |
 | S36 | ルールセットで使える規則（2026年12月31日閲覧） | https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets |
 | S37 | リポジトリのGitHub Actions設定：非公開リポジトリのフォーク（2026年12月31日閲覧） | https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository |
+| S38 | GitHub CLI：`gh auth logout`（2027年1月1日閲覧） | https://cli.github.com/manual/gh_auth_logout |
+| S39 | GitHub CLI 2.106.0の変更点（2027年1月1日閲覧） | https://github.com/cli/cli/releases/tag/v2.106.0 |
+| S40 | 許可したOAuthアプリの確認と取り消し（2027年1月1日閲覧） | https://docs.github.com/en/apps/oauth-apps/using-oauth-apps/reviewing-your-authorized-applications-oauth |
+| S41 | Git公式：git-worktree の CONFIGURATION FILE（2027年1月1日閲覧） | https://git-scm.com/docs/git-worktree |
 
 ### 調査機関・報道・事例報告
 
