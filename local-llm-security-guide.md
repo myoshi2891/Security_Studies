@@ -717,7 +717,7 @@ gcs_file="$(owui_settings gcs_file)" && echo "$gcs_file"
 #    実行中の鍵を取得できない場合や内容が一致しない場合は、コピーも古いコンテナの停止も行わず中止する
 #    鍵の値は画面にも、ホスト側のコマンド履歴にも残らない
 #    準備できた場合だけ、続けて古いコンテナを止める。同じデータを2つのコンテナで同時に使わないため
-docker exec -i open-webui sh -s "${data_dir:?先にDATA_DIRを取得してください}" <<'SH' && echo "鍵の準備ができました" && docker stop open-webui
+docker exec -i open-webui sh -s "${data_dir:?先にDATA_DIRを取得してください}" <<'SH' && docker stop open-webui && echo "鍵の準備と古いコンテナの停止が完了しました"
   set -eu       # 途中で1つでも失敗したら、そこで終わる
   umask 077
   data_dir="$1"
@@ -779,7 +779,7 @@ if next(iter(keys)) != file_key:
 SH
 ```
 
-4で「鍵の準備ができました」と表示されない場合、古いコンテナは止まらず、動き続けます。先へ進まずに、鍵の場所、実行中の鍵との一致、鍵ファイルの権限を変更できるかを確認してください。
+4で「鍵の準備と古いコンテナの停止が完了しました」と表示されない場合、鍵の準備または古いコンテナの停止に失敗しています（古いコンテナが動いたままになっている場合があります）。古いコンテナが停止する前にデータのコピーや移行へ進まず、移行を中止して、鍵の場所、実行中の鍵との一致、鍵ファイルの権限を変更できるか、および古いコンテナが停止しているかを確認してください。
 
 次に、2の表示に合わせて `compose.yaml` を直します。まず、先頭の場所が `$data_dir` と同じ行を見ます。その行がない場合は、SQLiteファイルの保全より先に、ここで既存の `DATA_DIR` の中身（鍵と会話データ）を `./webui-data` へ取り出してください（先に `./webui-data` を作ってしまうと、この `docker cp` がスキップされて鍵と会話データがコピーされません）。
 
@@ -807,18 +807,26 @@ SH
 2. 元のコンテナの設定（`docker run` のコマンドや以前の `compose.yaml` など）にある値を、ホスト側の環境変数（または `.gitignore` で除外した `.env`）に、変えずに入れます。そこにない変数は、コンテナ内の `/app/.env` にあります。このファイルは新しいコンテナに引き継がれないため、古いコンテナを消す前に値を写します
 3. データベース、S3互換ストレージ、ベクトルデータベースが別のコンテナで動いている場合は、`webui` をそのコンテナと同じネットワークにも参加させます
 4. `DATABASE_URL` の値が `sqlite:` で始まる場合は、外部のデータベースではなく、コンテナ内のファイルを指します。古いコンテナを止め（4の停止後）、上の手順で既存の `DATA_DIR` の中身を `./webui-data` などへ取り出したあとで、実際のSQLiteファイルが `DATA_DIR` の外や古いコンテナの書き込みレイヤーにある場合も含め、現在の場所から新しいサービスで `/app/backend/data` にマウントするデータディレクトリ（`./webui-data` など）へSQLiteファイルを保全します。SQLite が WAL モードのときはコミット済みの会話が同名の `-wal` ファイルに残っている場合があるため、**データベース本体と同名の `-wal` ファイル（例：`webui.db` と `webui.db-wal`）をあわせて移行するか、SQLite のバックアップ API（`sqlite3` コマンドの `.backup` や Python の `sqlite3.Connection.backup()`）で整合性のある単一コピーを作成してください**。そのうえで、新しいコンテナでの場所（`/app/backend/data` の下）に合わせて `DATABASE_URL` のパスを直します
-5. `GOOGLE_APPLICATION_CREDENTIALS` が表示された場合、その値はGoogle Cloudの認証ファイル（JSON）の場所です。変数を渡すだけでは、ファイルは引き継がれません。3で表示された場所が `DATA_DIR` の外なら、**古いコンテナを消す前に**次のコマンドで取り出し、`webui` の `volumes` に `- ./gcs-credentials.json:表示された場所:ro` を足して、同じ場所へ読み取り専用でマウントします。`DATA_DIR` の中なら会話データと一緒に引き継がれるので、取り出しは不要です。ただし、元の `DATA_DIR` が `/app/backend/data` 以外なら、変数の値を新しい場所に直します
+5. `GOOGLE_APPLICATION_CREDENTIALS` が表示された場合、その値はGoogle Cloudの認証ファイル（JSON）の場所です。変数を渡すだけでは、ファイルは引き継がれません。3で表示された場所が `DATA_DIR` の外なら、**古いコンテナを消す前に**次のコマンドで取り出し、`webui` の `volumes` に `- ./secrets/gcs-credentials.json:表示された場所:ro` を足して、同じ場所へ読み取り専用でマウントします。`DATA_DIR` の中なら会話データと一緒に引き継がれるので、取り出しは不要です。ただし、元の `DATA_DIR` が `/app/backend/data` 以外なら、変数の値を新しい場所に直します
 
    ```bash
-   # 認証ファイルは秘密なので、先にGitの対象から外し、取り出した後は本人だけが読める権限にする
+   # 認証ファイルは秘密なので、先にGitの対象から外し、本人だけが入れる専用フォルダ（権限700）へ取り出す
    # 同じ名前のファイルがすでにあれば、上書きせずに止まる
-   printf '\n/gcs-credentials.json\n' >> .gitignore
-   [ ! -e ./gcs-credentials.json ] &&
-     docker cp -L "open-webui:${gcs_file:?先に3で認証ファイルの場所を調べてください}" ./gcs-credentials.json &&
-     chmod 600 ./gcs-credentials.json && [ -s ./gcs-credentials.json ] && echo "認証ファイルを取り出しました"
+   printf '\n/secrets/\n' >> .gitignore
+   (umask 077 && mkdir -p ./secrets) &&
+     [ -d ./secrets ] && [ ! -L ./secrets ] &&
+     chmod 700 ./secrets &&
+     case "$(ls -ld ./secrets)" in drwx------[[:space:].@]*) ;; *) echo "中止：./secrets の権限が700ではありません" >&2; false ;; esac &&
+     [ ! -e ./secrets/gcs-credentials.json ] &&
+     docker cp -L "open-webui:${gcs_file:?先に3で認証ファイルの場所を調べてください}" ./secrets/gcs-credentials.json &&
+     chmod 600 ./secrets/gcs-credentials.json &&
+     [ -s ./secrets/gcs-credentials.json ] &&
+     case "$(ls -ld ./secrets/gcs-credentials.json)" in -rw-------[[:space:].@]*) ;; *) echo "中止：認証ファイルの権限が600ではありません" >&2; false ;; esac &&
+     ls -ld ./secrets ./secrets/gcs-credentials.json &&
+     echo "認証ファイルを取り出しました"
    ```
 
-   「認証ファイルを取り出しました」と表示されない場合は、起動に進まないでください。ファイルがないまま起動すると、同じ名前の空のフォルダが作られ、添付ファイルの保存先に接続できません
+   「認証ファイルを取り出しました」と表示され、`./secrets` が `drwx------`（700）、`./secrets/gcs-credentials.json` が `-rw-------`（600）であることを確認してから、マウントと起動へ進んでください。表示されない場合や権限が異なる場合は、起動に進まないでください。ファイルがないまま起動すると、同じ名前の空のフォルダが作られ、添付ファイルの保存先に接続できません
 6. `MILVUS_SERVER_PEM_PATH`、`ELASTICSEARCH_CA_CERTS`、`ORACLE_WALLET_DIR` のように、値がコンテナ内のファイルやフォルダの場所を指す変数も、変数を渡すだけではファイルが引き継がれません。場所が `DATA_DIR` の外なら、5と同じように、**古いコンテナを消す前に**Gitの対象から外したうえで取り出し、同じ場所へ読み取り専用でマウントします（変数の値のパスは変えません）。場所が `DATA_DIR` の中なら会話データと一緒に引き継がれるため取り出しは不要ですが、元の `DATA_DIR` が `/app/backend/data` 以外だった場合は、5の `GOOGLE_APPLICATION_CREDENTIALS` と同様に、変数の値を `/app/backend/data` 配下の対応するパスへ書き換えます
 
 `docker cp` や SQLite の移行を行った場合は、新しいコンテナを起動する**前に**（同じCompose構成から起動すると、古いコンテナは自動で作り直されて元のデータや `-wal` ファイルが失われるため）、次を確認します。
