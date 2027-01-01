@@ -787,7 +787,7 @@ SH
 |---|---|
 | 種類が `volume` | 末尾の `webui: {}` を `webui: {external: true, name: 表示されたボリューム名}` に替える |
 | 種類が `bind` | `webui:/app/backend/data` を `表示されたホスト側の場所:/app/backend/data` に替える |
-| 行がない | データはコンテナの中だけにあり、コンテナを消すと失われる。`[ ! -e ./webui-data ] && docker cp "open-webui:$data_dir/." ./webui-data` で、中身だけを新しいフォルダに取り出し（`./webui-data` がすでにあると何も起きないので、別の名前に変えてからやり直す）、`webui:/app/backend/data` を `./webui-data:/app/backend/data` に替える（新しいサービスでは `/app/backend/data` にマウントする） |
+| 行がない | データはコンテナの中だけにあり、コンテナを消すと失われる。`./webui-data/` には鍵（`.webui_secret_key`）と会話データが入るため、Gitリポジトリ内で作業する場合はコピーする前に `printf '\n/webui-data/\n' >> .gitignore` でGitの対象から外すか、リポジトリ外のフォルダへ取り出す（後述の5で行うGCS認証ファイルの `.gitignore` 追加は `./webui-data/` を保護しない）。そのうえで `[ ! -e ./webui-data ] && docker cp "open-webui:$data_dir/." ./webui-data` で中身だけを新しいフォルダに取り出し（`./webui-data` がすでにあると何も起きないので、別の名前に変えてからやり直す）、`webui:/app/backend/data` を `./webui-data:/app/backend/data`（リポジトリ外へ取り出した場合はその場所）に替える（新しいサービスでは `/app/backend/data` にマウントする） |
 
 2で `$data_dir` の中の場所（例：`$data_dir/uploads`）も表示された場合は、その部分だけが別の場所に保存されています。引き継がないと、会話は表示されても、以前の添付ファイルなどを開けない場合があります。表示された行ごとに、次のとおりマウントを足します。`uploads` の部分は、表示された場所に合わせて替えます。
 
@@ -819,7 +819,7 @@ SH
    ```
 
    「認証ファイルを取り出しました」と表示されない場合は、起動に進まないでください。ファイルがないまま起動すると、同じ名前の空のフォルダが作られ、添付ファイルの保存先に接続できません
-6. `MILVUS_SERVER_PEM_PATH`、`ELASTICSEARCH_CA_CERTS`、`ORACLE_WALLET_DIR` のように、値がコンテナ内のファイルやフォルダの場所を指す変数も、変数を渡すだけではファイルが引き継がれません。場所が `DATA_DIR` の外なら、5と同じように、**古いコンテナを消す前に**取り出してGitの対象から外し、同じ場所へ読み取り専用でマウントします
+6. `MILVUS_SERVER_PEM_PATH`、`ELASTICSEARCH_CA_CERTS`、`ORACLE_WALLET_DIR` のように、値がコンテナ内のファイルやフォルダの場所を指す変数も、変数を渡すだけではファイルが引き継がれません。場所が `DATA_DIR` の外なら、5と同じように、**古いコンテナを消す前に**Gitの対象から外したうえで取り出し、同じ場所へ読み取り専用でマウントします（変数の値のパスは変えません）。場所が `DATA_DIR` の中なら会話データと一緒に引き継がれるため取り出しは不要ですが、元の `DATA_DIR` が `/app/backend/data` 以外だった場合は、5の `GOOGLE_APPLICATION_CREDENTIALS` と同様に、変数の値を `/app/backend/data` 配下の対応するパスへ書き換えます
 
 `docker cp` や SQLite の移行を行った場合は、新しいコンテナを起動する**前に**（同じCompose構成から起動すると、古いコンテナは自動で作り直されて元のデータや `-wal` ファイルが失われるため）、次を確認します。
 
