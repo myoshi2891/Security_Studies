@@ -247,7 +247,9 @@ flowchart TD
     V -->|"いいえ"| NG
     V -->|"はい"| H{"サイズとハッシュは一致するか"}
     H -->|"いいえ"| NG
-    H -->|"はい"| MV["正式な場所へ一括で移動"]
+    H -->|"はい"| V2{"記録を読み直しても、版は後退していないか"}
+    V2 -->|"いいえ"| NG
+    V2 -->|"はい"| MV["モデルを置き、最後に記録を一括で置き換える"]
     MV --> LOAD["推論エンジンで読み込む"]
 ```
 
@@ -256,7 +258,8 @@ flowchart TD
 - 「一時ファイル」：検証前のファイルを本番の場所に置かないためです
 - 「マニフェスト」：モデルID、版、サイズ、ハッシュを書いた小さな一覧です
 - 「モデルID」：正しく署名された、別の用途のモデルに差し替えられることを防ぎます
-- 「一括で移動」：書きかけのファイルが使われることを防ぎます
+- 「記録を読み直しても」：確認している間に、同時に走った別の導入が版を進めた場合に、古い版で上書きすることを防ぎます
+- 「最後に記録を一括で置き換える」：書きかけのファイルが使われたり、モデルと版の記録が食い違ったりすることを防ぎます
 
 ### 3-3. 配信側で署名する
 
@@ -281,14 +284,18 @@ openssl dgst -sha256 -sign model_signing.key -out manifest.sig manifest.json
 
 ```kotlin
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.Signature
 import java.security.SignatureException
 import java.security.spec.X509EncodedKeySpec
+import java.util.Properties
 
 data class ModelManifest(
     val modelId: String,
@@ -329,44 +336,103 @@ fun sha256Hex(file: File): String {
     return digest.digest().joinToString("") { "%02x".format(it) }
 }
 
+// 導入済みモデルの記録。版とファイル名を1つのファイルに書き、片方だけが新しくなる状態を作らない。
+data class InstalledModel(val version: Long, val fileName: String)
+
+private const val RECORD_NAME = "installed.properties"
+
+// 版の確認から記録の更新までを、アプリ内で1件ずつ行うためのロック。
+private val installLock = Any()
+
+// 記録がなければ未導入（null）。記録があるのに読めない場合は、例外にして導入を止める。
+// 「未導入」とみなすと、古い版への差し戻しを許してしまうため。
+fun readInstalled(modelDir: File): InstalledModel? {
+    val record = File(modelDir, RECORD_NAME)
+    if (!record.exists()) return null
+    val props = Properties().apply { record.inputStream().use { load(it) } }
+    val version = props.getProperty("version")?.toLongOrNull()
+    val fileName = props.getProperty("fileName")
+    if (version == null || fileName.isNullOrBlank()) throw IOException("broken install record")
+    return InstalledModel(version, fileName)
+}
+
+private fun writeInstalled(modelDir: File, installed: InstalledModel) {
+    val temp = File(modelDir, "$RECORD_NAME.tmp")
+    FileOutputStream(temp).use { out ->
+        Properties().apply {
+            setProperty("version", installed.version.toString())
+            setProperty("fileName", installed.fileName)
+        }.store(out, null)
+        out.fd.sync() // 電源が切れても中身が欠けないよう、置き換える前に書き出す
+    }
+    Files.move(temp.toPath(), File(modelDir, RECORD_NAME).toPath(), StandardCopyOption.ATOMIC_MOVE)
+}
+
+// 脆弱性のあった古い版に戻される攻撃を防ぐ。
+private fun isRollback(modelDir: File, manifest: ModelManifest): Boolean {
+    val installed = readInstalled(modelDir) ?: return false
+    return manifest.version < installed.version
+}
+
 // manifest は verifySignature が true になった後で解析したものを渡すこと。
+// downloaded は modelDir と同じ内部ストレージに置く。別の場所からは一括で移動できないため（API 26以上）。
 fun installModel(
     downloaded: File,
-    target: File,
+    modelDir: File,
     manifest: ModelManifest,
     expectedModelId: String,
-    installedVersion: Long,
 ): Boolean {
-    val accepted = try {
-        // 正しく署名された別用途のモデルへの差し替えを防ぐ
-        manifest.modelId == expectedModelId &&
-        // 脆弱性のあった古い版に戻される攻撃を防ぐ
-        manifest.version >= installedVersion &&
-        // 安い確認を先に行い、不一致なら重いハッシュ計算を省く
-        downloaded.length() == manifest.sizeBytes &&
-        sha256Hex(downloaded) == manifest.sha256Hex.lowercase()
-    } catch (e: IOException) {
-        // 最後まで読めないファイルは検証できない。
-        // 例外のまま抜けると未検証のファイルが残るため、不一致と同じ扱いにする。
-        false
-    }
-
-    if (!accepted) {
-        downloaded.delete()
-        return false
-    }
-    // 同じ内部ストレージ内で一括置換し、中途半端な状態を作らない（API 26以上）
     try {
-        Files.move(downloaded.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
-    } catch (e: IOException) {
-        // 移動の失敗は、検証の不合格とは別の問題なので、例外のまま呼び出し元へ伝える。
-        // ただし、数GBの一時ファイルは残さない。
+        val accepted = try {
+            // 正しく署名された別用途のモデルへの差し替えを防ぐ
+            manifest.modelId == expectedModelId &&
+            // 安い確認を先に行い、不一致なら重いハッシュ計算を省く
+            !isRollback(modelDir, manifest) &&
+            downloaded.length() == manifest.sizeBytes &&
+            sha256Hex(downloaded) == manifest.sha256Hex.lowercase()
+        } catch (e: IOException) {
+            // 最後まで読めないファイルや記録は検証できないため、不一致と同じ扱いにする。
+            false
+        }
+        if (!accepted) return false
+
+        // 記録より先に、モデル本体を保存領域へ書き出しておく。これも時間がかかるため、ロックの外で行う。
+        FileChannel.open(downloaded.toPath(), StandardOpenOption.WRITE).use { it.force(true) }
+
+        // 版と内容ごとに別の名前にし、使用中のモデルを上書きしない。
+        val next = InstalledModel(
+            manifest.version,
+            "model-${manifest.version}-${manifest.sha256Hex.lowercase()}.bin",
+        )
+        return synchronized(installLock) {
+            // ハッシュを計算している間に、別の導入が版を進めた場合があるため、記録を読み直して確認する。
+            if (isRollback(modelDir, manifest)) {
+                false
+            } else {
+                // モデルを置いてから、最後に記録を置き換える。切り替わるのは、記録を置き換えた瞬間だけ。
+                // 途中で終了しても、記録は前のモデルを指したままなので、前のモデルを使い続けられる。
+                Files.move(
+                    downloaded.toPath(),
+                    File(modelDir, next.fileName).toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                )
+                writeInstalled(modelDir, next)
+                true
+            }
+        }
+    } finally {
+        // 不合格でも例外でも、数GBの一時ファイルは残さない。成功時は移動済みなので、何も起きない。
         downloaded.delete()
-        throw e
     }
-    return true
 }
 ```
+
+使うときの注意点は次のとおりです。
+
+- 推論エンジンには、`readInstalled` が返した `fileName` のモデルだけを読み込ませます。フォルダの中を探して、見つかったモデルを使わないでください
+- 古いモデルや、途中で終わった導入の残りは、次の起動時に、推論エンジンを読み込む前に削除します。**記録ファイル（`installed.properties`）と、それが指すモデルは必ず残してください。** 記録を消すと未導入とみなされ、古い版への差し戻しを防げなくなります
+- 削除は、`installLock` を取ってから行います。導入の途中で、記録を置き換える前のモデルを消さないためです。ダウンロード中のファイルは、同じ内部ストレージの、`modelDir` とは別のフォルダに置きます
+- このロックが効くのは、1つのプロセスの中だけです。`android:process` で別のプロセスからも導入する場合は、導入するプロセスを1つに決めるか、`FileLock` などを追加してください
 
 ### 3-5. iOSで検証する
 
@@ -387,7 +453,7 @@ func verifyManifest(_ manifest: Data, signatureDER: Data, publicKeyDER: Data) ->
 }
 ```
 
-署名確認後は、Android版（`installModel`）と同じ順で、まず署名済みマニフェストの `modelId` が期待するモデルIDと一致することを確認し、続けて版、サイズ、ハッシュを確認します。
+署名確認後は、Android版（`installModel`）と同じ順で、まず署名済みマニフェストの `modelId` が期待するモデルIDと一致することを確認し、続けて版、サイズ、ハッシュを確認します。導入を1件ずつ行い、直前に版の記録を読み直すことと、モデルを置いた後に版とファイル名の記録を一括で置き換えることも同じです。
 
 📖 このセクションで登場した用語
 
@@ -574,13 +640,23 @@ private val rules = mapOf(
     "send_message" to ToolRule(Risk.EXTERNAL, mapOf("to" to singleAddress, "body" to notBlank)),
 )
 
+// 画面ごとに使えるツール。rules にあっても、ここに無ければその画面では使えない。
+private val screenTools = mapOf(
+    "notes" to setOf("search_notes", "delete_note"),
+    "summary" to setOf("search_notes"),
+    "compose" to setOf("search_notes", "send_message"),
+)
+
 fun decide(
+    screen: String,              // モデルの出力ではなく、アプリが今表示している画面を渡す
     tool: String,
     args: Map<String, String>,
     hasUntrustedData: Boolean,   // モデルの自己申告ではなくアプリが記録する
     hasPrivateData: Boolean,     // 同上。モデルに判定させると攻撃で書き換わる
     unlocked: Boolean,
 ): Decision {
+    // 知らない画面では、使えるツールが1つもないものとして扱う。
+    if (tool !in screenTools[screen].orEmpty()) return Decision.Deny("not allowed on this screen")
     val rule = rules[tool] ?: return Decision.Deny("unknown tool")
     // 想定外の引数は拒否する。黙って無視すると誤用に気付けないため。
     if (args.keys != rule.args.keys) return Decision.Deny("unexpected args")
@@ -612,13 +688,15 @@ fun runIfStillUnlocked(isUnlocked: () -> Boolean, action: () -> Unit): Boolean {
 
 ### 6-3. 動作の確認例
 
-| 入力 | 外部データ | 個人データ | 結果 | 理由 |
-|---|---|---|---|---|
-| search_notes | あり | あり | Allow | 読み取りのみ |
-| delete_note | なし | あり | Confirm | 状態を変える |
-| send_message | あり | あり | Deny | 3条件がそろう |
-| send_message | なし | あり | Confirm | 外部へ送る |
-| format_disk | なし | なし | Deny | 一覧にない |
+| 画面 | 入力 | 外部データ | 個人データ | 結果 | 理由 |
+|---|---|---|---|---|---|
+| summary | search_notes | あり | あり | Allow | 読み取りのみ |
+| notes | delete_note | なし | あり | Confirm | 状態を変える |
+| summary | delete_note | なし | あり | Deny | この画面の一覧にない |
+| compose | send_message | あり | あり | Deny | 3条件がそろう |
+| compose | send_message | なし | あり | Confirm | 外部へ送る |
+| summary | send_message | なし | あり | Deny | この画面の一覧にない |
+| notes | format_disk | なし | なし | Deny | どの画面の一覧にもない |
 
 この表は、画面がロック解除済みで引数が正しい場合の結果です。`send_message` の `to` が空、`delete_note` の `noteId` が不正な形式、といった場合は、確認画面を出さずに Deny になります。
 
@@ -629,6 +707,8 @@ fun runIfStillUnlocked(isUnlocked: () -> Boolean, action: () -> Unit): Boolean {
 - 公式資料は、送金、削除、外部送信などの重要な操作を同意なしで自動実行してはならないとしています
 - ツールを包むデコレーターで確認画面を挟めます
 - ⚠️ **外部アシスタントがOS経由でAppFunctionを呼ぶと、アプリ内の確認ラッパーは通りません。** 自アプリ内だけで使う重要な機能は `ACCESS_LEVEL_SELF` に制限してください。既定値は、認定されたオンデバイスアシスタントにも公開される設定です
+- ⚠️ **Android 17.2より前の端末では、`ACCESS_LEVEL_SELF` を指定するだけでは足りません。** `isCompatEnforcementEnabled` が `false` だと、これらの端末では制限が確認されず、認定された外部の呼び出し元が関数を実行できます。`@AppFunctionAccessLevel(level = AppFunctionMetadata.ACCESS_LEVEL_SELF, isCompatEnforcementEnabled = true)` のように、必ず `true` を明示してください [G11]
+- `true` にした場合の確認はJetpackが行い、公式資料は「最善努力」の仕組みと説明しています [G11]。送金や削除など影響の大きい機能は、17.2以降の端末でだけ有効にするか、AppFunctionとして公開しないでください
 - Agent APIには最大ターン数（既定値10）があります
 - このAPIは開発者プレビュー段階のため、仕様変更に注意してください
 
@@ -900,6 +980,7 @@ flowchart TD
 [A1]: https://developer.apple.com/videos/play/wwdc2026/347/
 [A2]: https://developer.apple.com/documentation/foundationmodels/improving-the-safety-of-generative-model-output
 [G5]: https://developers.google.com/ml-kit/genai
+[G11]: https://developer.android.com/reference/kotlin/androidx/appfunctions/AppFunctionAccessLevel
 [M1]: https://blog.google/security/taming-wild-west-of-ml-practical-mode/
 [M2]: https://openssf.org/category/guest-blog/page/6/
 [O1]: https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/
@@ -953,6 +1034,7 @@ flowchart TD
 | G8 | Google Play AI-Generated Content ポリシー | https://support.google.com/googleplay/android-developer/answer/13985936 |
 | G9 | 同ポリシーの解説 | https://support.google.com/googleplay/android-developer/answer/14094294 |
 | G10 | Firebase App Check | https://firebase.google.com/docs/app-check |
+| G11 | AppFunctionAccessLevel（2027年1月1日閲覧） | https://developer.android.com/reference/kotlin/androidx/appfunctions/AppFunctionAccessLevel |
 
 ### 研究・脆弱性情報
 
