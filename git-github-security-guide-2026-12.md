@@ -481,13 +481,17 @@ elif [ -e "$hooks_dir/pre-commit" ] || [ "$wt_count" -gt 1 ]; then
         done
       fi
       if [ "$has_original_hook" -eq 1 ]; then
-        git config "$config_scope" gitleaks.originalHooksDir "$original_dir"
+        orig_cfg_value="$original_dir"
       else
-        git config "$config_scope" gitleaks.originalHooksDir ""
+        orig_cfg_value=""
       fi
-      switched_dir="$new_dir"
-      hooks_dir="$new_dir"
-      echo "$hooks_dir"
+      if git config "$config_scope" gitleaks.originalHooksDir "$orig_cfg_value"; then
+        switched_dir="$new_dir"
+        hooks_dir="$new_dir"
+        echo "$hooks_dir"
+      else
+        echo "中止：gitleaks.originalHooksDir を保存できません。core.hooksPath は変更せず、この先の手順へ進まないでください" >&2
+      fi
     else
       echo "中止：hooks-gitleaks を作れません。この先の手順へ進まないでください" >&2
     fi
@@ -497,7 +501,7 @@ else
 fi
 ```
 
-「中止」と表示された場合は、**ここで手順を止めます**。既存のフックや設定は変更されていませんが、このまま進むと、今動いている `pre-commit` を上書きしたり、共有のフック置き場へ書き込んで他のworktreeへ影響させたりしてしまいます。`hooks-gitleaks` がすでにある場合は、先に、最初に調べた置き場所の `pre-commit` の中身を確認してください。
+「中止」と表示された場合は、**ここで手順を止めます**（`core.hooksPath` も変更しません）。既存のフックや設定は変更されていませんが、このまま進むと、今動いている `pre-commit` を上書きしたり、共有のフック置き場へ書き込んで他のworktreeへ影響させたりしてしまいます。`hooks-gitleaks` がすでにある場合は、先に、最初に調べた置き場所の `pre-commit` の中身を確認してください。
 
 - 次の内容と同じなら、設定は済んでいます。何もする必要はありません。
 - 違っていて、置き場所が `hooks-gitleaks` でない場合は、前回の設定が途中で止まっています。`hooks-gitleaks` を別の名前に変えてから、上のコマンドをもう一度実行します。
