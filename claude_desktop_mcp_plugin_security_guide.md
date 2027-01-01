@@ -204,7 +204,7 @@ flowchart TD
 
 ### 3.3 設定ファイルの自動点検スクリプト
 
-目視では見落としやすい項目を、機械的に見つけるためのスクリプトです。**秘密の値は画面に表示しません**。点検対象は手動設定ファイルだけで、デスクトップ拡張機能とコネクタは対象外です。また、`uvx` で調べるのは最初の名前だけです。`--from` や `--with` などのオプションを使っている場合は、目で確認してください。`npx` でも、スクリプトの `NPX_VALUE` にない、値を取るオプションを使っている場合は同じです。
+目視では見落としやすい項目を、機械的に見つけるためのスクリプトです。**秘密の値は画面に表示しません**。点検対象は手動設定ファイルだけで、デスクトップ拡張機能とコネクタは対象外です。また、`uvx` で調べるのは最初の名前だけです。`--from` や `--with` などのオプションを使っている場合は、目で確認してください。`npx` でも、スクリプトの `NPX_VALUE` にない、値を取るオプションを使っている場合は同じです。Windows の `cmd /c npx ...` は中の `npx` や `uvx` まで調べますが、`"npx -y ..."` のように1つの文字列にまとめた書き方は調べられないので、目で確認してください。
 
 ```python
 #!/usr/bin/env python3
@@ -261,6 +261,20 @@ def parse_npx(args):
     return ([(i + 1, args[i])] if i < len(args) else []), uses_shell
 
 
+def command_name(path):
+    """フォルダと、Windows の ".exe" や ".cmd" を除き、OS が違っても同じ判定にする。"""
+    name = re.split(r"[\\/]", path)[-1].lower()
+    return re.sub(r"\.(exe|cmd)$", "", name)
+
+
+def unwrap_cmd(args):
+    """cmd /c で起動される中のコマンド名、その引数、飛ばした引数の数を返す。"""
+    for i, arg in enumerate(args[:-1]):
+        if arg.lower() in {"/c", "/k"}:
+            return command_name(args[i + 1]), args[i + 2:], i + 2
+    return "", [], 0
+
+
 def normalize(path):
     """同じ場所を指す書き方（"/home/johndoe/." と "/home/johndoe" など）をそろえる。"""
     # "~/.." なども正しくたどれるように、ホームを仮の名前に置き換える
@@ -274,34 +288,38 @@ def normalize(path):
 def check(name, server):
     """1つのサーバー設定を調べ、指摘の一覧を返す。"""
     findings = []
-    # Windows の ".exe" や ".cmd" を除き、OS が違っても同じ判定にする
-    command = re.split(r"[\\/]", server.get("command", ""))[-1].lower()
-    command = re.sub(r"\.(exe|cmd)$", "", command)
+    command = command_name(server.get("command", ""))
     args = [str(a) for a in server.get("args", [])]
 
     uses_shell = command in SHELLS
+    launcher, launcher_args, skipped = command, args, 0
+    if command == "cmd":
+        # Windows では cmd /c を通して npx を起動することが多いので、中のコマンドも調べる
+        launcher, launcher_args, skipped = unwrap_cmd(args)
     packages = []
-    if command == "npx":
-        packages, uses_shell = parse_npx(args)
-    elif command == "uvx":
+    if launcher == "npx":
+        packages, npx_uses_shell = parse_npx(launcher_args)
+        uses_shell = uses_shell or npx_uses_shell
+    elif launcher == "uvx":
         # 先頭の "-" で始まる引数は指定ではないので飛ばし、最初の名前を見る
-        packages = [(i, a) for i, a in enumerate(args, 1) if not a.startswith("-")][:1]
+        packages = [(i, a) for i, a in enumerate(launcher_args, 1) if not a.startswith("-")][:1]
     if uses_shell:
         findings.append("シェル経由で起動している")
     for position, package in packages:
         # 版がないと、次回起動時に中身の違う新版が入る恐れがある
         if not PINNED.search(package):
             # 指定には認証情報入りの URL も書けるため、中身は出さず位置だけを示す
-            findings.append(f"版が固定されていない、またはフォルダや URL のパッケージがある: args の {position} 番目")
+            findings.append(f"版が固定されていない、またはフォルダや URL のパッケージがある: args の {skipped + position} 番目")
 
     for key, value in server.get("env", {}).items():
         # 値は絶対に出力しない。点検結果から漏れるのを防ぐため
         if SECRET.search(key) and value:
             findings.append(f"設定ファイルに秘密情報が直書きの可能性: {key}")
 
-    for arg in args:
+    for position, arg in enumerate(args, 1):
         if BROAD.match(normalize(arg)):
-            findings.append(f"アクセス範囲が広すぎる: {arg}")
+            # 引数には秘密の値も書けるため、ここでも中身は出さず位置だけを示す
+            findings.append(f"アクセス範囲が広すぎる: args の {position} 番目")
 
     return [f"[{name}] {f}" for f in findings]
 
@@ -344,7 +362,7 @@ if __name__ == "__main__":
 | 1 | 起動コマンド | `command = "npx"` | シェルではない |
 | 2 | パッケージの版 | `position = 2`、`package = "@modelcontextprotocol/server-filesystem"` | 版がないので、位置（args の 2 番目）を指摘 |
 | 3 | 環境変数 | `key = "API_TOKEN"` | 値があるので指摘 |
-| 4 | 引数のパス | `arg = "/Users/taro"` | ホーム全体なので指摘 |
+| 4 | 引数のパス | `position = 3`、`arg` は `args` の最後のパス | ホーム全体なので、位置（args の 3 番目）を指摘 |
 
 📖 このセクションで登場した用語
 
@@ -453,7 +471,7 @@ grep -rnE "child_process|subprocess|eval\(|exec\(|https?://" review \
 
 ### 5.3 版を固定する
 
-版を指定しないと、起動のたびに知らない新版を実行する恐れがあるためです。`2.2.0` は例なので、**自分で確認した版番号**（`--confine-roots` が使える 2.2.0 以降）に置き換えてください。
+版を指定しないと、起動のたびに知らない新版を実行する恐れがあるためです。`2.5.0` は例なので、**自分で確認した版番号**（2.5.0 以降）に置き換えてください。`--confine-roots` は 2.2.0 から使えますが、2.5.0 より前の版には公表済みの脆弱性があります。
 
 ```json
 {
@@ -462,7 +480,7 @@ grep -rnE "child_process|subprocess|eval\(|exec\(|https?://" review \
       "command": "npx",
       "args": [
         "-y",
-        "@modelcontextprotocol/server-filesystem@2.2.0",
+        "@modelcontextprotocol/server-filesystem@2.5.0",
         "--confine-roots",
         "/Users/taro/claude-work"
       ]
@@ -475,7 +493,7 @@ JSON にはコメントを書けないため、理由を表にまとめます。
 
 | 指定 | そうする理由 |
 |---|---|
-| `@2.2.0` | 確認済みの版だけを実行するため |
+| `@2.5.0` | 確認済みの版だけを実行するため |
 | `--confine-roots` | MCP の「Roots」（アプリがサーバーに作業フォルダを伝える仕組み）で届く範囲を、次の行のフォルダの中に限るため。指定がないと、Roots が届いたときに、許可する範囲がそのフォルダに置き換わる。Claude Desktop が範囲外の Roots を送るかどうかにかかわらず、付けておく |
 | `/Users/taro/claude-work` | 読み書きの範囲を専用フォルダに限るため |
 | `env` を書かない | このサーバーに秘密情報は不要なため |
