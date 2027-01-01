@@ -283,6 +283,9 @@ openssl dgst -sha256 -sign model_signing.key -out manifest.sig manifest.json
 署名確認を解析より先に行う理由は、未検証のデータをできるだけプログラムに解釈させないためです。
 
 ```kotlin
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -356,6 +359,21 @@ fun readInstalled(modelDir: File): InstalledModel? {
     return InstalledModel(version, fileName)
 }
 
+// ファイルの移動や置き換えは、フォルダ側の情報も書き出すまで、電源断で元に戻ることがある。
+private fun syncDirectory(dir: File) {
+    try {
+        val fd = Os.open(dir.path, OsConstants.O_RDONLY, 0)
+        try {
+            Os.fsync(fd)
+        } finally {
+            Os.close(fd)
+        }
+    } catch (e: ErrnoException) {
+        // ErrnoException は IOException ではないため、呼び出し側で同じ失敗として扱えるように変換する。
+        throw IOException("directory sync failed", e)
+    }
+}
+
 private fun writeInstalled(modelDir: File, installed: InstalledModel) {
     val temp = File(modelDir, "$RECORD_NAME.tmp")
     FileOutputStream(temp).use { out ->
@@ -366,6 +384,19 @@ private fun writeInstalled(modelDir: File, installed: InstalledModel) {
         out.fd.sync() // 電源が切れても中身が欠けないよう、置き換える前に書き出す
     }
     Files.move(temp.toPath(), File(modelDir, RECORD_NAME).toPath(), StandardCopyOption.ATOMIC_MOVE)
+    syncDirectory(modelDir) // 置き換えた記録を確定させてから、成功とする
+}
+
+// 記録の更新に失敗したとき、置いたばかりのモデルを片付ける。
+// 同じ版の入れ直しや、記録を置き換えた後の失敗では、今の記録がこのモデルを指しているため、消してはいけない。
+// 記録を読めないときも、使用中かどうか判断できないため残す。
+private fun removeIfUnreferenced(modelDir: File, model: File) {
+    val referenced = try {
+        readInstalled(modelDir)?.fileName == model.name
+    } catch (e: IOException) {
+        true
+    }
+    if (!referenced) model.delete()
 }
 
 // 脆弱性のあった古い版に戻される攻撃を防ぐ。
@@ -411,12 +442,17 @@ fun installModel(
             } else {
                 // モデルを置いてから、最後に記録を置き換える。切り替わるのは、記録を置き換えた瞬間だけ。
                 // 途中で終了しても、記録は前のモデルを指したままなので、前のモデルを使い続けられる。
-                Files.move(
-                    downloaded.toPath(),
-                    File(modelDir, next.fileName).toPath(),
-                    StandardCopyOption.ATOMIC_MOVE,
-                )
-                writeInstalled(modelDir, next)
+                val placed = File(modelDir, next.fileName)
+                Files.move(downloaded.toPath(), placed.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                try {
+                    // 記録より先に、モデルを置いたことを確定させる。逆になると、電源断の後に、
+                    // 記録だけが新しくなり、指しているモデルが存在しない状態が起こり得る。
+                    syncDirectory(modelDir)
+                    writeInstalled(modelDir, next)
+                } catch (e: IOException) {
+                    removeIfUnreferenced(modelDir, placed)
+                    throw e
+                }
                 true
             }
         }
@@ -432,6 +468,8 @@ fun installModel(
 - 推論エンジンには、`readInstalled` が返した `fileName` のモデルだけを読み込ませます。フォルダの中を探して、見つかったモデルを使わないでください
 - 古いモデルや、途中で終わった導入の残りは、次の起動時に、推論エンジンを読み込む前に削除します。**記録ファイル（`installed.properties`）と、それが指すモデルは必ず残してください。** 記録を消すと未導入とみなされ、古い版への差し戻しを防げなくなります
 - 削除は、`installLock` を取ってから行います。導入の途中で、記録を置き換える前のモデルを消さないためです。ダウンロード中のファイルは、同じ内部ストレージの、`modelDir` とは別のフォルダに置きます
+- 電源断からの復旧は、対応する端末の内部ストレージで確かめてください。テスト用の端末で、モデルを置いた直後、記録を置き換えた直後、`installModel` が `true` を返した直後に、それぞれ電源を強制的に切ります。再起動後に、記録を読めること、記録が指すモデルが存在してハッシュが一致すること、`true` を返した後なら新しい版になっていることを確認します。アプリの強制終了では、書き出し漏れを再現できません
+- `installModel` が例外を投げても、記録がすでに新しい版へ置き換わっている場合があります（最後の書き出しだけが失敗した場合）。失敗した後も、使うモデルは `readInstalled` で読み直して決めてください
 - このロックが効くのは、1つのプロセスの中だけです。`android:process` で別のプロセスからも導入する場合は、導入するプロセスを1つに決めるか、`FileLock` などを追加してください
 
 ### 3-5. iOSで検証する
