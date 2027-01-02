@@ -896,7 +896,8 @@ jobs:
 
       # ロックファイルどおりに導入し、勝手な版の更新を防ぐ
       # --ignore-scripts は導入時の自動スクリプト実行を止めるため
-      - run: npm ci --ignore-scripts
+      # 設定に dry-run や package-lock-only の true が残っていると、何も導入しないまま成功扱いになるため上書きする
+      - run: npm ci --ignore-scripts --dry-run=false --package-lock-only=false
 
       - run: npm test
 ```
