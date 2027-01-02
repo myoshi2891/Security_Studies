@@ -341,7 +341,8 @@ fun sha256Hex(file: File): String {
 }
 
 // 導入済みモデルの記録。版とファイル名を1つのファイルに書き、片方だけが新しくなる状態を作らない。
-data class InstalledModel(val version: Long, val fileName: String)
+// fileName が null なら、版だけを引き継ぎ、モデル本体がない状態。入れ直すまで、モデルを読み込んではいけない。
+data class InstalledModel(val version: Long, val fileName: String?)
 
 private const val RECORD_NAME = "installed.properties"
 
@@ -369,8 +370,9 @@ fun readInstalled(modelDir: File): InstalledModel? {
     }
     val version = props.getProperty("version")?.toLongOrNull()
     val fileName = props.getProperty("fileName")
-    if (version == null || fileName.isNullOrBlank()) throw IOException("broken install record")
-    return InstalledModel(version, fileName)
+    if (version == null || fileName == null) throw IOException("broken install record")
+    // 空の値は、writeInstalled が「モデル本体がない」と記録したもの。項目そのものがない場合は、上で壊れた記録として扱う。
+    return InstalledModel(version, fileName.ifBlank { null })
 }
 
 // ファイルの移動や置き換えは、フォルダ側の情報も書き出すまで、電源断で元に戻ることがある。
@@ -402,7 +404,7 @@ private fun writeInstalled(modelDir: File, installed: InstalledModel) {
     FileOutputStream(temp).use { out ->
         Properties().apply {
             setProperty("version", installed.version.toString())
-            setProperty("fileName", installed.fileName)
+            setProperty("fileName", installed.fileName.orEmpty())
         }.store(out, null)
         out.fd.sync() // 電源が切れても中身が欠けないよう、置き換える前に書き出す
     }
@@ -422,10 +424,17 @@ fun migrateInstalled(modelDir: File, previous: PreviousInstall?) = synchronized(
         val migrated = File(modelDir, "model-${previous.version}-migrated.bin")
         if (previous.model.exists()) {
             Files.move(previous.model.toPath(), migrated.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        }
+        val hasModel = migrated.exists()
+        if (hasModel) {
+            // 記録より先に、モデル本体と、移したことを確定させる。
+            // 前回、移した直後に終了した場合は、書き出しが済んだか分からないため、移動の有無にかかわらず行う。
+            FileChannel.open(migrated.toPath(), StandardOpenOption.WRITE).use { it.force(true) }
             syncDirectory(modelDir)
         }
         // モデルが見つからなくても、版は必ず引き継ぐ。古い版への差し戻しを防ぐため。
-        writeInstalled(modelDir, InstalledModel(previous.version, migrated.name))
+        // ただし、存在しないモデルを導入済みとは記録せず、入れ直しが必要な状態（null）にする。
+        writeInstalled(modelDir, InstalledModel(previous.version, if (hasModel) migrated.name else null))
     }
     migrationDone.add(modelDir.absoluteFile)
 }
@@ -475,10 +484,8 @@ fun installModel(
         FileChannel.open(downloaded.toPath(), StandardOpenOption.WRITE).use { it.force(true) }
 
         // 版と内容ごとに別の名前にし、使用中のモデルを上書きしない。
-        val next = InstalledModel(
-            manifest.version,
-            "model-${manifest.version}-${manifest.sha256Hex.lowercase()}.bin",
-        )
+        val nextName = "model-${manifest.version}-${manifest.sha256Hex.lowercase()}.bin"
+        val next = InstalledModel(manifest.version, nextName)
         return synchronized(installLock) {
             // ハッシュを計算している間に、別の導入が版を進めた場合があるため、記録を読み直して確認する。
             if (isRollback(modelDir, manifest)) {
@@ -487,7 +494,7 @@ fun installModel(
                 ensureModelDir(modelDir)
                 // モデルを置いてから、最後に記録を置き換える。切り替わるのは、記録を置き換えた瞬間だけ。
                 // 途中で終了しても、記録は前のモデルを指したままなので、前のモデルを使い続けられる。
-                val placed = File(modelDir, next.fileName)
+                val placed = File(modelDir, nextName)
                 Files.move(downloaded.toPath(), placed.toPath(), StandardCopyOption.ATOMIC_MOVE)
                 try {
                     // 記録より先に、モデルを置いたことを確定させる。逆になると、電源断の後に、
@@ -510,8 +517,8 @@ fun installModel(
 
 使うときの注意点は次のとおりです。
 
-- 起動のたびに、最初に `migrateInstalled` を呼びます。以前のアプリが版を別の場所（設定の保存領域など）に記録していた場合は、その版とモデルの場所を渡します。呼び終わるまで、記録がない環境では `readInstalled` が例外になり、`installModel` は導入を拒否します。以前の記録を引き継がないと、更新直後のアプリは「未導入」と判断し、古い版を受け入れたり、使用中のモデルを消したりします。版5を以前の形式で記録した環境を用意し、引き継ぎの前も後も版4が拒否され、版5のモデルが残ることを確かめてください
-- 推論エンジンには、`readInstalled` が返した `fileName` のモデルだけを読み込ませます。フォルダの中を探して、見つかったモデルを使わないでください
+- 起動のたびに、最初に `migrateInstalled` を呼びます。以前のアプリが版を別の場所（設定の保存領域など）に記録していた場合は、その版とモデルの場所を渡します。呼び終わるまで、記録がない環境では `readInstalled` が例外になり、`installModel` は導入を拒否します。以前の記録を引き継がないと、更新直後のアプリは「未導入」と判断し、古い版を受け入れたり、使用中のモデルを消したりします。版5を以前の形式で記録した環境を用意し、引き継ぎの前も後も版4が拒否され、版5のモデルが残ることを確かめてください。版5の記録だけがあり、モデルのファイルがない環境でも、引き継ぎ後に `fileName` が `null` になり、版4は拒否され、版5は入れ直せることを確かめます
+- 推論エンジンには、`readInstalled` が返した `fileName` のモデルだけを読み込ませます。フォルダの中を探して、見つかったモデルを使わないでください。`fileName` が `null` のとき（引き継ぎのときにモデルが見つからなかった場合）や、指しているファイルが存在しないときは、読み込みません。記録は消さずに、同じ版か、それより新しい版を `installModel` で検証して入れ直し、`true` が返った後に `readInstalled` で読み直したモデルを使います
 - 古いモデルや、途中で終わった導入の残りは、次の起動時に、推論エンジンを読み込む前に削除します。**記録ファイル（`installed.properties`）と、それが指すモデルは必ず残してください。** 記録を消すと未導入とみなされ、古い版への差し戻しを防げなくなります
 - 削除は、`installLock` を取ってから行います。導入の途中で、記録を置き換える前のモデルを消さないためです。ダウンロード中のファイルは、同じ内部ストレージの、`modelDir` とは別のフォルダに置きます
 - 電源断からの復旧は、対応する端末の内部ストレージで確かめてください。テスト用の端末で、モデルを置いた直後、記録を置き換えた直後、`installModel` が `true` を返した直後に、それぞれ電源を強制的に切ります。アプリの強制終了では、書き出し漏れを再現できません。再起動後に期待する結果は、導入済みの版があるかどうかで違うため、両方で試します
@@ -540,7 +547,7 @@ func verifyManifest(_ manifest: Data, signatureDER: Data, publicKeyDER: Data) ->
 }
 ```
 
-署名確認後は、Android版（`installModel`）と同じ順で、まず署名済みマニフェストの `modelId` が期待するモデルIDと一致することを確認し、続けて版、サイズ、ハッシュを確認します。導入を1件ずつ行い、直前に版の記録を読み直すことと、モデルを置いた後に版とファイル名の記録を一括で置き換えることも同じです。記録の形式を変えるときは、iOSでも、以前の記録を引き継ぎ終えるまで導入と削除を止めます。
+署名確認後は、Android版（`installModel`）と同じ順で、まず署名済みマニフェストの `modelId` が期待するモデルIDと一致することを確認し、続けて版、サイズ、ハッシュを確認します。導入を1件ずつ行い、直前に版の記録を読み直すことと、モデルを置いた後に版とファイル名の記録を一括で置き換えることも同じです。記録の形式を変えるときは、iOSでも、以前の記録を引き継ぎ終えるまで導入と削除を止めます。以前のモデルが見つからなければ、版だけを引き継ぎ、検証して入れ直すまで読み込みません。
 
 📖 このセクションで登場した用語
 
