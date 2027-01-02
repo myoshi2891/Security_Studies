@@ -549,6 +549,33 @@ cat ~/.ssh/id_ed25519.pub
                 <code>credential.credentialStore</code
                 >（例：<code>secretservice</code>）の設定も必要です。
             </p>
+            <p>
+                <strong>次に、Git Credential Manager（GCM）の保存先を確認してください。</strong>
+                対象のリポジトリの中で、次の <code>manager</code> の設定より先に実行します。
+            </p>
+            <pre><code class="language-bash"># GCMの保存先が plaintext（平文のファイル）になっていないか確認する。URL別の設定も調べる
+if [ &quot;${GCM_CREDENTIAL_STORE:-}&quot; = &quot;plaintext&quot; ] \
+  || [ &quot;$(git config --get credential.credentialStore 2&gt;/dev/null)&quot; = &quot;plaintext&quot; ] \
+  || git config --get-regexp '^credential\..*\.credentialStore$' 2&gt;/dev/null | grep -q '[[:space:]]plaintext$'; then
+  echo &quot;警告：GCMの平文保存（plaintext）が設定されています。取り除くまで、サインインしないでください&quot;
+fi
+
+# 設定されている場所を、適用範囲と設定ファイルの場所付きで表示する。何も表示されなければ、Gitの設定にはない
+git config --show-scope --show-origin --get-regexp '^credential\.(.*\.)?credentialStore$'
+</code></pre>
+            <p>
+                警告が出たら、<strong>サインインする前に</strong>
+                <code>plaintext</code> の設定を取り除きます。環境変数は
+                <code>unset GCM_CREDENTIAL_STORE</code>
+                で消し、シェルの設定ファイルなどに書いた行も削除します。Gitの設定は、表示されたファイルから該当する行を削除します。その後、上の確認をもう一度実行し、警告が出ないことを確かめてください。
+            </p>
+            <p>
+                設定を取り除いても、平文で保存済みのトークンは消えません。GitHubでそのトークンを失効させてから、保存先（<code
+                    >GCM_PLAINTEXT_STORE_PATH</code
+                >
+                または <code>credential.plaintextStorePath</code>。未設定なら
+                <code>~/.gcm/store</code>）に残ったファイルを削除します。
+            </p>
             <pre><code class="language-bash"># Git Credential Manager を別途導入しておくと、OSの保管庫にトークンを保存できる
 # ヘルパーの設定が1つもない場合だけ、manager を追加する
 git config --get-regexp '^credential\.(https://github\.com\.)?helper$' || git config --global --add credential.helper manager

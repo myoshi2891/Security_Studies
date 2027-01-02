@@ -543,9 +543,16 @@ fi
 echo "$(git --git-dir="$common_dir" rev-parse --is-inside-work-tree)  $common_dir"
 
 # 一覧の先頭（本体）を除いた、ほかのworktreeがすべて true になることを確かめる
-git worktree list --porcelain | sed -n 's/^worktree //p' | tail -n +2 | while IFS= read -r wt; do
-  echo "$(git -C "$wt" rev-parse --is-inside-work-tree)  $wt"
-done
+# フォルダ名に改行があっても途中で切れないよう、NUL区切り（-z）で受け取る。Git 2.36以降と、read -d を使えるシェル（bash、zshなど）が必要
+git worktree list --porcelain -z | {
+  is_main=1
+  while IFS= read -r -d '' line; do
+    case "$line" in "worktree "*) ;; *) continue ;; esac
+    if [ "$is_main" = 1 ]; then is_main=0; continue; fi
+    wt="${line#worktree }"
+    printf '%s  %s\n' "$(git -C "$wt" rev-parse --is-inside-work-tree)" "$wt"
+  done
+}
 ```
 
 表示が期待どおりになったら、次へは進まず、フックを設定したいworktreeのフォルダで、フックの置き場所を調べる手順からやり直します。中止されたときに表示されたフォルダは全worktreeの共有の置き場なので、そこには保存しないでください。
