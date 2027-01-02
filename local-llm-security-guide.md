@@ -950,19 +950,19 @@ docker compose --profile fetch up -d ollama-fetch &&
 docker compose stop ollama
 docker compose --profile fetch up -d ollama-fetch
 
-# 2. 応答できるようになってから、残りを確認する。何も表示されなければ、3は不要
+# 2. 応答できるようになってから、残りを確認する
 docker compose exec ollama-fetch ollama list
 docker compose exec ollama-fetch find /root/.ollama/models/blobs -maxdepth 1 -name '.ollama-split-*'
 
-# ollama-fetch もOllamaなので、先に消す。このボリュームを使うOllamaが1つも動いていない状態にする
-docker compose rm -sf ollama-fetch
-
-# 3. 残っていた場合だけ実行する。Ollamaを起動せずに、一時フォルダだけを削除する
-docker compose run --rm --no-deps --entrypoint find ollama-fetch \
-  /root/.ollama/models/blobs -maxdepth 1 -type d -name '.ollama-split-*' -exec rm -r {} +
-
-# 4. 読み取り専用の推論用を起動する
-docker compose up -d ollama
+# 3. 残った一時フォルダを削除し、すべて成功したときだけ、読み取り専用の推論用を起動する。残っていなければ、何も削除されない
+#    ollama-fetch もOllamaなので、先に消す。このボリュームを使うOllamaが1つも動いていない状態にしてから、Ollamaを起動せずに削除する
+if docker compose rm -sf ollama-fetch &&
+  docker compose run --rm --no-deps --entrypoint find ollama-fetch \
+    /root/.ollama/models/blobs -maxdepth 1 -type d -name '.ollama-split-*' -exec rm -r {} +; then
+  docker compose up -d ollama
+else
+  echo "中止：一時フォルダを削除できなかったため、復旧は完了していません。推論用の ollama は起動していません" >&2
+fi
 ```
 
 今のデータを引き継いだ場合は、最初の起動後に、Ollamaの接続先を直します。接続先は会話と同じデータの中に保存されていて、`OLLAMA_BASE_URL` を変えただけでは置き換わらないためです。前の接続先のままだと、モデルが表示されなかったり、隔離していない以前のOllamaにつながり続けたりします。
