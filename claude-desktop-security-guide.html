@@ -590,12 +590,14 @@
                     visibility: hidden;
                     transition:
                         transform 0.2s,
-                        visibility 0.2s;
+                        visibility 0s 0.2s;
                     width: min(var(--side), 85vw);
                 }
                 .open .sidebar {
                     transform: none;
+                    /* 開いた直後に目次内へフォーカスを移せるよう、待たずに表示する */
                     visibility: visible;
+                    transition-delay: 0s;
                 }
                 .open .backdrop {
                     display: block;
@@ -4322,17 +4324,27 @@ Get-ItemProperty -Path $key
                     menu.setAttribute('aria-expanded', String(o));
                     menu.setAttribute('aria-label', o ? '目次を閉じる' : '目次を開く');
                 }
-                menu.addEventListener('click', function () {
-                    setOpen(!body.classList.contains('open'));
-                });
-                document.querySelector('.backdrop').addEventListener('click', function () {
+                // 開いたら目次の中へ、リンクを選ばずに閉じたらボタンへフォーカスを移す
+                function openMenu() {
+                    setOpen(true);
+                    var a = side.querySelector('a[aria-current]') || side.querySelector('a');
+                    if (a) a.focus();
+                }
+                function dismissMenu() {
+                    if (!body.classList.contains('open')) return;
                     setOpen(false);
+                    menu.focus();
+                }
+                menu.addEventListener('click', function () {
+                    if (body.classList.contains('open')) dismissMenu();
+                    else openMenu();
                 });
+                document.querySelector('.backdrop').addEventListener('click', dismissMenu);
                 side.addEventListener('click', function (e) {
                     if (e.target.closest('a')) setOpen(false);
                 });
                 document.addEventListener('keydown', function (e) {
-                    if (e.key === 'Escape') setOpen(false);
+                    if (e.key === 'Escape') dismissMenu();
                 });
 
                 var links = {};
