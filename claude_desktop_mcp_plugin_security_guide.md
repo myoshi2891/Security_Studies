@@ -204,12 +204,12 @@ flowchart TD
 
 ### 3.3 設定ファイルの自動点検スクリプト
 
-目視では見落としやすい項目を、機械的に見つけるためのスクリプトです。**秘密の値は画面に表示しません**。点検対象は手動設定ファイルだけで、デスクトップ拡張機能とコネクタは対象外です。また、`uvx` で調べるのは最初の名前だけです。`--from` や `--with` などのオプションを使っている場合は、目で確認してください。`npx` でも、スクリプトの `NPX_VALUE` にない、値を取るオプションを使っている場合は同じです。Windows の `cmd /c npx ...` は中の `npx` や `uvx` まで調べますが、`"npx -y ..."` のように1つの文字列にまとめた書き方は調べられないので、目で確認してください。
+目視では見落としやすい項目を、機械的に見つけるためのスクリプトです。**秘密の値は画面に表示しません**。点検対象は手動設定ファイルだけで、デスクトップ拡張機能とコネクタは対象外です。また、`uvx` で調べるのは最初の名前だけです。`--from` や `--with` などのオプションを使っている場合は、目で確認してください。`npx` でも、スクリプトの `NPX_VALUE` にない、値を取るオプションを使っている場合は同じです。`env 名前=値 npx ...` も中のコマンドを調べますが、`env -S` など、スクリプトがたどれない書き方には「目で確認が必要」と表示します。Windows の `cmd /c npx ...` は中の `npx` や `uvx` まで調べますが、`"npx -y ..."` のように1つの文字列にまとめた書き方は調べられないので、目で確認してください。
 
 次の2つも、目で確認してください。
 
 - **引数に埋め込まれたパス**：広すぎるパスを見つけられるのは、引数全体が1つのパスのときだけです。Docker の `--mount` の `src=`（`source=`）、`-v`・`--volume` の `:` より前（Windows のドライブ名 `C:` の `:` は区切りではありません）、`--root=/Users/johndoe` のような `=` の後ろは調べられません
-- **名前から分からない秘密情報**：環境変数は、名前に `TOKEN` や `KEY` などの語があるものだけを拾います。パスワード入りの `DATABASE_URL` などは見つかりません
+- **名前から分からない秘密情報**：環境変数は、名前に `TOKEN` や `KEY` などの語があるものだけを拾います。パスワード入りの `DATABASE_URL` などは見つかりません。また、調べるのは設定の `env` 欄だけで、`env` コマンドの引数に書いた `名前=値` は対象外です
 
 ```python
 #!/usr/bin/env python3
@@ -237,6 +237,9 @@ NPX_PACKAGE = {"-p", "--package"}
 # 値を1つ取る npx の主なオプション。値をパッケージ名と取り違えないために使う
 NPX_VALUE = {"-c", "--call", "-w", "--workspace", "--registry", "--cache",
              "--userconfig", "--prefix", "--loglevel"}
+# env のオプションのうち、中のコマンドを確実にたどれるもの。ENV_VALUE は値を1つ取る
+ENV_FLAG = {"-", "-i", "--ignore-environment"}
+ENV_VALUE = {"-u", "--unset", "-C", "--chdir"}
 
 
 def parse_npx(args):
@@ -281,6 +284,28 @@ def unwrap_cmd(args):
     return "", [], 0
 
 
+def unwrap_env(args):
+    """env で起動される中のコマンド名、その引数、飛ばした引数の数を返す。たどれない書き方なら None を返す。"""
+    i = 0
+    while i < len(args) and args[i].startswith("-"):
+        option, has_value, _ = args[i].partition("=")
+        i += 1
+        if option == "--":
+            break
+        if option in ENV_VALUE:
+            if not has_value:
+                i += 1
+        elif option not in ENV_FLAG:
+            # -S は1つの文字列を複数の引数に分けるなど、推測で読むと見落とすため、人の確認に回す
+            return None
+    while i < len(args) and "=" in args[i]:
+        # 「名前=値」は環境変数の指定で、コマンドではない
+        i += 1
+    if i >= len(args):
+        return None
+    return command_name(args[i]), args[i + 1:], i + 1
+
+
 def normalize(path):
     """同じ場所を指す書き方（"/home/johndoe/." と "/home/johndoe" など）をそろえる。"""
     # "~/.." なども正しくたどれるように、ホームを仮の名前に置き換える
@@ -299,11 +324,20 @@ def check(name, server):
     command = command_name(server.get("command", ""))
     args = [str(a) for a in server.get("args", [])]
 
-    uses_shell = command in SHELLS
     launcher, launcher_args, skipped = command, args, 0
-    if command == "cmd":
+    while launcher == "env":
+        # env は環境変数を設定して別のコマンドを起動するだけなので、中のコマンドを調べる
+        inner = unwrap_env(launcher_args)
+        if inner is None:
+            findings.append("env の中のコマンドを調べられないため、目で確認が必要")
+            break
+        launcher, launcher_args, count = inner
+        skipped += count
+    uses_shell = launcher in SHELLS
+    if launcher == "cmd":
         # Windows では cmd /c を通して npx を起動することが多いので、中のコマンドも調べる
-        launcher, launcher_args, skipped = unwrap_cmd(args)
+        launcher, launcher_args, count = unwrap_cmd(launcher_args)
+        skipped += count
     packages = []
     if launcher == "npx":
         packages, npx_uses_shell = parse_npx(launcher_args)
