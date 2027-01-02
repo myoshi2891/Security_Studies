@@ -246,7 +246,7 @@
             </ul>
         </nav>
         <div id="bk"></div>
-        <button id="mb" type="button">目次</button>
+        <button id="mb" type="button" aria-expanded="false">目次</button>
         <main>
             <h1>Git・GitHub セキュリティ実践ガイド（初学者向けステップバイステップ）</h1>
             <ul>
@@ -2479,11 +2479,24 @@ gh attestation verify ./app.tar.gz --repo OWNER/REPO
         <script>
             if (window.hljs) hljs.highlightAll();
             const B = document.body,
-                t = (o) => B.classList.toggle('open', o);
-            mb.onclick = () => t();
-            bk.onclick = () => t(false);
-            addEventListener('keydown', (e) => e.key === 'Escape' && t(false));
-            const L = [...document.querySelectorAll('nav a')];
+                L = [...document.querySelectorAll('nav a')],
+                t = (o) => {
+                    B.classList.toggle('open', o);
+                    mb.setAttribute('aria-expanded', String(o));
+                };
+            // 開いたら目次の中へ、リンクを選ばずに閉じたらボタンへフォーカスを移す
+            const openMenu = () => {
+                t(true);
+                (L.find((a) => a.classList.contains('on')) || L[0]).focus();
+            };
+            const dismissMenu = () => {
+                if (!B.classList.contains('open')) return;
+                t(false);
+                mb.focus();
+            };
+            mb.onclick = () => (B.classList.contains('open') ? dismissMenu() : openMenu());
+            bk.onclick = dismissMenu;
+            addEventListener('keydown', (e) => e.key === 'Escape' && dismissMenu());
             L.forEach((a) => (a.onclick = () => t(false)));
             const io = new IntersectionObserver(
                 (es) =>
