@@ -844,11 +844,12 @@ printf '\n/webui-private/\n' >> .gitignore
 
 # 本人だけが入れる親フォルダ（権限700）を先に作り、その中へ中身だけを取り出す
 # docker cp はコンテナ内の権限をそのまま写すため、直接取り出すと、同じPCのほかの利用者が会話データを読める場合がある
-# webui-data がすでにあると、何もせずに止まる。その場合は、別の名前に変えてからやり直す
+# webui-data がすでにある場合や、親フォルダの所有者が本人でない場合は、権限を変えずに止まる。webui-data があるときは、別の名前に変えてからやり直す
 (umask 077 && mkdir -p ./webui-private) &&
   [ -d ./webui-private ] && [ ! -L ./webui-private ] &&
+  { [ -O ./webui-private ] && [ -x ./webui-private ] || { echo "中止：./webui-private の所有者が本人でないか、中を確認できません" >&2; false; }; } &&
+  { [ ! -e ./webui-private/webui-data ] && [ ! -L ./webui-private/webui-data ] || { echo "中止：./webui-private/webui-data がすでにあります" >&2; false; }; } &&
   chmod 700 ./webui-private &&
-  [ ! -e ./webui-private/webui-data ] &&
   is_private ./webui-private 'drwx------' &&
   docker cp "open-webui:${data_dir:?先にDATA_DIRを取得してください}/." ./webui-private/webui-data &&
   ls -ld ./webui-private ./webui-private/webui-data/.webui_secret_key &&
