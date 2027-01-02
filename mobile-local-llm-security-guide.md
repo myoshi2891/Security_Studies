@@ -352,9 +352,10 @@ private val installLock = Any()
 // 以前の形式の記録を確認し終えた modelDir。起動のたびに空から始まる。
 private val migrationDone = ConcurrentHashMap.newKeySet<File>()
 
+// 記録を読むだけの内部用。置き換えた直後の、まだ確定していない記録を返すことがあるため、読み込むモデルを決めるときは readInstalled を使う。
 // 記録がなければ未導入（null）。記録があるのに読めない場合は、例外にして導入を止める。
 // 「未導入」とみなすと、古い版への差し戻しを許してしまうため。
-fun readInstalled(modelDir: File): InstalledModel? {
+private fun readRecord(modelDir: File): InstalledModel? {
     val record = File(modelDir, RECORD_NAME)
     if (!record.exists()) {
         // 以前の形式の記録が残っているかもしれない間は、「未導入」と言い切れない。migrateInstalled が終わるまで導入も削除も止める。
@@ -419,7 +420,7 @@ data class PreviousInstall(val version: Long, val model: File)
 // 新しい記録が指すモデルが手元にないときや、以前の置き場所と同じファイルを指しているときは、消さない。
 private fun removePreviousModel(modelDir: File, model: File) {
     if (!model.exists()) return
-    val current = readInstalled(modelDir)?.fileName?.let { File(modelDir, it) } ?: return
+    val current = readRecord(modelDir)?.fileName?.let { File(modelDir, it) } ?: return
     if (current.exists() && !Files.isSameFile(current.toPath(), model.toPath())) model.delete()
 }
 
@@ -469,25 +470,25 @@ fun migrateInstalled(modelDir: File, previous: PreviousInstall?) = synchronized(
 // 記録を読めないときも、使用中かどうか判断できないため残す。
 private fun removeIfUnreferenced(modelDir: File, model: File) {
     val referenced = try {
-        readInstalled(modelDir)?.fileName == model.name
+        readRecord(modelDir)?.fileName == model.name
     } catch (e: IOException) {
         true
     }
     if (!referenced) model.delete()
 }
 
-// installModel が例外を投げた後に、使うモデルを決めるための読み直し。
-// 記録の置き換えだけが済み、まだ確定していないことがあるため、書き出してから読む。
-// 書き出せなければ例外になる。このときは、新しい記録のモデルを読み込まないこと。
-fun readInstalledAfterFailure(modelDir: File): InstalledModel? = synchronized(installLock) {
-    // 初めての導入では、フォルダを作る前に失敗することがある。その場合は、書き出すものがない。
+// 推論エンジンに読み込ませるモデルを決めるための読み取り。導入と同じロックを取り、置き換えの途中の記録を読まないようにする。
+// 前の導入が、記録を置き換えた後の書き出しだけに失敗していることもあるため、記録を確定させてから返す。
+// 書き出せなければ例外になる。このときは、記録のモデルを読み込まないこと。
+fun readInstalled(modelDir: File): InstalledModel? = synchronized(installLock) {
+    // 初めての導入の前や、フォルダを作る前に導入が失敗したときは、書き出すものがない。
     if (modelDir.exists()) syncDirectory(modelDir)
-    readInstalled(modelDir)
+    readRecord(modelDir)
 }
 
 // 脆弱性のあった古い版に戻される攻撃を防ぐ。
 private fun isRollback(modelDir: File, manifest: ModelManifest): Boolean {
-    val installed = readInstalled(modelDir) ?: return false
+    val installed = readRecord(modelDir) ?: return false
     return manifest.version < installed.version
 }
 
@@ -552,14 +553,14 @@ fun installModel(
 使うときの注意点は次のとおりです。
 
 - 起動のたびに、最初に `migrateInstalled` を呼びます。以前のアプリが版を別の場所（設定の保存領域など）に記録していた場合は、その版とモデルの場所を渡します。モデルは `modelDir` へ写し、新しい記録が確定してから元のファイルを消すため、一時的にモデル1つ分の空き容量が余分に必要です。数GBの書き込みになるので、メインスレッドでは呼ばないでください。呼び終わるまで、記録がない環境では `readInstalled` が例外になり、`installModel` は導入を拒否します。以前の記録を引き継がないと、更新直後のアプリは「未導入」と判断し、古い版を受け入れたり、使用中のモデルを消したりします。版5を以前の形式で記録した環境を用意し、引き継ぎの前も後も版4が拒否され、版5のモデルが残ることを確かめてください。版5の記録だけがあり、モデルのファイルがない環境でも、引き継ぎ後に `fileName` が `null` になり、版4は拒否され、版5は入れ直せることを確かめます
-- 推論エンジンには、`readInstalled` が返した `fileName` のモデルだけを読み込ませます。フォルダの中を探して、見つかったモデルを使わないでください。`fileName` が `null` のとき（引き継ぎのときにモデルが見つからなかった場合）や、指しているファイルが存在しないときは、読み込みません。記録は消さずに、同じ版か、それより新しい版を `installModel` で検証して入れ直し、`true` が返った後に `readInstalled` で読み直したモデルを使います
+- 推論エンジンには、`readInstalled` が返した `fileName` のモデルだけを読み込ませます。`readInstalled` は、導入や引き継ぎが終わるのを待ち、記録を確定させてから返します。待ち時間が長くなることがあるため、メインスレッドでは呼ばないでください。フォルダの中を探して、見つかったモデルを使わないでください。`fileName` が `null` のとき（引き継ぎのときにモデルが見つからなかった場合）や、指しているファイルが存在しないときは、読み込みません。記録は消さずに、同じ版か、それより新しい版を `installModel` で検証して入れ直し、`true` が返った後に `readInstalled` で読み直したモデルを使います
 - 古いモデルや、途中で終わった導入の残りは、次の起動時に、**`migrateInstalled` が成功した後に限り**、推論エンジンを読み込む前に削除します。例外になったときは、何も削除しないでください。記録がまだ確定しておらず、電源断で前の版に戻ることがあるため、先に古いモデルを消すと、記録が指すモデルを失います。**記録ファイル（`installed.properties`）と、それが指すモデルは必ず残してください。** 記録を消すと未導入とみなされ、古い版への差し戻しを防げなくなります
 - 削除は、`installLock` を取ってから行います。導入の途中で、記録を置き換える前のモデルを消さないためです。ダウンロード中のファイルは、同じ内部ストレージの、`modelDir` とは別のフォルダに置きます
 - 電源断からの復旧は、対応する端末の内部ストレージで確かめてください。テスト用の端末で、モデルを置いた直後、記録を置き換えた直後、`installModel` が `true` を返した直後に、それぞれ電源を強制的に切ります。アプリの強制終了では、書き出し漏れを再現できません。再起動後に期待する結果は、導入済みの版があるかどうかで違うため、両方で試します
   - 導入済みの版がある場合：記録を読め、記録が指すモデルが存在してハッシュが一致すること。`true` を返す前に切ったなら、前の版と新しい版のどちらでもかまいません
   - 初めて導入する場合：`true` を返す前に切ったなら、記録がなく、`readInstalled` が `null` を返すのも正常です。このときは未導入として扱い、残ったモデルは読み込まずに起動時に削除し、もう一度導入すると成功することを確認します。記録がある場合は、導入済みの場合と同じことを確認します
   - どちらの場合も、`true` を返した後に切ったなら、記録が新しい版を指していること。記録があるのに読めない場合は不合格です
-- `installModel` が例外を投げても、記録がすでに新しい版へ置き換わっている場合があります（最後の書き出しだけが失敗した場合）。失敗した後に使うモデルは、`readInstalled` ではなく `readInstalledAfterFailure` で読み直して決めてください。記録を確定させてから返すため、電源断で記録だけが前の版に戻るのを防げます。これも例外になったときは、新しく記録されたモデルを読み込まないでください
+- `installModel` が例外を投げても、記録がすでに新しい版へ置き換わっている場合があります（最後の書き出しだけが失敗した場合）。失敗した後に使うモデルは、必ず `readInstalled` で読み直して決めてください。記録を確定させてから返すため、読み込んだ後に、電源断で記録だけが前の版に戻るのを防げます。これも例外になったときは、記録されたモデルを読み込まないでください
 - このロックが効くのは、1つのプロセスの中だけです。`android:process` で別のプロセスからも導入する場合は、導入するプロセスを1つに決めるか、`FileLock` などを追加してください
 
 ### 3-5. iOSで検証する
