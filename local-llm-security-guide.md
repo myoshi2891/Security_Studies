@@ -607,7 +607,7 @@ flowchart LR
 - 「ブラウザ」：同じPCからだけ接続します
 - 「Open WebUI」：利用者向けの画面です。内部と外側の両方のネットワークに参加します
 - 「Ollama」：内部ネットワークだけに参加し、インターネットへ出られません
-- 「取得用の一時コンテナ」：モデルを入れるときだけ起動し、終わったら削除します
+- 「取得用の一時コンテナ」：モデルを入れるときや消すときだけ起動し、終わったら削除します
 
 ```yaml
 # compose.yaml
@@ -617,9 +617,12 @@ services:
     image: ollama/ollama:${OLLAMA_VERSION:?確認済みの版を指定してください}
     environment:
       - OLLAMA_NO_CLOUD=1
-      - OLLAMA_NOPRUNE=1       # 起動時の掃除を止める。読み取り専用の場所では削除に失敗し、起動できない場合がある
+      # 使われていないモデルデータとキャッシュの自動削除を止める。読み取り専用の場所では削除に失敗し、起動できない場合がある
+      # 起動時の掃除がすべて止まるわけではない。分割モデル用の一時フォルダ（.ollama-split-*）の削除は、この設定でも行われる（下の復旧手順）
+      - OLLAMA_NOPRUNE=1
     volumes:
-      # :ro で読み取り専用にする。書き込めるのは、取得用の ollama-fetch だけ
+      # :ro で読み取り専用にする。書き込めるのは、取得・削除用の ollama-fetch だけ
+      # :ro で使えるのは、1つのファイルにまとまった GGUF だけ。分割されたモデルは読み込めない（下の注意点）
       # 起動に必要な鍵ファイルも ollama-fetch がここに作るため、初回は必ず ollama-fetch を先に起動する（下の手順）
       - models:/root/.ollama:ro
     read_only: true            # 本体側の書き換えを防ぐ。ボリュームには効かないため、上の :ro も必要
@@ -659,7 +662,7 @@ services:
       - no-new-privileges:true
     networks: [backend, frontend]
 
-  ollama-fetch:                # モデル取得の時だけ使う
+  ollama-fetch:                # モデルの取得・削除の時だけ使う
     profiles: [fetch]
     image: ollama/ollama:${OLLAMA_VERSION:?確認済みの版を指定してください}
     volumes:
@@ -932,6 +935,28 @@ docker compose --profile fetch up -d ollama-fetch &&
   docker compose up -d ollama webui
 ```
 
+`:ro` の `ollama` が起動せず、ログに `.ollama-split-` を削除できないというエラーが出る場合は、以前に書き込みできる状態で分割モデルを使ったときの一時フォルダが残っています。次の手順で消します。中身はモデル本体への別名（ハードリンク）なので、消してもモデル本体は残ります。
+
+```bash
+# 1. 推論用を止め、書き込みできる ollama-fetch を起動する。起動時に、1時間以上前の一時フォルダは自動で削除される
+docker compose stop ollama
+docker compose --profile fetch up -d ollama-fetch
+
+# 2. 応答できるようになってから、残りを確認する。何も表示されなければ、3は不要
+docker compose exec ollama-fetch ollama list
+docker compose exec ollama-fetch find /root/.ollama/models/blobs -maxdepth 1 -name '.ollama-split-*'
+
+# ollama-fetch もOllamaなので、先に消す。このボリュームを使うOllamaが1つも動いていない状態にする
+docker compose rm -sf ollama-fetch
+
+# 3. 残っていた場合だけ実行する。Ollamaを起動せずに、一時フォルダだけを削除する
+docker compose run --rm --no-deps --entrypoint find ollama-fetch \
+  /root/.ollama/models/blobs -maxdepth 1 -type d -name '.ollama-split-*' -exec rm -r {} +
+
+# 4. 読み取り専用の推論用を起動する
+docker compose up -d ollama
+```
+
 今のデータを引き継いだ場合は、最初の起動後に、Ollamaの接続先を直します。接続先は会話と同じデータの中に保存されていて、`OLLAMA_BASE_URL` を変えただけでは置き換わらないためです。前の接続先のままだと、モデルが表示されなかったり、隔離していない以前のOllamaにつながり続けたりします。
 
 1. 管理者でログインし、Settings > Connections（管理者用の項目）を開きます
@@ -940,7 +965,8 @@ docker compose --profile fetch up -d ollama-fetch &&
 
 注意点は次のとおりです。
 
-- 推論用の `ollama` はモデルの保存領域に書き込めないため、Open WebUIの画面からモデルを取得・削除しようとすると失敗します。追加や削除は、上と同じように `ollama-fetch` を起動して行います
+- 推論用の `ollama` はモデルの保存領域に書き込めないため、Open WebUIの画面からモデルを取得・削除しようとすると失敗します。追加は、上と同じ手順で行います。削除するときは、上のコマンドの `ollama pull <model>` を `ollama rm <model>` に置き換えて実行します。どちらの場合も、途中で失敗すると、書き込みができて外にも出られる `ollama-fetch` が残るため、`docker compose rm -sf ollama-fetch` を実行して必ず消します
+- 読み取り専用（`:ro`）で動かせるのは、1つのファイルにまとまったGGUFだけです。`-00001-of-00003.gguf` のように分かれたモデルは、Ollamaが読み込みのたびに保存領域の中へ一時フォルダを作るため、`:ro` では読み込みに失敗します。はじめから1つのファイルで配られているものを選ぶか、llama.cppの `llama-gguf-split --merge` で結合してから登録してください。どうしても分割のまま使う場合だけ、例外として `:ro` を外します。その間は、**推論用のコンテナもモデルのファイルを書き換えられる**ため、侵害されるとモデルを改ざんされるおそれがあります
 - GPUを使う場合はデバイスの割り当てが必要で、`cap_drop` などの調整が必要になることがあります
 - Open WebUIは外側のネットワークにも参加するため、外への通信を完全には止めていません。厳格に止めるには、ホストのファイアウォールも使います
 - `/var/run/docker.sock` やホームディレクトリをコンテナに渡さないでください
