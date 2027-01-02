@@ -415,20 +415,42 @@ private fun writeInstalled(modelDir: File, installed: InstalledModel) {
 // この形式の記録を使う前のアプリが、別の場所に保存していた版と、そのモデルの置き場所。
 data class PreviousInstall(val version: Long, val model: File)
 
+// 新しい記録が確定した後で、以前の置き場所のモデルを消す。前回、消す前に終了した場合も、次の起動で片付く。
+// 新しい記録が指すモデルが手元にないときや、以前の置き場所と同じファイルを指しているときは、消さない。
+private fun removePreviousModel(modelDir: File, model: File) {
+    if (!model.exists()) return
+    syncDirectory(modelDir) // 前回、記録を置き換えた直後に終了した場合は、まだ確定していないことがある
+    val current = readInstalled(modelDir)?.fileName?.let { File(modelDir, it) } ?: return
+    if (current.exists() && !Files.isSameFile(current.toPath(), model.toPath())) model.delete()
+}
+
 // 以前の形式の記録を、installed.properties へ引き継ぐ。起動のたびに、readInstalled、導入、古いモデルの削除より先に呼ぶこと。
 // previous を null にしてよいのは、以前の記録がないと確認できたときだけ。読めなかったときは、null を渡さずに例外にすること。
 fun migrateInstalled(modelDir: File, previous: PreviousInstall?) = synchronized(installLock) {
     if (previous != null && !File(modelDir, RECORD_NAME).exists()) {
         ensureModelDir(modelDir)
-        // 名前を版だけで決めておくと、移した直後に終了しても、次の起動で同じモデルを指す記録を書ける。
+        // 名前を版だけで決めておくと、置いた直後に終了しても、次の起動で同じモデルを指す記録を書ける。
         val migrated = File(modelDir, "model-${previous.version}-migrated.bin")
-        if (previous.model.exists()) {
-            Files.move(previous.model.toPath(), migrated.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        if (!migrated.exists() && previous.model.exists()) {
+            // 別のボリュームからは一括で移動できないため、modelDir の中へ写してから、名前を変えて置く。
+            // 途中で終了しても、書きかけのファイルが migrated の名前になることはなく、元のモデルも残る。
+            val temp = File(modelDir, "${migrated.name}.tmp")
+            try {
+                previous.model.inputStream().use { input ->
+                    FileOutputStream(temp).use { out ->
+                        input.copyTo(out, 1024 * 1024)
+                        out.fd.sync()
+                    }
+                }
+                Files.move(temp.toPath(), migrated.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            } finally {
+                temp.delete() // 失敗したときに、数GBの書きかけを残さない。成功時は移動済みなので、何も起きない
+            }
         }
         val hasModel = migrated.exists()
         if (hasModel) {
-            // 記録より先に、モデル本体と、移したことを確定させる。
-            // 前回、移した直後に終了した場合は、書き出しが済んだか分からないため、移動の有無にかかわらず行う。
+            // 記録より先に、モデル本体と、置いたことを確定させる。
+            // 前回、置いた直後に終了した場合は、書き出しが済んだか分からないため、今回写したかどうかにかかわらず行う。
             FileChannel.open(migrated.toPath(), StandardOpenOption.WRITE).use { it.force(true) }
             syncDirectory(modelDir)
         }
@@ -436,6 +458,7 @@ fun migrateInstalled(modelDir: File, previous: PreviousInstall?) = synchronized(
         // ただし、存在しないモデルを導入済みとは記録せず、入れ直しが必要な状態（null）にする。
         writeInstalled(modelDir, InstalledModel(previous.version, if (hasModel) migrated.name else null))
     }
+    if (previous != null) removePreviousModel(modelDir, previous.model)
     migrationDone.add(modelDir.absoluteFile)
 }
 
@@ -449,6 +472,15 @@ private fun removeIfUnreferenced(modelDir: File, model: File) {
         true
     }
     if (!referenced) model.delete()
+}
+
+// installModel が例外を投げた後に、使うモデルを決めるための読み直し。
+// 記録の置き換えだけが済み、まだ確定していないことがあるため、書き出してから読む。
+// 書き出せなければ例外になる。このときは、新しい記録のモデルを読み込まないこと。
+fun readInstalledAfterFailure(modelDir: File): InstalledModel? = synchronized(installLock) {
+    // 初めての導入では、フォルダを作る前に失敗することがある。その場合は、書き出すものがない。
+    if (modelDir.exists()) syncDirectory(modelDir)
+    readInstalled(modelDir)
 }
 
 // 脆弱性のあった古い版に戻される攻撃を防ぐ。
@@ -517,7 +549,7 @@ fun installModel(
 
 使うときの注意点は次のとおりです。
 
-- 起動のたびに、最初に `migrateInstalled` を呼びます。以前のアプリが版を別の場所（設定の保存領域など）に記録していた場合は、その版とモデルの場所を渡します。呼び終わるまで、記録がない環境では `readInstalled` が例外になり、`installModel` は導入を拒否します。以前の記録を引き継がないと、更新直後のアプリは「未導入」と判断し、古い版を受け入れたり、使用中のモデルを消したりします。版5を以前の形式で記録した環境を用意し、引き継ぎの前も後も版4が拒否され、版5のモデルが残ることを確かめてください。版5の記録だけがあり、モデルのファイルがない環境でも、引き継ぎ後に `fileName` が `null` になり、版4は拒否され、版5は入れ直せることを確かめます
+- 起動のたびに、最初に `migrateInstalled` を呼びます。以前のアプリが版を別の場所（設定の保存領域など）に記録していた場合は、その版とモデルの場所を渡します。モデルは `modelDir` へ写し、新しい記録が確定してから元のファイルを消すため、一時的にモデル1つ分の空き容量が余分に必要です。数GBの書き込みになるので、メインスレッドでは呼ばないでください。呼び終わるまで、記録がない環境では `readInstalled` が例外になり、`installModel` は導入を拒否します。以前の記録を引き継がないと、更新直後のアプリは「未導入」と判断し、古い版を受け入れたり、使用中のモデルを消したりします。版5を以前の形式で記録した環境を用意し、引き継ぎの前も後も版4が拒否され、版5のモデルが残ることを確かめてください。版5の記録だけがあり、モデルのファイルがない環境でも、引き継ぎ後に `fileName` が `null` になり、版4は拒否され、版5は入れ直せることを確かめます
 - 推論エンジンには、`readInstalled` が返した `fileName` のモデルだけを読み込ませます。フォルダの中を探して、見つかったモデルを使わないでください。`fileName` が `null` のとき（引き継ぎのときにモデルが見つからなかった場合）や、指しているファイルが存在しないときは、読み込みません。記録は消さずに、同じ版か、それより新しい版を `installModel` で検証して入れ直し、`true` が返った後に `readInstalled` で読み直したモデルを使います
 - 古いモデルや、途中で終わった導入の残りは、次の起動時に、推論エンジンを読み込む前に削除します。**記録ファイル（`installed.properties`）と、それが指すモデルは必ず残してください。** 記録を消すと未導入とみなされ、古い版への差し戻しを防げなくなります
 - 削除は、`installLock` を取ってから行います。導入の途中で、記録を置き換える前のモデルを消さないためです。ダウンロード中のファイルは、同じ内部ストレージの、`modelDir` とは別のフォルダに置きます
@@ -525,7 +557,7 @@ fun installModel(
   - 導入済みの版がある場合：記録を読め、記録が指すモデルが存在してハッシュが一致すること。`true` を返す前に切ったなら、前の版と新しい版のどちらでもかまいません
   - 初めて導入する場合：`true` を返す前に切ったなら、記録がなく、`readInstalled` が `null` を返すのも正常です。このときは未導入として扱い、残ったモデルは読み込まずに起動時に削除し、もう一度導入すると成功することを確認します。記録がある場合は、導入済みの場合と同じことを確認します
   - どちらの場合も、`true` を返した後に切ったなら、記録が新しい版を指していること。記録があるのに読めない場合は不合格です
-- `installModel` が例外を投げても、記録がすでに新しい版へ置き換わっている場合があります（最後の書き出しだけが失敗した場合）。失敗した後も、使うモデルは `readInstalled` で読み直して決めてください
+- `installModel` が例外を投げても、記録がすでに新しい版へ置き換わっている場合があります（最後の書き出しだけが失敗した場合）。失敗した後に使うモデルは、`readInstalled` ではなく `readInstalledAfterFailure` で読み直して決めてください。記録を確定させてから返すため、電源断で記録だけが前の版に戻るのを防げます。これも例外になったときは、新しく記録されたモデルを読み込まないでください
 - このロックが効くのは、1つのプロセスの中だけです。`android:process` で別のプロセスからも導入する場合は、導入するプロセスを1つに決めるか、`FileLock` などを追加してください
 
 ### 3-5. iOSで検証する
