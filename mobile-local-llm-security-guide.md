@@ -299,6 +299,7 @@ import java.security.Signature
 import java.security.SignatureException
 import java.security.spec.X509EncodedKeySpec
 import java.util.Properties
+import java.util.concurrent.ConcurrentHashMap
 
 data class ModelManifest(
     val modelId: String,
@@ -347,11 +348,18 @@ private const val RECORD_NAME = "installed.properties"
 // 版の確認から記録の更新までを、アプリ内で1件ずつ行うためのロック。
 private val installLock = Any()
 
+// 以前の形式の記録を確認し終えた modelDir。起動のたびに空から始まる。
+private val migrationDone = ConcurrentHashMap.newKeySet<File>()
+
 // 記録がなければ未導入（null）。記録があるのに読めない場合は、例外にして導入を止める。
 // 「未導入」とみなすと、古い版への差し戻しを許してしまうため。
 fun readInstalled(modelDir: File): InstalledModel? {
     val record = File(modelDir, RECORD_NAME)
-    if (!record.exists()) return null
+    if (!record.exists()) {
+        // 以前の形式の記録が残っているかもしれない間は、「未導入」と言い切れない。migrateInstalled が終わるまで導入も削除も止める。
+        if (modelDir.absoluteFile !in migrationDone) throw IOException("previous install record not checked")
+        return null
+    }
     val props = Properties()
     try {
         record.inputStream().use { props.load(it) }
@@ -400,6 +408,26 @@ private fun writeInstalled(modelDir: File, installed: InstalledModel) {
     }
     Files.move(temp.toPath(), File(modelDir, RECORD_NAME).toPath(), StandardCopyOption.ATOMIC_MOVE)
     syncDirectory(modelDir) // 置き換えた記録を確定させてから、成功とする
+}
+
+// この形式の記録を使う前のアプリが、別の場所に保存していた版と、そのモデルの置き場所。
+data class PreviousInstall(val version: Long, val model: File)
+
+// 以前の形式の記録を、installed.properties へ引き継ぐ。起動のたびに、readInstalled、導入、古いモデルの削除より先に呼ぶこと。
+// previous を null にしてよいのは、以前の記録がないと確認できたときだけ。読めなかったときは、null を渡さずに例外にすること。
+fun migrateInstalled(modelDir: File, previous: PreviousInstall?) = synchronized(installLock) {
+    if (previous != null && !File(modelDir, RECORD_NAME).exists()) {
+        ensureModelDir(modelDir)
+        // 名前を版だけで決めておくと、移した直後に終了しても、次の起動で同じモデルを指す記録を書ける。
+        val migrated = File(modelDir, "model-${previous.version}-migrated.bin")
+        if (previous.model.exists()) {
+            Files.move(previous.model.toPath(), migrated.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            syncDirectory(modelDir)
+        }
+        // モデルが見つからなくても、版は必ず引き継ぐ。古い版への差し戻しを防ぐため。
+        writeInstalled(modelDir, InstalledModel(previous.version, migrated.name))
+    }
+    migrationDone.add(modelDir.absoluteFile)
 }
 
 // 記録の更新に失敗したとき、置いたばかりのモデルを片付ける。
@@ -482,6 +510,7 @@ fun installModel(
 
 使うときの注意点は次のとおりです。
 
+- 起動のたびに、最初に `migrateInstalled` を呼びます。以前のアプリが版を別の場所（設定の保存領域など）に記録していた場合は、その版とモデルの場所を渡します。呼び終わるまで、記録がない環境では `readInstalled` が例外になり、`installModel` は導入を拒否します。以前の記録を引き継がないと、更新直後のアプリは「未導入」と判断し、古い版を受け入れたり、使用中のモデルを消したりします。版5を以前の形式で記録した環境を用意し、引き継ぎの前も後も版4が拒否され、版5のモデルが残ることを確かめてください
 - 推論エンジンには、`readInstalled` が返した `fileName` のモデルだけを読み込ませます。フォルダの中を探して、見つかったモデルを使わないでください
 - 古いモデルや、途中で終わった導入の残りは、次の起動時に、推論エンジンを読み込む前に削除します。**記録ファイル（`installed.properties`）と、それが指すモデルは必ず残してください。** 記録を消すと未導入とみなされ、古い版への差し戻しを防げなくなります
 - 削除は、`installLock` を取ってから行います。導入の途中で、記録を置き換える前のモデルを消さないためです。ダウンロード中のファイルは、同じ内部ストレージの、`modelDir` とは別のフォルダに置きます
@@ -511,7 +540,7 @@ func verifyManifest(_ manifest: Data, signatureDER: Data, publicKeyDER: Data) ->
 }
 ```
 
-署名確認後は、Android版（`installModel`）と同じ順で、まず署名済みマニフェストの `modelId` が期待するモデルIDと一致することを確認し、続けて版、サイズ、ハッシュを確認します。導入を1件ずつ行い、直前に版の記録を読み直すことと、モデルを置いた後に版とファイル名の記録を一括で置き換えることも同じです。
+署名確認後は、Android版（`installModel`）と同じ順で、まず署名済みマニフェストの `modelId` が期待するモデルIDと一致することを確認し、続けて版、サイズ、ハッシュを確認します。導入を1件ずつ行い、直前に版の記録を読み直すことと、モデルを置いた後に版とファイル名の記録を一括で置き換えることも同じです。記録の形式を変えるときは、iOSでも、以前の記録を引き継ぎ終えるまで導入と削除を止めます。
 
 📖 このセクションで登場した用語
 
