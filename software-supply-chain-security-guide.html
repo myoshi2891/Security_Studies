@@ -616,6 +616,15 @@
                 display: block;
                 overflow: visible;
             }
+            /* 図の内容を伝える文。画面には出さず、読み上げソフトに渡す */
+            .diagram-desc {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                overflow: hidden;
+                clip-path: inset(50%);
+                white-space: nowrap;
+            }
             .diagram-fallback {
                 margin: 0;
                 white-space: pre-wrap;
@@ -705,7 +714,7 @@
                 width: 24px;
                 height: 24px;
                 margin-top: 3px;
-                border: 2px solid var(--color-border-primary);
+                border: 2px solid var(--color-text-tertiary);
                 border-radius: 7px;
                 position: relative;
                 background: var(--color-background-primary);
@@ -829,11 +838,17 @@
                 .sidebar {
                     width: min(340px, 88vw);
                     transform: translateX(-100%);
-                    transition: transform 0.25s ease;
+                    /* 画面外へ動かすだけでは、閉じた目次のリンクに Tab キーで移動できてしまうため、非表示にもする */
+                    visibility: hidden;
+                    transition:
+                        transform 0.25s ease,
+                        visibility 0s 0.25s;
                     z-index: 60;
                 }
                 body.nav-open .sidebar {
                     transform: translateX(0);
+                    visibility: visible;
+                    transition-delay: 0s;
                 }
                 body.nav-open .backdrop {
                     display: block;
@@ -1361,8 +1376,23 @@
                                 class="diagram-canvas"
                                 data-diagram="d1"
                                 role="img"
-                                aria-label="フローチャート"
+                                aria-label="フローチャート：12月の事件に共通する攻撃の流れと対策"
+                                aria-describedby="diagram-desc-d1"
                             ></div>
+                            <div class="diagram-desc" id="diagram-desc-d1">
+                                攻撃は次の順に進みます。(1)
+                                信頼されたアカウント（エンジニア、自動化ボット、メンテナ）が侵害される。(2)
+                                ブランチや PR から、悪意あるワークフローが起動される。(3)
+                                保護のない環境から、秘密情報や署名鍵が読まれる。(4)
+                                ログ、成果物、外部サーバへ持ち出される。hex や base64
+                                でマスキングが回避される。(5)
+                                盗んだ認証情報で、公開・署名・クラウドなど次の標的へ進む。対策は4つです。(2)
+                                には、非 main ブランチに秘密情報を渡さないこと。(3)
+                                には、Environment
+                                に必須レビュアーとブランチ・タグの制限を付けることと、署名鍵を KMS
+                                など CI の外に置くこと。(5)
+                                には、認証情報の即時失効と自動アップグレードの一時停止です。
+                            </div>
                         </figure>
                         <h3 id="h3-3">U-3. プラットフォーム側の主な変更</h3>
                         <div class="table-wrap">
@@ -1880,8 +1910,17 @@
                                 class="diagram-canvas"
                                 data-diagram="d2"
                                 role="img"
-                                aria-label="フローチャート"
+                                aria-label="フローチャート：サプライチェーンの全体地図と攻撃の入口"
+                                aria-describedby="diagram-desc-d2"
                             ></div>
+                            <div class="diagram-desc" id="diagram-desc-d2">
+                                ソースコード（自社コード・OSS）から、依存関係（ライブラリ）、ビルド・CI/CD、成果物（パッケージ・コンテナ）、配布（レジストリ）、デプロイ・実行（利用者の環境）の順に進みます。開発者の端末（IDE拡張・AIエージェント）は、ソースコードとビルド・CI/CD
+                                につながります。アカウント・トークンは、配布とビルド・CI/CD
+                                につながります。攻撃の入口は5つです。依存関係には、typosquat
+                                や休眠パッケージの乗っ取りによる悪意ある依存の追加。ビルド・CI/CD
+                                には、タグ付け替え、キャッシュ汚染、OIDCトークン窃取。アカウント・トークンには、盗まれた長期トークンなどによるアカウント乗っ取り。開発者の端末には、悪意ある拡張機能とプロンプトインジェクション。デプロイ・実行には、postinstall
+                                などのインストール時スクリプトです。
+                            </div>
                         </figure>
                         <h3 id="h3-9">2-2. 攻撃手法の早見表</h3>
                         <div class="table-wrap">
@@ -2003,8 +2042,21 @@
                                 class="diagram-canvas"
                                 data-diagram="d3"
                                 role="img"
-                                aria-label="フローチャート"
+                                aria-label="フローチャート：10ステップの順序と3つの実施段階"
+                                aria-describedby="diagram-desc-d3"
                             ></div>
+                            <div class="diagram-desc" id="diagram-desc-d3">
+                                Step 1 から Step 10 まで順番に進みます。Step 1
+                                は見える化（棚卸し・SBOM）、Step 2
+                                は固定と最小化（lockfile・追加レビュー）、Step 3
+                                はクールダウン（新しい版を寝かせる）、Step 4
+                                はインストール時スクリプト停止、Step 5 はアカウントと公開経路、Step
+                                6 は CI/CD 堅牢化、Step 7 は SBOM・署名・来歴、Step 8
+                                は開発端末とAIエージェント、Step 9 は侵害を前提にした初動準備、Step
+                                10 は規制・組織の枠組みです。第1段階（今日〜今週）は Step 1 と Step
+                                4、第2段階（今月）は Step 5 と Step 7、第3段階（四半期）は Step 9 と
+                                Step 10 を指しています。
+                            </div>
                         </figure>
                         <div class="table-wrap">
                             <table>
@@ -2339,8 +2391,17 @@ npm<span class="w"> </span>ci
                                 class="diagram-canvas"
                                 data-diagram="d4"
                                 role="img"
-                                aria-label="フローチャート"
+                                aria-label="フローチャート：新しい依存を追加するときの判断フロー"
+                                aria-describedby="diagram-desc-d4"
                             ></div>
+                            <div class="diagram-desc" id="diagram-desc-d4">
+                                新しい依存を追加したいときは、次の順に判断します。(1)
+                                標準ライブラリや既存の依存で足りるか。「はい」なら追加しません。(2)
+                                「いいえ」なら、数行で書ける機能か。「はい」なら、ライセンスを確認して、自前実装またはコピーにします。(3)
+                                「いいえ」なら、メンテナンスは活発か、所有者の変更履歴はどうか。不安があれば追加しません。(4)
+                                問題がなければ、名前の綴りと公開元が正しいか、AIの提案した名前ではないか。不明なら、公式サイトとリポジトリからパッケージ名を逆引きして確認し、この判断に戻ります。(5)
+                                確認済みなら、推移的依存が多すぎないか。多ければ追加しません。許容範囲なら追加し、PRで依存の差分をレビューします。
+                            </div>
                         </figure>
                         <h3 id="h3-14">2-3. 具体的なチェック項目</h3>
                         <ul>
@@ -2430,8 +2491,13 @@ npm<span class="w"> </span>ci
                                 class="diagram-canvas"
                                 data-diagram="d5"
                                 role="img"
-                                aria-label="フローチャート"
+                                aria-label="フローチャート：クールダウンの有無による結果の違い"
+                                aria-describedby="diagram-desc-d5"
                             ></div>
+                            <div class="diagram-desc" id="diagram-desc-d5">
+                                悪意ある版（例：axios
+                                1.14.1）が公開されたとき、取り込みの方式で結果が分かれます。公開直後に自動更新する場合は、約3時間の間に端末・CIへ侵入されます。3〜7日のクールダウンを置く場合は、検知・削除されるまで待つため、削除済みとなり、被害を回避できます。
+                            </div>
                         </figure>
                         <h3 id="h3-17">3-2. 公式・業界の動き（2026年）</h3>
                         <div class="table-wrap">
@@ -3028,7 +3094,18 @@ npm<span class="w"> </span>ci
                                     workspace の <code>scripts</code>、既存の
                                     <code>allowScripts</code>
                                     承認をレビューして承認または明示拒否を行う</strong
-                                >。本当に必要なパッケージ（<code>esbuild</code>、<code>sharp</code>、<code
+                                >。Git 依存やレジストリ外の HTTPS tarball 依存があると、npm 12
+                                の既定（<code>--allow-git</code>・<code>--allow-remote</code> とも
+                                <code>none</code>）では、この展開がエラーで止まる。先に
+                                <code>package.json</code> と lockfile
+                                で取得元をレビューし、レビュー済みの Git 依存には
+                                <code>--allow-git=&lt;root|all&gt;</code>、HTTPS tarball 依存には
+                                <code>--allow-remote=&lt;root|all&gt;</code>
+                                を、必要最小限の範囲で付ける（直接依存のみなら
+                                <code>root</code>、推移的依存にも必要な場合に限り
+                                <code>all</code>）。不要なら付けず、<code>none</code>
+                                のままにする。取得を許可する場合も、<code>--ignore-scripts</code>
+                                は外さない。本当に必要なパッケージ（<code>esbuild</code>、<code>sharp</code>、<code
                                     >bcrypt</code
                                 >
                                 などネイティブビルドが必要なもの）は、パッケージ名単独ではなく
@@ -3273,8 +3350,13 @@ npm<span class="w"> </span>ci
                                 は復元しない）。ルートに
                                 <code>binding.gyp</code> があり、<code>preinstall</code> と <code>install</code>
                                 が未定義の場合は、<code>npm ci</code> が <code>node-gyp rebuild</code>
-                                を暗黙に実行する（npm 12.2.3 で確認）。<code>npm rebuild</code>
-                                はこれを実行せず、<code>npm run install</code> も「Missing
+                                を暗黙に実行する（npm 12.2.3 で確認）。ただし、ルートの
+                                <code>package.json</code> に <code>&quot;gypfile&quot;: false</code>
+                                があると、<code>npm ci</code>
+                                でも実行されないため、ビルド出力が必要なら、プロジェクト自身のビルドコマンドを実行する。<code
+                                    >npm rebuild</code
+                                >
+                                はルートの暗黙ビルドを実行せず、<code>npm run install</code> も「Missing
                                 script」で失敗するため、ルートの <code>binding.gyp</code>
                                 の有無と内容もレビューし、このビルドが必要なら <code>npm rebuild</code>
                                 の経路ではなくクリーンインストールを選ぶ。必要なルート側ライフサイクルスクリプトまたはルートの
@@ -3480,7 +3562,11 @@ npm<span class="w"> </span>ci
                                     --dry-run=false --package-lock-only=false</code
                                 >
                                 を実行。<code>--dry-run=false --package-lock-only=false</code>
-                                を付ける理由は手順 4 と同じ）。続いて
+                                を付ける理由と、Git 依存や HTTPS tarball 依存が必要な場合の
+                                <code>--allow-git=&lt;root|all&gt;</code>・<code
+                                    >--allow-remote=&lt;root|all&gt;</code
+                                >
+                                の付け方は、手順 4 と同じ）。続いて
                                 <code>npm approve-scripts --allow-scripts-pending</code>
                                 で保留中のスクリプトを一覧表示し、展開した更新版と<strong>推移的依存を含むすべての保留中パッケージ</strong>のインストールスクリプト、展開された
                                 Git 依存の <code>prepare</code>、および一覧に出ないルート・全
@@ -3643,6 +3729,8 @@ npm<span class="w"> </span>config<span class="w"> </span>get<span class="w"> </s
 <span class="c1"># workspace の復元が必要なのに `false` の場合だけ、次を実行する（以降の全コマンドに効く。作業後に `unset npm_config_workspaces`）:</span>
 <span class="c1">#   export npm_config_workspaces=null</span>
 <span class="c1"># `dry-run=true` や `package-lock-only=true` が設定に残っていると、何も展開しないまま終了コード 0 で終わるため、必ず上書きする</span>
+<span class="c1"># Git 依存や HTTPS tarball 依存がある場合は、取得元を package.json と lockfile でレビューしてから、必要最小限の `--allow-git=&lt;root|all&gt;`・`--allow-remote=&lt;root|all&gt;` を付ける</span>
+<span class="c1"># （直接依存のみなら `root`、推移的依存にも必要な場合に限り `all`。不要なら付けず、既定の `none` のままにする。`--ignore-scripts` は、どの場合も外さない）</span>
 npm<span class="w"> </span>install<span class="w"> </span>--ignore-scripts<span class="w"> </span>--dry-run<span class="o">=</span><span class="nb">false</span><span class="w"> </span>--package-lock-only<span class="o">=</span><span class="nb">false</span>
 npm<span class="w"> </span>approve-scripts<span class="w"> </span>--allow-scripts-pending<span class="w">   </span><span class="c1"># 保留中の一覧を確認するのみ（package.json は更新されない）</span>
 <span class="c1"># いずれのスクリプトも実行する前に、保留中の依存スクリプトに加えて</span>
@@ -3700,6 +3788,7 @@ npm<span class="w"> </span>deny-scripts<span class="w"> </span>&lt;package&gt;<s
 <span class="c1"># 復元経路の分岐（`npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` 成功時は承認済み依存パッケージとレビュー済みルートスクリプトも既に実行済みのため、重複実行を避けて `npm rebuild --ignore-scripts=false` を省く）:</span>
 <span class="c1"># - 経路 A（`RUN_CLEAN_INSTALL=1`）: レビュー済み Git 依存の `prepare` 出力、ルートライフサイクルスクリプト、またはルートの `binding.gyp` の暗黙ビルドを `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` で復元する場合</span>
 <span class="c1">#   （ルートに `binding.gyp` があり `preinstall` と `install` が未定義で、このビルドが必要なら、内容をレビューしたうえで必ずこちらを選ぶ。`npm rebuild` も `npm run &lt;script&gt;` もこのビルドを実行しない）</span>
+<span class="c1">#   （例外：ルートの package.json に `"gypfile": false` があると、`npm ci` でもこのビルドは実行されない。ビルド出力が必要なら、プロジェクト自身のビルドコマンドを実行する）</span>
 <span class="c1">#   （上記レビューと拒否済み Git 依存の削除・隔離を終え、`package.json` と `package-lock.json` が整合した状態で実行する）</span>
 <span class="c1">#   （`dry-run=true` や `package-lock-only=true` が設定に残っていると、`npm ci` は依存を展開せず Git 依存の `prepare` と依存スクリプトも実行しないまま</span>
 <span class="c1">#    終了コード 0 で終わるため、`--dry-run=false --package-lock-only=false` を必ず明示する）</span>
@@ -3743,6 +3832,8 @@ npm<span class="w"> </span>config<span class="w"> </span>get<span class="w"> </s
 <span class="c1"># 既存依存を更新する場合は、先に package.json のバージョン指定を編集してから `npm install --strict-allow-scripts=false --ignore-scripts --dry-run=false --package-lock-only=false` を実行する</span>
 <span class="c1"># （展開された Git 依存の取得・パック時 `prepare` や、ルートプロジェクトの `preinstall`・`install`・`postinstall`・`prepare` も `--ignore-scripts` で抑止され、</span>
 <span class="c1">#  後続の `npm rebuild` では復元されず、`npm run prepare` でもルートの `preinstall`・`install`・`postinstall` は復元されない点に注意）</span>
+<span class="c1"># Git 依存や HTTPS tarball 依存がある場合は、取得元を package.json と lockfile でレビューしてから、必要最小限の `--allow-git=&lt;root|all&gt;`・`--allow-remote=&lt;root|all&gt;` を付ける</span>
+<span class="c1"># （直接依存のみなら `root`、推移的依存にも必要な場合に限り `all`。不要なら付けず、既定の `none` のままにする。`--ignore-scripts` は、どの場合も外さない）</span>
 npm<span class="w"> </span>install<span class="w"> </span>&lt;package&gt;@&lt;version&gt;<span class="w"> </span>--strict-allow-scripts<span class="o">=</span><span class="nb">false</span><span class="w"> </span>--ignore-scripts<span class="w"> </span>--dry-run<span class="o">=</span><span class="nb">false</span><span class="w"> </span>--package-lock-only<span class="o">=</span><span class="nb">false</span>
 npm<span class="w"> </span>approve-scripts<span class="w"> </span>--allow-scripts-pending<span class="w">   </span><span class="c1"># --ignore-scripts 後の保留中スクリプトを一覧表示する</span>
 <span class="c1"># 一覧に出たすべての保留中パッケージ（推移的依存を含む）、展開した更新版のインストールスクリプト、展開された Git 依存の `prepare`、およびルートと全 workspace の scripts を実行前にレビューする</span>
@@ -3764,6 +3855,7 @@ npm<span class="w"> </span>deny-scripts<span class="w"> </span>&lt;unneeded-pack
 <span class="c1"># 復元経路の分岐（`npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` 成功時は承認済み依存・利用側パッケージとレビュー済みルートスクリプトも既に反映されているため、重複実行を避けて `npm rebuild --ignore-scripts=false` を省く）:</span>
 <span class="c1"># - 経路 A（`RUN_CLEAN_INSTALL=1`）: レビュー済み Git 依存の `prepare` 出力、ルートライフサイクルスクリプト、またはルートの `binding.gyp` の暗黙ビルドを `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` で復元する場合</span>
 <span class="c1">#   （ルートに `binding.gyp` があり `preinstall` と `install` が未定義で、このビルドが必要なら、内容をレビューしたうえで必ずこちらを選ぶ。`npm rebuild` も `npm run &lt;script&gt;` もこのビルドを実行しない）</span>
+<span class="c1">#   （例外：ルートの package.json に `"gypfile": false` があると、`npm ci` でもこのビルドは実行されない。ビルド出力が必要なら、プロジェクト自身のビルドコマンドを実行する）</span>
 <span class="c1">#   （上記レビューと拒否済み Git 依存の削除・隔離を完了し、`package.json` と `package-lock.json` が整合し `.npmrc` の `strict-allow-scripts=true` が有効な状態で、`--strict-allow-scripts=false` や `--ignore-scripts` は付けずに実行する）</span>
 <span class="c1">#   （`dry-run=true` や `package-lock-only=true` が設定に残っていると、`npm ci` は依存を展開せず Git 依存の `prepare` と依存スクリプトも実行しないまま</span>
 <span class="c1">#    終了コード 0 で終わるため、`--dry-run=false --package-lock-only=false` を必ず明示する）</span>
@@ -4081,8 +4173,20 @@ npm<span class="w"> </span>deny-scripts<span class="w"> </span>&lt;unneeded-pack
                                 class="diagram-canvas"
                                 data-diagram="d6"
                                 role="img"
-                                aria-label="フローチャート"
+                                aria-label="フローチャート：フォークからのPRが正規の公開に至る攻撃の流れと対策"
+                                aria-describedby="diagram-desc-d6"
                             ></div>
+                            <div class="diagram-desc" id="diagram-desc-d6">
+                                攻撃は次の順に進みます。(1) 攻撃者のフォークからPRが届く。(2)
+                                pull_request_target などで実行される。(3)
+                                キャッシュが汚染される。(4)
+                                リリースのワークフローが汚染キャッシュを復元する。(5)
+                                実行中のランナーのメモリから OIDCトークンが窃取される。(6)
+                                正規の公開経路で、有効な来歴付きの悪意ある版が公開される。対策は3つです。(2)
+                                には、信頼できないコードを権限付きで実行しないこと。(4)
+                                には、公開ジョブでキャッシュを復元しないこと。(6)
+                                には、公開前に人の承認（staged publishing）を挟むことです。
+                            </div>
                         </figure>
                         <p>
                             上の図は、2026年5月の TanStack 事件で報告された連鎖です。TanStack
@@ -4272,7 +4376,7 @@ npm<span class="w"> </span>deny-scripts<span class="w"> </span>&lt;unneeded-pack
 <span class="w">      </span><span class="c1">#       `prepare` だけを持つ Git 依存は、未承認でも厳格モードで失敗しない。</span>
 <span class="w">      </span><span class="c1">#       拒否した Git 依存は、先に package.json と package-lock.json の両方から削除するか、隔離した別のプロジェクトへ移す。</span>
 <span class="w">      </span><span class="c1">#       Git 依存が不要なジョブでは --allow-git=none を保つ。Git 依存が残っていれば、取得せずに失敗する（.npmrc の allow-git=root も上書きする）。</span>
-<span class="w">      </span><span class="c1">#       レビュー済みの Git 依存が必要なジョブだけ、拒否した Git 依存が残っていないことを確かめてから root に変える</span>
+<span class="w">      </span><span class="c1">#       レビュー済みの Git 依存が必要なジョブだけ、拒否した Git 依存が残っていないことを確かめてから、直接依存だけなら root に変える。all は、レビュー済みの推移的な Git 依存にも必要な場合だけ使う</span>
 <span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">npm ci --strict-allow-scripts --ignore-scripts=false --dry-run=false --package-lock-only=false --allow-git=none</span>
 
 <span class="w">      </span><span class="c1"># 悪い例: run: echo "${{ github.event.pull_request.title }}"   ← 式インジェクション</span>
@@ -4605,8 +4709,15 @@ npm<span class="w"> </span>deny-scripts<span class="w"> </span>&lt;unneeded-pack
                                 class="diagram-canvas"
                                 data-diagram="d7"
                                 role="img"
-                                aria-label="フローチャート"
+                                aria-label="フローチャート：SBOM・来歴・署名の生成からデプロイ時の検証まで"
+                                aria-describedby="diagram-desc-d7"
                             ></div>
+                            <div class="diagram-desc" id="diagram-desc-d7">
+                                ホスト型CIでのビルドから、SBOM
+                                と来歴（provenance）の2つを生成します。両方に Sigstore
+                                などで署名し、成果物と一緒にレジストリへ保管します。デプロイ時に、ポリシーで検証します。期待するリポジトリ・ワークフロー・ref
+                                とダイジェストが一致すれば、デプロイします。不一致または来歴なしなら、拒否して調査します。
+                            </div>
                         </figure>
                         <h3 id="h3-29">7-1. 手順</h3>
                         <ol>
@@ -4872,8 +4983,12 @@ gh<span class="w"> </span>attestation<span class="w"> </span>verify<span class="
                                 class="diagram-canvas"
                                 data-diagram="d8"
                                 role="img"
-                                aria-label="フローチャート"
+                                aria-label="フローチャート：データ流出につながる3条件と対策"
+                                aria-describedby="diagram-desc-d8"
                             ></div>
+                            <div class="diagram-desc" id="diagram-desc-d8">
+                                次の3つが同時にそろうと、プロンプトインジェクションでデータを持ち出されます。1つ目は、ソース・鍵・メールなど私的データへのアクセス。2つ目は、Issue・Web・MCP応答など信頼できない内容への曝露。3つ目は、HTTP・コメント投稿など外部への通信手段です。対策は、3つのうち1つ以上を設計で切り離すことです。
+                            </div>
                         </figure>
                         <p><strong>手順</strong></p>
                         <ol>
@@ -5074,8 +5189,24 @@ gh<span class="w"> </span>attestation<span class="w"> </span>verify<span class="
                                 class="diagram-canvas"
                                 data-diagram="d9"
                                 role="img"
-                                aria-label="フローチャート"
+                                aria-label="フローチャート：侵害の疑いを受けてから復旧と再発防止までの初動フロー"
+                                aria-describedby="diagram-desc-d9"
                             ></div>
+                            <div class="diagram-desc" id="diagram-desc-d9">
+                                (1) CISA・ベンダー・OSSコミュニティから、疑い・速報を受信します。(2)
+                                公開トークン窃取や悪意あるIDE拡張など、依存バージョンに紐づかない侵害証拠があるかを判断します。「はい」なら
+                                (5) の封じ込めへ進みます。(3)
+                                「いいえ」なら、lockfile・SBOM・CIログを検索して影響を確認します。(4)
+                                該当する版・時間帯に取り込んだかを判断します。「いいえ」なら、監視を続け、自動更新は一時停止します。SBOM・CIログ不足で判定不能なら、調査を継続し、端末・CIを追加確認しながら、リスクに応じて予防的に封じ込めます。確証がなくても侵害の疑いがあれば
+                                (5) へ移ります。「はい」なら (5) へ進みます。(5)
+                                封じ込め（隔離）として、該当端末・CIをネットワークから切断し、実行を停止します。(6)
+                                信頼できる別環境から、トークン・クラウド鍵・SSH鍵などの認証情報を失効・再発行します。(7)
+                                該当端末・CIに必要なローカルログや永続化痕跡がある場合は、隔離後、根絶・再構築の前に、ログ・フック・タスク・CI設定等を証拠として保全します。(8)
+                                フック・タスク・CI設定・新規リポジトリを調査・除去して永続化を根絶し、端末・CIを再構築します。(9)
+                                クリーンな環境で悪意ある版を除外し、既知の安全な版へ固定して復旧します。(10)
+                                レジストリ・CI・クラウドの監査ログを確認します。(11)
+                                ポストモーテムを行い、再発防止を Step 2〜8 へ反映します。
+                            </div>
                         </figure>
                         <h3 id="h3-35">9-2. 準備しておくこと</h3>
                         <ol>
@@ -6611,7 +6742,7 @@ gh<span class="w"> </span>attestation<span class="w"> </span>verify<span class="
                         <p>
                             <strong>注意</strong
                             >：2026年12月29日時点で参照できたものです。各ページの内容は更新される場合があります。ラベルの意味は<a
-                                href="#0-%E3%81%93%E3%81%AE%E3%82%AC%E3%82%A4%E3%83%89%E3%81%AE%E8%AA%AD%E3%81%BF%E6%96%B9"
+                                href="#sec-0"
                                 >「0. このガイドの読み方」</a
                             >を参照してください。
                         </p>
@@ -8356,20 +8487,38 @@ I --> J["ポストモーテム 再発防止をStep 2〜8へ反映"]`,
                     btn.setAttribute('aria-expanded', open ? 'true' : 'false');
                     btn.setAttribute('aria-label', open ? 'メニューを閉じる' : 'メニューを開く');
                 }
-                btn.addEventListener('click', function () {
-                    setNav(!body.classList.contains('nav-open'));
-                });
-                backdrop.addEventListener('click', function () {
+                // 開いたら目次の中へ、閉じたらボタンへフォーカスを移す。
+                // リンクを選んだときは、移動先の章から読み進められるよう、その見出しへ移す。
+                function openNav() {
+                    setNav(true);
+                    var a =
+                        document.querySelector('.sidebar nav a.active') ||
+                        document.querySelector('.sidebar nav a');
+                    if (a) a.focus();
+                }
+                function dismissNav() {
+                    if (!body.classList.contains('nav-open')) return;
                     setNav(false);
+                    btn.focus();
+                }
+                btn.addEventListener('click', function () {
+                    if (body.classList.contains('nav-open')) dismissNav();
+                    else openNav();
                 });
+                backdrop.addEventListener('click', dismissNav);
                 document.addEventListener('keydown', function (e) {
-                    if (e.key === 'Escape') setNav(false);
+                    if (e.key === 'Escape') dismissNav();
                 });
                 var links = {};
                 document.querySelectorAll('.sidebar nav a').forEach(function (a) {
                     links[a.getAttribute('data-target')] = a;
                     a.addEventListener('click', function () {
+                        if (!body.classList.contains('nav-open')) return;
                         setNav(false);
+                        var heading = document.getElementById(a.getAttribute('href').slice(1));
+                        if (!heading) return;
+                        heading.tabIndex = -1;
+                        heading.focus({ preventScroll: true });
                     });
                 });
                 if ('IntersectionObserver' in window) {
