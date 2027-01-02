@@ -274,12 +274,20 @@ Dockerでは `-p 11434:11434` と書くとすべての入口に公開され、uf
 # 28.0.0以上であることを確認する。クライアントではなく、サーバー（Engine）側の版を見る
 docker version --format '{{.Server.Version}}'
 
-# Ollamaを使うコンテナだけを参加させる、専用のネットワークを作る
-docker network create llm-net
-
+# Ollamaを使うコンテナだけを参加させる、専用のネットワークを作る。作れなかったときは、&& により起動へ進まない
 # 良い例：ホストへの公開を127.0.0.1に限定し（Docker 28.0.0以降）、専用のネットワークにつなぐ
+docker network create llm-net &&
 docker run -d --network llm-net --name ollama -p 127.0.0.1:11434:11434 -v ollama:/root/.ollama ollama/ollama
 ```
+
+`llm-net` がすでにあると、`docker network create` が失敗し、Ollamaは起動しません。そのネットワークには別のコンテナが参加している場合があるため、使い回す前に、参加しているコンテナを確認します。
+
+```bash
+docker network inspect llm-net              # Containers の欄に、接続中のコンテナが並ぶ
+docker ps -a --filter network=llm-net       # 停止中のコンテナも確かめる。起動すると、また参加するため
+```
+
+すべてが信頼できるコンテナだと確かめられた場合だけ、上の `docker run` の行を実行します。知らないコンテナがあれば使い回さず、別の名前でネットワークを作り、この節のコマンドの `llm-net` をすべてその名前に置き換えてください。
 
 `127.0.0.1` の指定が制限するのは、ホスト側の入口だけです。同じDockerネットワークにいる別のコンテナは、この指定に関係なく、コンテナのIPアドレスで認証のないAPIに接続できます。`--network` を付けずに起動したコンテナはすべて既定のネットワークに入るため、Ollamaは専用のネットワークに分け、信頼できるコンテナだけを参加させてください。分けられたことは、次のように確かめます。
 
