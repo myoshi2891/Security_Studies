@@ -3365,13 +3365,15 @@ npm<span class="w"> </span>ci
                                 >
                                 はこの暗黙ビルドを実行する）。そのため、ルートの <code>binding.gyp</code>
                                 の有無と内容もレビューし、このビルドが必要なら <code>npm rebuild</code>
-                                の経路ではなくクリーンインストールを選ぶ。必要なルート側ライフサイクルスクリプトまたはルートの
+                                の経路ではなくクリーンインストールを選ぶ。この場合に Git 依存の <code>prepare</code> をホストで実行したくないときは、
+                                ホストでは復元コマンドを実行せず、下記の「経路 C」を使う。
+                                必要なルート側ライフサイクルスクリプトまたはルートの
                                 <code>binding.gyp</code> の暗黙ビルドがあり、かつ上記で
                                 <code
                                     >npm ci --ignore-scripts=false --dry-run=false
                                     --package-lock-only=false</code
                                 >
-                                を実行していない場合は、<code
+                                も経路 C での復元も行っていない場合は、<code
                                     >npm rebuild --ignore-scripts=false</code
                                 >
                                 の代わりにクリーンインストール（<code
@@ -3535,6 +3537,27 @@ npm<span class="w"> </span>ci
                                         では workspace
                                         だけが使う承認済み依存のビルドまで省かれる）。
                                     </li>
+                                    <li>
+                                        <strong>経路 C：Git 依存の <code>prepare</code> をホストで実行せずに、クリーンインストールが必要な場合</strong>（ルートの <code>binding.gyp</code> の暗黙ビルドが必要な場合など）：Git 依存の準備処理だけを隔離環境で済ませても、その後ホストで <code>npm ci</code> を実行すると、Git 依存の <code>prepare</code> がホストで再び実行される（npm 12.2.3 で確認）。代わりに、クリーンインストール全体を隔離環境で行い、生成物だけをホストへ戻す。
+                                        <ol>
+                                            <li>
+                                                <strong>秘密情報のない隔離環境を用意する</strong>：使い捨てのコンテナや VM を使い、npm トークン・SSH 鍵・クラウドの認証情報・ホームディレクトリを渡さない。そのため、取得に認証が必要な依存がある場合は、この経路をそのままでは使えない。OS・CPU・libc・Node.js の版はホストとそろえる（たとえば Linux コンテナで作ったネイティブモジュールは、macOS や Windows では動かない）。
+                                            </li>
+                                            <li>
+                                                <strong>プロジェクトをコピーする</strong>：ホストで <code>npm ci</code> を実行する場合と同じレビューと、拒否した Git 依存の削除・分離を終えてから、<code>node_modules</code>、<code>.env</code> などの秘密情報、<code>.npmrc</code> の認証情報を除いてコピーする（<code>.npmrc</code> の他の設定は残す）。ホストのフォルダを書き込み可能な状態でマウントしない（スクリプトがホストのファイルを書き換えられるため）。
+                                            </li>
+                                            <li>
+                                                <strong>隔離環境で <code>npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false</code> を最後まで実行する</strong>：必要最小限の <code>--allow-git=&lt;root|all&gt;</code>・<code>--allow-remote=&lt;root|all&gt;</code> を付ける。ルートの <code>binding.gyp</code> がビルドされる条件と <code>&quot;gypfile&quot;: false</code> の例外は、ホストで実行する場合と同じ。
+                                            </li>
+                                            <li>
+                                                <strong>生成物だけをホストへ戻す</strong>：ホストに残っている古い <code>node_modules</code>（ルートと各 workspace）と生成物を削除してから、隔離環境の <code>node_modules</code>（同）、ルートの <code>build/</code>、ルートと workspace のスクリプトが作ったファイルを、シンボリックリンクと実行権限を保ってコピーする。プロジェクトの外を指すシンボリックリンクがないことも確認する。<code>package.json</code>・lockfile・ソースコード・<code>.git</code> は戻さない。
+                                            </li>
+                                            <li>
+                                                <strong>戻した後、ホストでは <code>npm ci</code>・<code>npm install</code>・<code>npm rebuild</code> を実行しない</strong>：<code>npm ci</code> は戻した <code>node_modules</code> を削除して Git 依存の <code>prepare</code> を再実行し、<code>npm install</code> と <code>npm rebuild</code> も workspace のスクリプトを再実行する。依存関係を変更したら、最初からやり直す。
+                                            </li>
+                                        </ol>
+                                        この方法で守れるのは、インストール時のスクリプトからだけである。戻したコードは、アプリやテストを動かすとホストの権限で実行されるため、事前のレビューは省かない。
+                                    </li>
                                 </ul>
                             </li>
                             <li>
@@ -3693,7 +3716,7 @@ npm<span class="w"> </span>ci
                                     >npm ci --ignore-scripts=false --dry-run=false
                                     --package-lock-only=false</code
                                 >
-                                を実行していない場合で必要なルート側ライフサイクルスクリプトまたはルートの
+                                も手順 4 の経路 C での復元も行っていない場合で必要なルート側ライフサイクルスクリプトまたはルートの
                                 <code>binding.gyp</code> の暗黙ビルドがあるときは（<code>binding.gyp</code>
                                 の確認方法は手順 4 と同じ）、<code
                                     >npm rebuild --ignore-scripts=false</code
@@ -3729,7 +3752,8 @@ npm<span class="w"> </span>ci
                                 依存を事前に削除または隔離し、保持する Git
                                 依存自身の承認ポリシーとビルド入力をレビューしたうえで実行する（準備処理を隔離環境へ移す場合やクリーンインストールを避ける場合は、必要なレビュー済みルートスクリプトを
                                 <code>npm run &lt;script&gt;</code>
-                                で個別に明示実行する）。完了後、厳格モード（<code>strict-allow-scripts=true</code>）が有効な状態に戻っていることを確認する。
+                                で個別に明示実行する。Git 依存の <code>prepare</code> をホストで実行せずに、
+                                ルートの <code>binding.gyp</code> の暗黙ビルドも必要な場合は、手順 4 の「経路 C」を使う）。完了後、厳格モード（<code>strict-allow-scripts=true</code>）が有効な状態に戻っていることを確認する。
                             </li>
                         </ol>
                         <div class="code-block">
@@ -3798,11 +3822,12 @@ npm<span class="w"> </span>deny-scripts<span class="w"> </span>&lt;package&gt;<s
 <span class="c1"># （lockfile 再生成を行った場合は `package.json.bak` と `package-lock.json.bak` をまだ削除せず保持したまま）、</span>
 <span class="c1"># まず拒否した Git 依存を `package.json` と `package-lock.json` から削除または別のプロジェクト・隔離環境へ分離し、</span>
 <span class="c1"># すべての承認・拒否とルート・全 workspace のスクリプト（`preinstall`・`install`・`postinstall`・`prepare`）・既存 `allowScripts` のレビューを完了したうえで、</span>
-<span class="c1"># 経路 A（保持する Git 依存自身の承認ポリシーとビルド入力をレビューして `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` を実行）または</span>
-<span class="c1"># 経路 B（準備処理を隔離環境へ移してビルド済み出力を先に復元してから `npm rebuild --ignore-scripts=false` を実行）のいずれかを選ぶ。</span>
+<span class="c1"># 経路 A（保持する Git 依存自身の承認ポリシーとビルド入力をレビューして `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` を実行）、</span>
+<span class="c1"># 経路 B（準備処理を隔離環境へ移してビルド済み出力を先に復元してから `npm rebuild --ignore-scripts=false` を実行）、または</span>
+<span class="c1"># 経路 C（秘密情報のない隔離環境でクリーンインストール全体を実行し、生成物をホストへ戻す）のいずれかを選ぶ。</span>
 <span class="c1"># 復元経路の分岐（`npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` 成功時は承認済み依存パッケージとレビュー済みルートスクリプトも既に実行済みのため、重複実行を避けて `npm rebuild --ignore-scripts=false` を省く）:</span>
 <span class="c1"># - 経路 A（`RUN_CLEAN_INSTALL=1`）: レビュー済み Git 依存の `prepare` 出力、ルートライフサイクルスクリプト、またはルートの `binding.gyp` の暗黙ビルドを `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` で復元する場合</span>
-<span class="c1">#   （ルートに `binding.gyp` があり `preinstall` と `install` がどちらも未定義または空文字で、このビルドが必要なら、内容をレビューしたうえで必ずこちらを選ぶ。`npm rebuild` も `npm run &lt;script&gt;` もこのビルドを実行しない。例外は、`install` が空文字で定義されている場合の `npm run install` だけ）</span>
+<span class="c1">#   （ルートに `binding.gyp` があり `preinstall` と `install` がどちらも未定義または空文字で、このビルドが必要なら、内容をレビューしたうえで必ずこちら（Git 依存の `prepare` をホストで実行したくない場合は経路 C）を選ぶ。`npm rebuild` も `npm run &lt;script&gt;` もこのビルドを実行しない。例外は、`install` が空文字で定義されている場合の `npm run install` だけ）</span>
 <span class="c1">#   （例外：ルートの package.json に `"gypfile": false` があると、`npm ci` でもこのビルドは実行されない。ビルド出力が必要なら、プロジェクト自身のビルドコマンドを実行する）</span>
 <span class="c1">#   （上記レビューと拒否済み Git 依存の削除・隔離を終え、`package.json` と `package-lock.json` が整合した状態で実行する）</span>
 <span class="c1">#   （`dry-run=true` や `package-lock-only=true` が設定に残っていると、`npm ci` は依存を展開せず Git 依存の `prepare` と依存スクリプトも実行しないまま</span>
@@ -3810,10 +3835,15 @@ npm<span class="w"> </span>deny-scripts<span class="w"> </span>&lt;package&gt;<s
 <span class="c1"># - 経路 B（既定 `RUN_CLEAN_INSTALL=0`）: `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` を実行しない場合</span>
 <span class="c1">#   （Git 依存の `prepare` 復元が不要な場合、または Git 依存の準備処理を隔離環境へ移してビルド済み出力を `npm rebuild` より先に復元した場合）</span>
 <span class="c1">#   ※ .npmrc や環境変数（`npm_config_ignore_scripts`）に `ignore-scripts=true` が設定されていてもスキップされないよう設定を確認し `--ignore-scripts=false` を明示する</span>
-<span class="c1"># 実行前の最終確認: 経路 A・B とも、全 workspace の `preinstall`・`install`・`postinstall`・`prepare` を承認なしで実行する（`binding.gyp` の暗黙ビルドが加わる場合もある）。</span>
+<span class="c1"># - 経路 C（`ISOLATED_RESTORED=1`）: Git 依存の `prepare` をホストで実行したくないが、ルートの `binding.gyp` の暗黙ビルドなどのためにクリーンインストールが必要な場合</span>
+<span class="c1">#   （先に、秘密情報のない隔離環境で `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` を実行し、生成物をホストへ戻しておく。手順は本文の手順 4「経路 C」を参照。</span>
+<span class="c1">#    経路 A の条件・例外・事前レビューは、隔離環境での実行にもそのまま当てはまる。戻した後、ホストでは `npm ci`・`npm install`・`npm rebuild` を実行しない）</span>
+<span class="c1"># 実行前の最終確認: 経路 A・B とも（経路 C では隔離環境の中で）、全 workspace の `preinstall`・`install`・`postinstall`・`prepare` を承認なしで実行する（`binding.gyp` の暗黙ビルドが加わる場合もある）。</span>
 <span class="c1"># 未レビューの workspace や、実行させたくないフックが残っている場合は、ここで中止する。</span>
 <span class="c1"># workspace の復元が必要な場合は、`npm config get workspaces` が `null` であることも確かめる（`false` では復元されないまま成功扱いになる）。</span>
-<span class="k">if</span><span class="w"> </span><span class="o">[</span><span class="w"> </span><span class="s2">"</span><span class="si">${</span><span class="nv">RUN_CLEAN_INSTALL</span><span class="k">:-</span><span class="nv">0</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"1"</span><span class="w"> </span><span class="o">]</span><span class="p">;</span><span class="w"> </span><span class="k">then</span>
+<span class="k">if</span><span class="w"> </span><span class="o">[</span><span class="w"> </span><span class="s2">"</span><span class="si">${</span><span class="nv">ISOLATED_RESTORED</span><span class="k">:-</span><span class="nv">0</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"1"</span><span class="w"> </span><span class="o">]</span><span class="p">;</span><span class="w"> </span><span class="k">then</span>
+<span class="w">  </span><span class="nb">echo</span><span class="w"> </span><span class="s2">"経路 C で復元済みのため、npm ci と npm rebuild は実行しません"</span>
+<span class="k">elif</span><span class="w"> </span><span class="o">[</span><span class="w"> </span><span class="s2">"</span><span class="si">${</span><span class="nv">RUN_CLEAN_INSTALL</span><span class="k">:-</span><span class="nv">0</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"1"</span><span class="w"> </span><span class="o">]</span><span class="p">;</span><span class="w"> </span><span class="k">then</span>
 <span class="w">  </span>npm<span class="w"> </span>ci<span class="w"> </span>--ignore-scripts<span class="o">=</span><span class="nb">false</span><span class="w"> </span>--dry-run<span class="o">=</span><span class="nb">false</span><span class="w"> </span>--package-lock-only<span class="o">=</span><span class="nb">false</span><span class="w">   </span><span class="c1"># Git 依存やレビュー済み HTTPS tarball 依存がある場合は必要最小限の `--allow-git=&lt;root|all&gt;`・`--allow-remote=&lt;root|all&gt;` を付与</span>
 <span class="k">else</span>
 <span class="w">  </span><span class="c1"># 隔離環境で Git 依存の `prepare` を実行した場合は、ここでビルド済み出力を先に復元してから `npm rebuild` を実行する</span>
@@ -3822,7 +3852,7 @@ npm<span class="w"> </span>deny-scripts<span class="w"> </span>&lt;package&gt;<s
 <span class="w">  </span><span class="c1"># 通常のプロジェクトディレクトリでは `npm rebuild` はこれらルート側ライフサイクルスクリプトを実行せず、</span>
 <span class="w">  </span><span class="c1"># `npm run prepare` でもルートの `preinstall`・`install`・`postinstall` は復元されない。</span>
 <span class="w">  </span><span class="c1"># 必要なレビュー済みルートスクリプトがある場合は個別に `npm run &lt;script&gt;` で明示実行する</span>
-<span class="w">  </span><span class="c1"># （ルートに `prepare` のみある場合に限り `npm run prepare` で足りる。クリーンインストールでまとめて復元する場合は上の経路 A（`RUN_CLEAN_INSTALL=1`）を選ぶ）。</span>
+<span class="w">  </span><span class="c1"># （ルートに `prepare` のみある場合に限り `npm run prepare` で足りる。クリーンインストールでまとめて復元する場合は上の経路 A（`RUN_CLEAN_INSTALL=1`。Git 依存の `prepare` をホストで実行したくない場合は経路 C）を選ぶ）。</span>
 <span class="k">fi</span>
 </code></pre>
                         </div>
@@ -3865,11 +3895,12 @@ npm<span class="w"> </span>deny-scripts<span class="w"> </span>&lt;unneeded-pack
 <span class="c1"># 保持する Git 依存内部のネストした準備処理も Git 依存自身の承認ポリシーで判定されるため、</span>
 <span class="c1"># レビュー済み Git 依存の `prepare` 出力が必要な場合は、利用側パッケージの `npm rebuild --ignore-scripts=false` を実行する<strong>前</strong>に、</span>
 <span class="c1"># 手順 1) と同様に拒否済み Git 依存を `package.json` と `package-lock.json` から削除・隔離し、すべての承認・拒否とルート・全 workspace のスクリプトのレビューを完了したうえで、</span>
-<span class="c1"># 経路 A（保持する Git 依存自身の承認ポリシーとビルド入力をレビューし、`package.json` と `package-lock.json` が整合し `.npmrc` の `strict-allow-scripts=true` が有効な状態で `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` を実行）または</span>
-<span class="c1"># 経路 B（準備処理を隔離環境へ移してビルド済み出力を先に復元してから `npm rebuild --ignore-scripts=false` を実行）のいずれかを選ぶ。</span>
+<span class="c1"># 経路 A（保持する Git 依存自身の承認ポリシーとビルド入力をレビューし、`package.json` と `package-lock.json` が整合し `.npmrc` の `strict-allow-scripts=true` が有効な状態で `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` を実行）、</span>
+<span class="c1"># 経路 B（準備処理を隔離環境へ移してビルド済み出力を先に復元してから `npm rebuild --ignore-scripts=false` を実行）、または</span>
+<span class="c1"># 経路 C（秘密情報のない隔離環境でクリーンインストール全体を実行し、生成物をホストへ戻す）のいずれかを選ぶ。</span>
 <span class="c1"># 復元経路の分岐（`npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` 成功時は承認済み依存・利用側パッケージとレビュー済みルートスクリプトも既に反映されているため、重複実行を避けて `npm rebuild --ignore-scripts=false` を省く）:</span>
 <span class="c1"># - 経路 A（`RUN_CLEAN_INSTALL=1`）: レビュー済み Git 依存の `prepare` 出力、ルートライフサイクルスクリプト、またはルートの `binding.gyp` の暗黙ビルドを `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` で復元する場合</span>
-<span class="c1">#   （ルートに `binding.gyp` があり `preinstall` と `install` がどちらも未定義または空文字で、このビルドが必要なら、内容をレビューしたうえで必ずこちらを選ぶ。`npm rebuild` も `npm run &lt;script&gt;` もこのビルドを実行しない。例外は、`install` が空文字で定義されている場合の `npm run install` だけ）</span>
+<span class="c1">#   （ルートに `binding.gyp` があり `preinstall` と `install` がどちらも未定義または空文字で、このビルドが必要なら、内容をレビューしたうえで必ずこちら（Git 依存の `prepare` をホストで実行したくない場合は経路 C）を選ぶ。`npm rebuild` も `npm run &lt;script&gt;` もこのビルドを実行しない。例外は、`install` が空文字で定義されている場合の `npm run install` だけ）</span>
 <span class="c1">#   （例外：ルートの package.json に `"gypfile": false` があると、`npm ci` でもこのビルドは実行されない。ビルド出力が必要なら、プロジェクト自身のビルドコマンドを実行する）</span>
 <span class="c1">#   （上記レビューと拒否済み Git 依存の削除・隔離を完了し、`package.json` と `package-lock.json` が整合し `.npmrc` の `strict-allow-scripts=true` が有効な状態で、`--strict-allow-scripts=false` や `--ignore-scripts` は付けずに実行する）</span>
 <span class="c1">#   （`dry-run=true` や `package-lock-only=true` が設定に残っていると、`npm ci` は依存を展開せず Git 依存の `prepare` と依存スクリプトも実行しないまま</span>
@@ -3877,10 +3908,15 @@ npm<span class="w"> </span>deny-scripts<span class="w"> </span>&lt;unneeded-pack
 <span class="c1"># - 経路 B（既定 `RUN_CLEAN_INSTALL=0`）: `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` を実行しない場合</span>
 <span class="c1">#   （Git 依存の `prepare` 復元が不要な場合、または Git 依存の準備処理を隔離環境へ移してビルド済み出力を `npm rebuild` より先に復元した場合）</span>
 <span class="c1">#   ※ .npmrc や環境変数 `npm_config_ignore_scripts` に `ignore-scripts=true` が設定されていてもスキップされないよう設定を確認し `--ignore-scripts=false` を明示する</span>
-<span class="c1"># 実行前の最終確認: 経路 A・B とも、全 workspace の `preinstall`・`install`・`postinstall`・`prepare` を承認なしで実行する（`binding.gyp` の暗黙ビルドが加わる場合もある）。</span>
+<span class="c1"># - 経路 C（`ISOLATED_RESTORED=1`）: Git 依存の `prepare` をホストで実行したくないが、ルートの `binding.gyp` の暗黙ビルドなどのためにクリーンインストールが必要な場合</span>
+<span class="c1">#   （先に、秘密情報のない隔離環境で `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` を実行し、生成物をホストへ戻しておく。手順は本文の手順 4「経路 C」を参照。</span>
+<span class="c1">#    経路 A の条件・例外・事前レビューは、隔離環境での実行にもそのまま当てはまる。戻した後、ホストでは `npm ci`・`npm install`・`npm rebuild` を実行しない）</span>
+<span class="c1"># 実行前の最終確認: 経路 A・B とも（経路 C では隔離環境の中で）、全 workspace の `preinstall`・`install`・`postinstall`・`prepare` を承認なしで実行する（`binding.gyp` の暗黙ビルドが加わる場合もある）。</span>
 <span class="c1"># 未レビューの workspace や、実行させたくないフックが残っている場合は、ここで中止する。</span>
 <span class="c1"># workspace の復元が必要な場合は、`npm config get workspaces` が `null` であることも確かめる（`false` では復元されないまま成功扱いになる）。</span>
-<span class="k">if</span><span class="w"> </span><span class="o">[</span><span class="w"> </span><span class="s2">"</span><span class="si">${</span><span class="nv">RUN_CLEAN_INSTALL</span><span class="k">:-</span><span class="nv">0</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"1"</span><span class="w"> </span><span class="o">]</span><span class="p">;</span><span class="w"> </span><span class="k">then</span>
+<span class="k">if</span><span class="w"> </span><span class="o">[</span><span class="w"> </span><span class="s2">"</span><span class="si">${</span><span class="nv">ISOLATED_RESTORED</span><span class="k">:-</span><span class="nv">0</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"1"</span><span class="w"> </span><span class="o">]</span><span class="p">;</span><span class="w"> </span><span class="k">then</span>
+<span class="w">  </span><span class="nb">echo</span><span class="w"> </span><span class="s2">"経路 C で復元済みのため、npm ci と npm rebuild は実行しません"</span>
+<span class="k">elif</span><span class="w"> </span><span class="o">[</span><span class="w"> </span><span class="s2">"</span><span class="si">${</span><span class="nv">RUN_CLEAN_INSTALL</span><span class="k">:-</span><span class="nv">0</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"1"</span><span class="w"> </span><span class="o">]</span><span class="p">;</span><span class="w"> </span><span class="k">then</span>
 <span class="w">  </span>npm<span class="w"> </span>ci<span class="w"> </span>--ignore-scripts<span class="o">=</span><span class="nb">false</span><span class="w"> </span>--dry-run<span class="o">=</span><span class="nb">false</span><span class="w"> </span>--package-lock-only<span class="o">=</span><span class="nb">false</span><span class="w">   </span><span class="c1"># Git 依存やレビュー済み HTTPS tarball 依存がある場合は必要最小限の `--allow-git=&lt;root|all&gt;`・`--allow-remote=&lt;root|all&gt;` を付与</span>
 <span class="k">else</span>
 <span class="w">  </span><span class="c1"># 隔離環境で Git 依存の `prepare` を実行した場合は、ここでビルド済み出力を先に復元してから `npm rebuild` を実行する</span>
@@ -3888,7 +3924,7 @@ npm<span class="w"> </span>deny-scripts<span class="w"> </span>&lt;unneeded-pack
 <span class="w">  </span><span class="c1"># 追加・更新時の `--ignore-scripts` で抑止されたルートプロジェクトの `preinstall`・`install`・`postinstall`・`prepare` が必要なときは、</span>
 <span class="w">  </span><span class="c1"># `npm rebuild` や `npm run prepare` だけでは `preinstall`・`install`・`postinstall` が復元されず、生成ファイル欠落やセットアップ漏れが起こり得る。</span>
 <span class="w">  </span><span class="c1"># 必要なレビュー済みルートスクリプトを個別に `npm run &lt;script&gt;` で明示実行する</span>
-<span class="w">  </span><span class="c1"># （ルートに `prepare` のみある場合に限り `npm run prepare` で足りる。クリーンインストールでまとめて復元する場合は上の経路 A（`RUN_CLEAN_INSTALL=1`）を選ぶ。</span>
+<span class="w">  </span><span class="c1"># （ルートに `prepare` のみある場合に限り `npm run prepare` で足りる。クリーンインストールでまとめて復元する場合は上の経路 A（`RUN_CLEAN_INSTALL=1`。Git 依存の `prepare` をホストで実行したくない場合は経路 C）を選ぶ。</span>
 <span class="w">  </span><span class="c1">#  Git 依存の取得を許可しているプロジェクトで経路 A を使う場合も、事前に拒否済み Git 依存を削除・隔離し、保持する Git 依存自身の承認ポリシーとビルド入力をレビューしてから実行すること）。</span>
 <span class="k">fi</span>
 <span class="c1"># 完了後、.npmrc の strict-allow-scripts=true が有効な状態に戻っていることを確認する</span>
