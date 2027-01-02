@@ -279,6 +279,8 @@ def normalize(path):
     """同じ場所を指す書き方（"/home/johndoe/." と "/home/johndoe" など）をそろえる。"""
     # "~/.." なども正しくたどれるように、ホームを仮の名前に置き換える
     path = re.sub(r"^(~|\$HOME|\$\{HOME\})(?=[\\/]|$)", "/home/johndoe", path)
+    # cmd は %USERPROFILE% をホームの場所に置き換えてから渡す。Windows では変数名の大文字と小文字を区別しない
+    path = re.sub(r"^%USERPROFILE%(?=[\\/]|$)", r"C:\\Users\\johndoe", path, flags=re.I)
     if re.match(r"[A-Za-z]:", path):
         return ntpath.normpath(path)
     # 先頭の "//" は normpath では残るため、1つにまとめる
@@ -418,14 +420,14 @@ OX Security は2026年4月の調査で、試した11の MCP マーケットプ�
 .mcpb ファイルは ZIP 形式のまとまりなので、インストールする前に展開して読めます。
 
 ```bash
-# 作業用の空フォルダに展開する。他のファイルと混ざって上書きするのを防ぐため
-mkdir -p review && unzip -q extension.mcpb -d review
+# 審査のたびに新しい空フォルダを作って展開する。前回の審査で残ったファイルと混ざるのを防ぐため
+review_dir="$(mktemp -d)" && unzip -q extension.mcpb -d "$review_dir"
 
 # 何を起動し、どんな設定を求めるかは manifest.json に書かれている
-cat review/manifest.json
+cat "${review_dir:?}/manifest.json"
 
 # 外部通信やコマンド実行の箇所を探し、説明にない挙動がないか確かめる
-grep -rnE "child_process|subprocess|eval\(|exec\(|https?://" review \
+grep -rnE "child_process|subprocess|eval\(|exec\(|https?://" "${review_dir:?}" \
   --include="*.js" --include="*.ts" --include="*.py" --exclude-dir=node_modules
 ```
 
@@ -799,7 +801,27 @@ flowchart TD
 
 ### 12.2 Windows の設定例
 
-承認していないローカルサーバーが起動するのを止めるための例です。管理者権限の PowerShell で実行し、本番の前に検証端末で試してください。
+承認していないローカルサーバーが起動するのを止めるための例です。本番の前に検証端末で試してください。
+
+**先に、今の設定を確認します。** 端末全体の設定（HKLM）が1つでもあると、利用者単位の設定（HKCU）はすべて無視されます。確認せずに書くと、`forceLoginOrgUUID` などの制限が知らないうちに外れます。次のコマンドは、**利用者ごとに本人のアカウントで**実行します。HKCU で見えるのは、実行した本人の設定だけです。
+
+```powershell
+# 端末全体の設定。何か表示されたら、利用者単位の設定はすでに使われていない
+Get-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Claude" -ErrorAction SilentlyContinue
+
+# 利用者単位の設定。共用端末では全員分の結果を控える
+Get-ItemProperty -Path "HKCU:\SOFTWARE\Policies\Claude" -ErrorAction SilentlyContinue
+```
+
+| 確認の結果 | 次にすること |
+|---|---|
+| 必要な制限が利用者ごとに違う（一部の人だけに必要な場合も含む） | **下の設定例へ進まず、HKLM には何も書かない**。下の制限も含めて HKCU で利用者ごとに配布するか、端末を分ける。HKLM に値が1つでもあると HKCU は無視されるため、すでにある場合は配布元の設定から見直す |
+| 必要な制限が全員同じで、HKLM は空、HKCU に設定がある | **先に HKLM へコピーし**、すべて表示されることを確認してから、下の設定例へ進む |
+| 必要な制限が全員同じで、HKLM に設定がある、または全員の HKCU に設定がない | 下の設定例へ進む |
+
+コピーの手順と、途中で失敗したときの戻し方は、[Claude Desktop のガイドの 14.2](claude-desktop-security-guide.html#s14) にあります。
+
+**設定例**：管理者権限の PowerShell で実行します。
 
 ```powershell
 # 端末全体のポリシー置き場を用意する。利用者が自分で戻せないようにするため
@@ -813,7 +835,6 @@ Set-ItemProperty -Path $key -Name "isLocalDevMcpEnabled" -Value 0 -Type DWord
 Set-ItemProperty -Path $key -Name "isDesktopExtensionEnabled" -Value 0 -Type DWord
 ```
 
-- 端末全体の設定が1つでもあると、利用者単位の設定はすべて無視されます。
 - ポリシーキーを設定すると他の挙動も変わることがあります。適用前に公式の一覧を確認してください。
 - 許可リストで一部の拡張機能を使わせる場合は、`isDesktopExtensionEnabled` を false にしないでください。
 
