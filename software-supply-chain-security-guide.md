@@ -732,7 +732,8 @@ jobs:
       - uses: actions/setup-node@<40桁のコミットSHA>   # v4.x.x と、人間向けにコメントを残す
         with:
           node-version: '22'
-      - run: npm install -g npm@12.2.3 && npm --version
+      # dry-run の true が設定に残っていると、更新しないまま終了コード 0 で終わり、古い npm を使い続けるため、上書きしたうえで版を確かめる
+      - run: npm install -g npm@12.2.3 --dry-run=false --package-lock-only=false && test "$(npm --version)" = "12.2.3"
 
       # 凍結モードで入れ、npm 12 の承認ポリシー（allowScripts）を厳格モードで適用する (Step 2, 4)
       # 承認済みの依存パッケージのインストールスクリプトのみ実行し、未承認があれば失敗させる
@@ -740,7 +741,12 @@ jobs:
       #       信頼できない内容を含むプロジェクトでは、npm ci 実行前にルートと全 workspace のスクリプトを別途レビューすること。
       # 設定に ignore-scripts・dry-run・package-lock-only の true が残っていると、スクリプトの実行や依存の展開を省いたまま
       #   終了コード 0 で終わるため、必ず上書きする
-      - run: npm ci --strict-allow-scripts --ignore-scripts=false --dry-run=false --package-lock-only=false
+      # 警告: Git 依存は、allowScripts で拒否していても、取得を許可すると、取得用の一時コピーの中で `prepare` や `install` が実行される。そこにはルートの allowScripts が適用されない（npm 12.2.3 で確認）。
+      #       `prepare` だけを持つ Git 依存は、未承認でも厳格モードで失敗しない。
+      #       拒否した Git 依存は、先に package.json と package-lock.json の両方から削除するか、隔離した別のプロジェクトへ移す。
+      #       Git 依存が不要なジョブでは --allow-git=none を保つ。Git 依存が残っていれば、取得せずに失敗する（.npmrc の allow-git=root も上書きする）。
+      #       レビュー済みの Git 依存が必要なジョブだけ、拒否した Git 依存が残っていないことを確かめてから root に変える
+      - run: npm ci --strict-allow-scripts --ignore-scripts=false --dry-run=false --package-lock-only=false --allow-git=none
 
       # 悪い例: run: echo "${{ github.event.pull_request.title }}"   ← 式インジェクション
       # 良い例: 環境変数に入れてから参照する
