@@ -3304,11 +3304,12 @@ Get-ItemProperty -Path $key
                             ><input type="checkbox" /><span>公式の配布元から入手した</span></label
                         ><label class="check"
                             ><input type="checkbox" /><span
-                                >二段階認証の開始日を過ぎ、有効になっている</span
+                                >二段階認証の開始日を過ぎ、有効になっている（Enterprise プランや SSO
+                                必須の組織では Claude の二段階認証は使えないため、認証基盤（IdP）側で多要素認証（MFA）が有効になっていることを確認）</span
                             ></label
                         ><label class="check"
                             ><input type="checkbox" /><span
-                                >二段階認証に登録した番号で、今も SMS を受け取れる</span
+                                >（SMS の二段階認証を使っている場合）登録した番号で、今も SMS を受け取れる</span
                             ></label
                         ><label class="check"
                             ><input type="checkbox" /><span>モデル学習の設定を確認した</span></label
