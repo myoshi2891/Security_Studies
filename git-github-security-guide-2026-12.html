@@ -1,0 +1,2600 @@
+<!doctype html>
+<html lang="ja">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>Git・GitHub セキュリティ実践ガイド（初学者向けステップバイステップ）</title>
+        <link
+            rel="stylesheet"
+            href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-light.min.css"
+        />
+        <style>
+            :root {
+                color-scheme: light;
+                --bg: #f5f7fb;
+                --card: #ffffff;
+                --soft: #eef2fa;
+                --a: #2f55d4;
+                --t: #16213a;
+                --t2: #3b4863;
+                --bd: #cfd8e8;
+                --sh: 0 1px 2px rgba(22, 33, 58, 0.06), 0 4px 14px rgba(22, 33, 58, 0.05);
+            }
+            * {
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                background: var(--bg);
+                color: var(--t);
+                font:
+                    400 16px/1.7 system-ui,
+                    sans-serif;
+                overflow-wrap: anywhere;
+            }
+            nav {
+                position: fixed;
+                inset: 0 auto 0 0;
+                width: 280px;
+                overflow: auto;
+                background: var(--card);
+                border-right: 1px solid var(--bd);
+                box-shadow: 1px 0 12px rgba(22, 33, 58, 0.04);
+                padding: 16px;
+            }
+            nav ul {
+                list-style: none;
+                padding: 0;
+                margin: 0;
+            }
+            nav a {
+                display: block;
+                padding: 6px 8px;
+                color: var(--t2);
+                text-decoration: none;
+                border-radius: 8px;
+            }
+            nav a:hover {
+                background: var(--soft);
+                color: var(--t);
+            }
+            nav a.on {
+                background: var(--soft);
+                color: var(--a);
+                font-weight: 600;
+                box-shadow: inset 3px 0 0 var(--a);
+            }
+            main {
+                margin-left: 280px;
+                padding: 24px 32px 96px;
+                min-width: 0;
+            }
+            h1 {
+                font-size: 26px;
+                font-weight: 600;
+                line-height: 1.4;
+            }
+            h2 {
+                font-size: 18px;
+                font-weight: 500;
+                margin-top: 48px;
+                border-bottom: 1px solid var(--bd);
+                padding-bottom: 8px;
+            }
+            h3,
+            h4 {
+                font-size: 16px;
+                font-weight: 500;
+            }
+            strong,
+            th {
+                font-weight: 600;
+            }
+            a {
+                color: var(--a);
+            }
+            .lead {
+                border-left: 3px solid var(--a);
+                background: linear-gradient(135deg, #fff 0%, #eef3ff 100%);
+                border-radius: 0 12px 12px 0;
+                box-shadow: var(--sh);
+                padding: 14px 18px;
+            }
+            .tw {
+                overflow-x: auto;
+                border-radius: 12px;
+                box-shadow: var(--sh);
+                background: var(--card);
+            }
+            table {
+                border-collapse: collapse;
+                width: 100%;
+                overflow-wrap: break-word;
+            }
+            th,
+            td {
+                border: 1px solid var(--bd);
+                padding: 8px 12px;
+                text-align: left;
+                vertical-align: top;
+                min-width: 5em;
+            }
+            th {
+                background: var(--soft);
+            }
+            tbody tr:hover td {
+                background: rgba(47, 85, 212, 0.05);
+            }
+            td a {
+                overflow-wrap: anywhere;
+            }
+            tr:has(input:checked) td {
+                text-decoration: line-through;
+                color: var(--t2);
+            }
+            input[type='checkbox'] {
+                width: 20px;
+                height: 20px;
+                accent-color: var(--a);
+            }
+            pre {
+                background: #fafbfe;
+                border: 1px solid var(--bd);
+                border-radius: 12px;
+                padding: 14px 16px;
+                overflow-x: auto;
+                overflow-wrap: normal;
+            }
+            code {
+                font-family: ui-monospace, monospace;
+                font-size: 16px;
+            }
+            pre code.hljs {
+                background: transparent;
+                padding: 0;
+            }
+            pre code.hljs .hljs-comment {
+                color: #5b6884;
+            }
+            pre code.hljs .hljs-string {
+                color: #2f7a2e;
+            }
+            pre code.hljs .hljs-built_in {
+                color: #8f5f00;
+            }
+            pre code.hljs .hljs-meta,
+            pre code.hljs .hljs-bullet {
+                color: var(--a);
+            }
+            pre code.hljs .hljs-literal {
+                color: #01699a;
+            }
+            pre code.hljs .hljs-subst {
+                color: #b93a30;
+            }
+            .dg {
+                display: flex;
+                justify-content: center;
+            }
+            .dg svg {
+                height: auto;
+            }
+            .dg pre {
+                white-space: pre-wrap;
+                overflow-wrap: anywhere;
+            }
+            #mb {
+                display: none;
+                position: fixed;
+                right: 16px;
+                bottom: 16px;
+                z-index: 3;
+                padding: 12px 18px;
+                border: 0;
+                border-radius: 12px;
+                background: var(--a);
+                color: #fff;
+                box-shadow: var(--sh);
+                font-size: 16px;
+            }
+            #bk {
+                display: none;
+                position: fixed;
+                inset: 0;
+                background: rgba(22, 33, 58, 0.35);
+                z-index: 1;
+            }
+            @media (max-width: 1024px) {
+                nav {
+                    z-index: 2;
+                    transform: translateX(-100%);
+                    visibility: hidden;
+                }
+                .open nav {
+                    transform: none;
+                    visibility: visible;
+                }
+                .open #bk,
+                #mb {
+                    display: block;
+                }
+                main {
+                    margin: 0;
+                    padding: 16px 16px 96px;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <nav aria-label="目次">
+            <ul>
+                <li><a href="#s0">第1章 全体像：どこを守るのか</a></li>
+                <li><a href="#s1">第2章 Step 1：アカウントを守る</a></li>
+                <li><a href="#s2">第3章 Step 2：認証情報を安全に扱う</a></li>
+                <li><a href="#s3">第4章 Step 3：手元のGitを守る</a></li>
+                <li><a href="#s4">第5章 Step 4：秘密情報をコミットしない</a></li>
+                <li><a href="#s5">第6章 Step 5：漏れたときの対応</a></li>
+                <li><a href="#s6">第7章 Step 6：コミットに署名する</a></li>
+                <li><a href="#s7">第8章 Step 7：リポジトリを守る</a></li>
+                <li><a href="#s8">第9章 Step 8：GitHub Actionsを守る</a></li>
+                <li><a href="#s9">第10章 Step 9：依存関係とリリースを守る</a></li>
+                <li><a href="#s10">第11章 Step 10：開発端末とAIエージェントを守る</a></li>
+                <li><a href="#s11">第12章 2025年から2026年の事例に学ぶ</a></li>
+                <li><a href="#s12">第13章 総合チェックリスト</a></li>
+                <li><a href="#s13">12月29日から31日の追加情報</a></li>
+                <li><a href="#参考文献">参考文献</a></li>
+            </ul>
+        </nav>
+        <div id="bk"></div>
+        <button id="mb" type="button" aria-expanded="false">目次</button>
+        <main>
+            <h1>Git・GitHub セキュリティ実践ガイド（初学者向けステップバイステップ）</h1>
+            <ul>
+                <li><strong>情報の基準日</strong>: 2026年12月31日</li>
+                <li>
+                    <strong>対象読者</strong>: <code>git add</code>、<code>commit</code>、<code
+                        >push</code
+                    >
+                    は使ったことがあるが、セキュリティ設定はこれからの方
+                </li>
+                <li>
+                    <strong>出典の表記</strong>: 本文の
+                    <code><a href="#S1">[S1]</a></code> などは、末尾の<a
+                        href="#%E5%8F%82%E8%80%83%E6%96%87%E7%8C%AE"
+                        >参考文献</a
+                    >の番号です
+                </li>
+                <li>
+                    <strong>注意</strong>:
+                    GitHubの画面名、機能の提供プラン、ツールのバージョンは変わります。設定の前に公式ドキュメントも確認してください
+                </li>
+            </ul>
+            <h2 id="s0">第1章 全体像：どこを守るのか</h2>
+            <p class="lead">
+                この章では、Git・GitHubで狙われる場所を整理します。先に地図を持つと、後の各手順が何を防ぐのかが分かります。
+            </p>
+            <p>
+                Git（ギット＝変更履歴を記録する道具）とGitHub（ギットハブ＝その履歴を置いて共同作業するサービス）は、家にたとえると次のようになります。
+            </p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>家のたとえ</th>
+                            <th>Git・GitHubでの対応</th>
+                            <th>主な脅威</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>住人の身分証</td>
+                            <td>GitHubアカウント</td>
+                            <td>フィッシング（偽サイトで認証情報を盗む手口）</td>
+                        </tr>
+                        <tr>
+                            <td>家の鍵</td>
+                            <td>SSH鍵、トークン</td>
+                            <td>端末からの盗難、貼り付けミス</td>
+                        </tr>
+                        <tr>
+                            <td>作業机</td>
+                            <td>手元のPCとGit</td>
+                            <td>悪意あるリポジトリ、古いGitの脆弱性</td>
+                        </tr>
+                        <tr>
+                            <td>郵便物</td>
+                            <td>コミット、プッシュ</td>
+                            <td>秘密情報の混入</td>
+                        </tr>
+                        <tr>
+                            <td>玄関のルール</td>
+                            <td>ブランチ保護</td>
+                            <td>レビューなしの変更、履歴の上書き</td>
+                        </tr>
+                        <tr>
+                            <td>全自動の工場</td>
+                            <td>GitHub Actions</td>
+                            <td>外部のコードが秘密情報付きで実行される</td>
+                        </tr>
+                        <tr>
+                            <td>仕入れ先</td>
+                            <td>ライブラリ、外部Action</td>
+                            <td>サプライチェーン攻撃（部品に毒を混ぜる攻撃）</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                次の図は、コードが手元から公開されるまでの流れと、各段階で置く守りを表します。上から下へ読んでください。
+            </p>
+            <div class="dg" id="d0"></div>
+            <p>各ノードの意味は次のとおりです。</p>
+            <ul>
+                <li>「開発者のアカウント」: パスキーと2要素認証で守ります（Step 1）</li>
+                <li>「開発端末の鍵とトークン」: 期限と権限を絞ります（Step 2、Step 10）</li>
+                <li>「ローカルリポジトリ」: Gitを更新し、危険な設定を避けます（Step 3）</li>
+                <li>ひし形の判定: コミット前とプッシュ時に秘密情報を検査します（Step 4）</li>
+                <li>
+                    「ブランチ保護とレビュー」: 1人の操作だけで本番に届かないようにします（Step 7）
+                </li>
+                <li>
+                    「GitHub Actionsで検査とビルド」: 外部コードと秘密情報を分離します（Step 8）
+                </li>
+                <li>「リリースと配布」: 依存関係と公開手順を守ります（Step 9）</li>
+            </ul>
+            <h3>主な原因は限られている</h3>
+            <p>
+                Go言語の暗号ライブラリなどを保守する
+                <strong>Filippo Valsorda</strong>
+                氏は、2024年から2025年のOSS侵害事例を調査し、根本原因の中心を「フィッシング」「管理権限の引き渡し」「危険なGitHub
+                Actionsトリガー」の3つにまとめました
+                <a href="#S1">[S1]</a>。全部を一度に直せなくても、この3つから始める根拠になります。
+            </p>
+            <p><strong>このセクションで登場した用語</strong></p>
+            <ul>
+                <li>リポジトリ：ファイルと変更履歴をまとめた保管場所</li>
+                <li>コミット：変更内容を1つの記録として保存する操作</li>
+                <li>プッシュ：手元の記録をサーバーへ送る操作</li>
+                <li>OSS：ソースコードが公開され、誰でも利用できるソフトウェア</li>
+            </ul>
+            <hr />
+            <h2 id="s1">第2章 Step 1：アカウントを守る</h2>
+            <p class="lead">
+                この章では、GitHubアカウントの乗っ取り対策を説明します。アカウントを奪われると、後の設定をすべて解除されるため、最初に行います。
+            </p>
+            <h3>2.1 パスキーを登録する</h3>
+            <p>
+                理由は、パスキー（指紋認証や端末のPINで使う、パスワードの代わりの鍵）が正しいサイトでしか動作せず、偽サイトに入力させる手口が通じにくいためです。Valsorda氏も、フィッシングに耐性のある認証を必須の対策に挙げています
+                <a href="#S1">[S1]</a>。
+            </p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>手順</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1</td>
+                            <td>
+                                GitHubの
+                                <strong>Settings → Password and authentication</strong> を開く
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>2</td>
+                            <td><strong>Passkeys</strong> でパスキーを追加する</td>
+                        </tr>
+                        <tr>
+                            <td>3</td>
+                            <td>予備として、2つ目のパスキーかセキュリティキーを登録する</td>
+                        </tr>
+                        <tr>
+                            <td>4</td>
+                            <td>
+                                リカバリーコードを、パスワード管理ツールなどの安全な場所に保管する
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <h3>2.2 弱い認証手段の扱いを知る</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>認証手段</th>
+                            <th>フィッシング耐性</th>
+                            <th>補足</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>パスキー、セキュリティキー</td>
+                            <td>高い</td>
+                            <td>普段のログインはこれを使う</td>
+                        </tr>
+                        <tr>
+                            <td>認証アプリの6桁コード</td>
+                            <td>低い</td>
+                            <td>偽サイトに入力すると中継される</td>
+                        </tr>
+                        <tr>
+                            <td>SMSの認証コード</td>
+                            <td>低い</td>
+                            <td>電話番号の乗っ取りにも弱い</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                GitHubでは、フィッシング耐性のある手段と併せて、耐性の低い2要素認証も登録が必要になる場合があります
+                <a href="#S1">[S1]</a
+                >。そのため「コードを入力する画面が出たら、URLを必ず確認する」という習慣も持ちましょう。
+            </p>
+            <h3>2.3 定期的に確認するもの</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>確認する場所</th>
+                            <th>見るポイント</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Settings → Sessions</td>
+                            <td>知らない端末がないか</td>
+                        </tr>
+                        <tr>
+                            <td>Settings → SSH and GPG keys</td>
+                            <td>使っていない鍵がないか</td>
+                        </tr>
+                        <tr>
+                            <td>Settings → Applications</td>
+                            <td>不要な連携アプリがないか</td>
+                        </tr>
+                        <tr>
+                            <td>Settings → Security log</td>
+                            <td>身に覚えのない操作がないか</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p><strong>このセクションで登場した用語</strong></p>
+            <ul>
+                <li>2要素認証（2FA）：2種類の証拠で本人確認する方式</li>
+                <li>リカバリーコード：認証端末を失ったときに使う非常用の文字列</li>
+                <li>セキュリティキー：USBやNFCで使う認証専用の小型機器</li>
+            </ul>
+            <hr />
+            <h2 id="s2">第3章 Step 2：認証情報を安全に扱う</h2>
+            <p class="lead">
+                この章では、Gitが使うSSH鍵とトークンの作り方を説明します。「鍵は盗まれることがある」という前提で、被害を小さくする設定にします。
+            </p>
+            <h3>3.1 方式を選ぶ</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>方式</th>
+                            <th>向いている場面</th>
+                            <th>守り方</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>SSH鍵</td>
+                            <td>毎日の開発</td>
+                            <td>パスフレーズを必ず設定する</td>
+                        </tr>
+                        <tr>
+                            <td>FIDO対応SSH鍵</td>
+                            <td>重要なリポジトリの担当者</td>
+                            <td>秘密鍵がセキュリティキーから出ない</td>
+                        </tr>
+                        <tr>
+                            <td>HTTPSと認証ヘルパー</td>
+                            <td>社内ネットワークでSSHが使えない場合</td>
+                            <td>OSの安全な保管庫を使う</td>
+                        </tr>
+                        <tr>
+                            <td>細粒度トークン</td>
+                            <td>スクリプトやAPI</td>
+                            <td>対象リポジトリ、権限、期限を絞る</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <h3>3.2 SSH鍵を作る</h3>
+            <p>
+                パスフレーズ（鍵ファイル自体を開くための合言葉）を付ける理由は、鍵ファイルをコピーされても、すぐには使われないようにするためです。
+            </p>
+            <pre><code class="language-bash"># ed25519 は短く安全性の高い方式なので、迷ったらこれを選ぶ
+# -C は「どの端末の鍵か」を後で見分けるためのメモ
+ssh-keygen -t ed25519 -C &quot;my-laptop-2026&quot;
+
+# セキュリティキーを持っている場合はこちら
+# 秘密鍵が機器の外に出ないため、端末が感染しても鍵を持ち出せない
+ssh-keygen -t ed25519-sk -C &quot;my-security-key&quot;
+
+# パスフレーズを毎回入力せずに済むよう、ssh-agentに一時的に預ける
+ssh-add ~/.ssh/id_ed25519
+
+# 公開鍵（.pub）を表示してGitHubに登録する
+# 拡張子のない秘密鍵は、誰にも渡してはいけない
+cat ~/.ssh/id_ed25519.pub
+</code></pre>
+            <p>
+                初回接続で表示されるサーバーの指紋（fingerprint）は、GitHub公式ドキュメント「GitHub's
+                SSH key fingerprints」の値と照合してください
+                <a href="#S2">[S2]</a>。理由は、偽サーバーへの接続を防ぐためです。
+            </p>
+            <p>
+                <code>ed25519-sk</code> で作った場合、ファイル名は
+                <code>id_ed25519_sk</code>
+                です。<code>ssh-add</code>、<code>cat</code>、署名設定のパスを読み替えてください。
+            </p>
+            <h3>3.3 HTTPSを使う場合</h3>
+            <p>
+                <strong>先に平文保存を確認してください。</strong>
+                <code>git config --show-scope --show-origin --get-all credential.helper</code> に
+                <code>store</code> や
+                <code>git-credential-store</code>
+                を動かす値があれば取り除き、保存済みトークンは失効します。URL別の設定は
+                <code>git config --get-regexp '^credential\..*\.helper$'</code>
+                で確認します。LinuxのGCMは
+                <code>credential.credentialStore</code
+                >（例：<code>secretservice</code>）の設定も必要です。
+            </p>
+            <p>
+                <strong>次に、Git Credential Manager（GCM）の保存先を確認してください。</strong>
+                対象のリポジトリの中で、次の <code>manager</code> の設定より先に実行します。
+            </p>
+            <pre><code class="language-bash"># GCMの保存先が plaintext（平文のファイル）になっていないか確認する。URL別の設定も調べる
+if [ &quot;${GCM_CREDENTIAL_STORE:-}&quot; = &quot;plaintext&quot; ] \
+  || [ &quot;$(git config --get credential.credentialStore 2&gt;/dev/null)&quot; = &quot;plaintext&quot; ] \
+  || git config --get-regexp '^credential\..*\.credentialStore$' 2&gt;/dev/null | grep -q '[[:space:]]plaintext$'; then
+  echo &quot;警告：GCMの平文保存（plaintext）が設定されています。取り除くまで、サインインしないでください&quot;
+fi
+
+# 設定されている場所を、適用範囲と設定ファイルの場所付きで表示する。何も表示されなければ、Gitの設定にはない
+git config --show-scope --show-origin --get-regexp '^credential\.(.*\.)?credentialStore$'
+</code></pre>
+            <p>
+                警告が出たら、<strong>サインインする前に</strong>
+                <code>plaintext</code> の設定を取り除きます。環境変数は
+                <code>unset GCM_CREDENTIAL_STORE</code>
+                で消し、シェルの設定ファイルなどに書いた行も削除します。Gitの設定は、表示されたファイルから該当する行を削除します。その後、上の確認をもう一度実行し、警告が出ないことを確かめてください。
+            </p>
+            <p>
+                設定を取り除いても、平文で保存済みのトークンは消えません。GitHubでそのトークンを失効させてから、保存先（<code
+                    >GCM_PLAINTEXT_STORE_PATH</code
+                >
+                または <code>credential.plaintextStorePath</code>。未設定なら
+                <code>~/.gcm/store</code>）に残ったファイルを削除します。
+            </p>
+            <pre><code class="language-bash"># Git Credential Manager を別途導入しておくと、OSの保管庫にトークンを保存できる
+# ヘルパーの設定が1つもない場合だけ、manager を追加する
+git config --get-regexp '^credential\.(https://github\.com\.)?helper$' || git config --global --add credential.helper manager
+
+# 値が空のヘルパーは、それより前に読まれたヘルパーをすべて取り消す
+# github.com で使われるヘルパーを読み込み順に調べ、最後の空の値より後ろに1つもない場合だけ、このリポジトリの設定に manager を追加する
+# 空の値の後ろに gh や cache などがあれば、それが使われるため、何も追加しない
+git config --get-regexp '^credential\.(https://github\.com\.)?helper$' | awk 'NF==1 {ok=0; next} {ok=1} END {exit !ok}' || git config --local --add credential.https://github.com.helper manager
+
+# 次の設定は使わない。トークンが平文のファイルに残るため
+# git config --global credential.helper store
+
+# 次の書き方も使わない。URLに入れたトークンは設定ファイルや履歴に残るため
+# git clone https://TOKEN@github.com/owner/repo.git
+
+# 現在の接続先URLにトークンが混ざっていないか確認する
+git remote -v
+</code></pre>
+            <h3>3.4 トークンは細粒度と期限付きにする</h3>
+            <p>
+                GitHubは、可能な場合は従来型（classic）ではなく、細粒度の個人アクセストークン（fine-grained
+                PAT）の利用を推奨しています <a href="#S3">[S3]</a>。
+            </p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>項目</th>
+                            <th>推奨する設定</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Repository access</td>
+                            <td>必要なリポジトリだけを選ぶ</td>
+                        </tr>
+                        <tr>
+                            <td>Permissions</td>
+                            <td>読み取りで足りるなら読み取りだけ</td>
+                        </tr>
+                        <tr>
+                            <td>Expiration</td>
+                            <td>短い期限を設定する</td>
+                        </tr>
+                        <tr>
+                            <td>保管場所</td>
+                            <td>パスワード管理ツール。コードやチャットに貼らない</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                GitHub
+                CLI（<code>gh</code>）は2.108.0で、ブラウザ経由の新規ログインが期限付きトークンになりました
+                <a href="#S4">[S4]</a
+                >。以前からログインしている場合は、入り直さないと切り替わりません。
+            </p>
+            <p>
+                入り直す前に、<code>gh</code> を更新してください。<code>gh auth logout</code>
+                がGitHub上のトークンも失効させるのは、2.106.0以降だけです
+                <a href="#S40">[S40]</a> <a href="#S41">[S41]</a
+                >。それより古い版は端末の認証情報を消すだけなので、トークンはGitHub上で有効なまま残ります。
+            </p>
+            <pre><code class="language-bash"># 2.108.0以上であることを確認する。古い場合は、ログアウトより先に更新する（例：brew upgrade gh）
+gh --version
+
+# 古い非期限トークンを失効させ、端末からも消す。警告もエラーも出ずに終われば、失効している
+gh auth logout
+
+# 新しく期限付きトークンでログインする
+gh auth login
+</code></pre>
+            <p>
+                <code>gh auth logout</code> で失効するのは、<code>gh</code>
+                がブラウザ経由のログインで受け取ったトークンだけです。ほかの種類のトークンは、「失効していない」という警告が出て、端末から消えるだけです
+                <a href="#S40">[S40]</a
+                >。次の場合は、新しくログインする前に、GitHubの画面で失効させ、一覧から消えたことを確認してください。
+            </p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>場合</th>
+                            <th>失効させる場所</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>古い版の <code>gh</code> でログアウトした</td>
+                            <td>
+                                <strong>Settings → Applications → Authorized OAuth Apps</strong>
+                                で、GitHub CLI を <strong>Revoke</strong> する
+                                <a href="#S42">[S42]</a>。ほかの端末の <code>gh</code>
+                                も、入り直しが必要になることがある
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>個人アクセストークンを貼り付けてログインしていた</td>
+                            <td>
+                                <strong
+                                    >Settings → Developer settings → Personal access tokens</strong
+                                >
+                                で、そのトークンを削除する
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                スクリプトでトークンが必要な場合は、値を保存せず、使うたびに
+                <code>gh auth token</code> を呼びます。自動更新されるのは
+                <code>gh</code> が管理する側のトークンだけだからです <a href="#S4">[S4]</a>。
+            </p>
+            <p><strong>このセクションで登場した用語</strong></p>
+            <ul>
+                <li>SSH：通信を暗号化し、鍵で本人確認する仕組み</li>
+                <li>公開鍵と秘密鍵：相手に渡す鍵と、自分だけが持つ鍵の組</li>
+                <li>トークン：パスワードの代わりに使う、権限を持った文字列</li>
+                <li>ssh-agent：復号した鍵を一時的に預かるプログラム</li>
+            </ul>
+            <hr />
+            <h2 id="s3">第4章 Step 3：手元のGitを守る</h2>
+            <p class="lead">
+                この章では、PC上のGitを守る方法を説明します。信頼できないリポジトリを扱う前に読んでください。
+            </p>
+            <h3>4.1 Gitを更新する</h3>
+            <p>
+                理由は、<code>clone</code>（複製）するだけで被害につながる脆弱性が実際に見つかっているためです。2026年11月10日のセキュリティ更新では6件が修正され、そのうち
+                CVE-2026-111760 は、再帰的クローンで攻撃者のコードが実行される恐れがありました
+                <a href="#S5">[S5]</a>。
+            </p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>項目</th>
+                            <th>内容</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>修正版</td>
+                            <td>2.56.1、および 2.55.1、2.54.1、2.53.1、2.52.1、2.51.3、2.50.2</td>
+                        </tr>
+                        <tr>
+                            <td>最新の機能版</td>
+                            <td>2.98.0（2026年12月） <a href="#S6">[S6]</a></td>
+                        </tr>
+                        <tr>
+                            <td>注意</td>
+                            <td>GitHub Desktopや開発ツールに同梱されたGitも更新する</td>
+                        </tr>
+                        <tr>
+                            <td>注意</td>
+                            <td>
+                                Linuxの配布元は、古い番号のまま修正を取り込むことがあるので、配布元の情報も確認する
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <pre><code class="language-bash"># 自分のGitの版を確認する。同梱版は別の場所にある可能性もある
+git --version
+
+# GitHub CLIにも修正が出るため、併せて確認する
+gh --version
+</code></pre>
+            <h3>4.2 信頼できないリポジトリの扱い</h3>
+            <p>
+                Git 2.98.0で追加された公式文書
+                <code>gitsecurityboundary</code> は、Gitが何を守り、何を守らないかを定めています
+                <a href="#S7">[S7]</a>。
+            </p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>状況</th>
+                            <th>扱い</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>
+                                リモートから <code>git clone</code> して <code>git log</code> で読む
+                            </td>
+                            <td>安全とされる範囲</td>
+                        </tr>
+                        <tr>
+                            <td>ZIPやtarで受け取った、<code>.git</code> を含むフォルダ</td>
+                            <td>設定やフックで任意のコマンドが動く恐れがある</td>
+                        </tr>
+                        <tr>
+                            <td>クローン後に、中のビルドや <code>npm install</code> を実行する</td>
+                            <td>別の危険。Gitの保証の対象外</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                フック（commitなどの操作時に自動実行されるスクリプト）や設定が危険なため、受け取ったフォルダは次のように「きれいな複製」を作ってから操作します
+                <a href="#S7">[S7]</a>。
+            </p>
+            <pre><code class="language-bash"># --no-local が重要。省くとローカル複製の近道が使われ、浄化にならない
+# 受け取ったフォルダの中では git status なども実行しないこと
+git clone --no-local ./received-repo ./clean-copy
+</code></pre>
+            <p>
+                サブモジュール（リポジトリの中に入れ子にした別のリポジトリ）を含む未知のコードは、<code
+                    >--recurse-submodules</code
+                >
+                を付けずに取得し、中身を確認してから進みます。
+            </p>
+            <h3>4.3 推奨設定</h3>
+            <pre><code class="language-bash"># リポジトリ内に紛れ込んだ「隠れたbareリポジトリ」を自動認識させない
+# Git 3.0では既定値になる予定
+git config --global safe.bareRepository explicit
+
+# 受信するオブジェクトの整合性を検査し、壊れた・細工されたデータを早く拒否する
+git config --global transfer.fsckObjects true
+</code></pre>
+            <p>
+                <code>safe.directory</code> の設定に
+                <code>*</code>
+                を指定してはいけません。所有者が違うリポジトリを拒否する保護が無効になるためです。<code
+                    >safe.bareRepository</code
+                >
+                は前述の文書でも扱われています <a href="#S7">[S7]</a
+                ><a href="#S8">[S8]</a>。古い履歴を持つリポジトリでは
+                <code>fsckObjects</code>
+                がエラーにする場合があるので、そのときは原因を確認してください。
+            </p>
+            <h3>4.4 近づくGit 3.0</h3>
+            <p>
+                2.98.0という番号は、3.0が近いことを示すものです。3.0では新規リポジトリの既定がSHA-256とreftableになり、ソースからのビルドにRustが必要になる予定です
+                <a href="#S6">[S6]</a
+                >。ハッシュ方式が違うリポジトリ同士ではプッシュやプルができないため、移行は利用サービスの対応を確認してから行います
+                <a href="#S6">[S6]</a>。
+            </p>
+            <p><strong>このセクションで登場した用語</strong></p>
+            <ul>
+                <li>脆弱性（CVE）：攻撃に悪用できる欠陥と、その識別番号</li>
+                <li>bareリポジトリ：作業用ファイルを持たない、履歴だけのリポジトリ</li>
+                <li>ハッシュ：データから作る指紋のような値</li>
+            </ul>
+            <hr />
+            <h2 id="s4">第5章 Step 4：秘密情報をコミットしない</h2>
+            <p class="lead">
+                この章では、パスワードやAPIキーの混入を防ぐ方法を説明します。一度プッシュした秘密は「漏れた」と考える必要があるため、手前で止めます。
+            </p>
+            <p>次の図は、コミットからプッシュまでの3段階の検査を表します。</p>
+            <div class="dg" id="d1"></div>
+            <p>各ノードの意味は次のとおりです。</p>
+            <ul>
+                <li>「gitignore」: そもそも追跡しないファイルを決めます</li>
+                <li>「目視確認」: 人の目で差分を読みます</li>
+                <li>「コミット前フック」: 手元で自動検査します</li>
+                <li>
+                    「Push Protection」: サーバー側で、対応する形式の秘密を含むプッシュを止めます
+                </li>
+            </ul>
+            <h3>5.1 <code>.gitignore</code> を用意する</h3>
+            <pre><code class="language-gitignore"># 環境変数ファイルには接続情報が入りやすいので除外する
+.env
+.env.*
+# 値を空にした見本だけは、必要な項目を共有するために追跡する
+!.env.example
+
+# 秘密鍵や証明書は、漏れると本人になりすまされる
+*.pem
+*.key
+id_rsa
+id_ed25519
+
+# クラウドの認証情報ファイルは強い権限を持つことが多い
+credentials.json
+service-account*.json
+</code></pre>
+            <p><code>.gitignore</code> は、すでに追跡しているファイルには効きません。</p>
+            <h3>5.2 ステージングは差分を見ながら行う</h3>
+            <pre><code class="language-bash"># 変更をかたまりごとに確認して追加する。git add . は意図しないファイルも入る
+git add -p
+
+# コミットされる内容そのものを最後に読む
+git diff --staged
+</code></pre>
+            <p>
+                新規ファイルは <code>git add -p</code> に表示されません。<code
+                    >git status --short -uall</code
+                >
+                で確認し、<code>git add -N ファイル名</code> の後に
+                <code>git add -p</code> を実行します。
+            </p>
+            <h3>5.3 コミット前フックで自動検査する</h3>
+            <p>
+                <strong>既存のフックを上書きしないでください。</strong> Husky、pre-commitなどを使う場合はその設定にgitleaksを追加し、既存の
+                <code>pre-commit</code>
+                や複数のworktreeがある場合は、下の例をそのまま保存しないでください。
+            </p>
+            <p>
+                例として、秘密検出ツールのgitleaksを使います。事前にgitleaks本体をインストールしてください。
+            </p>
+            <p>まず、フックの置き場所を調べます。</p>
+            <pre><code class="language-bash"># リポジトリの一番上のフォルダへ移動してから調べる。別のフォルダでは表示が変わるため
+cd "$(git rev-parse --show-toplevel)"
+git rev-parse --git-path hooks
+</code></pre>
+            <p>
+                <strong
+                    ><code>.git/hooks</code>
+                    以外が表示されたら、ここで止めてください。</strong
+                >
+                <code>core.hooksPath</code>
+                の設定やworktreeにより、実際の置き場所が変わっています。次の例のとおりに
+                <code>.git/hooks</code>
+                へ保存してもフックは動かず、表示された場所へ保存すると、ほかのリポジトリやworktreeにも影響する場合があります。その場所を管理しているツールや設定のほうに、gitleaksを追加してください。
+            </p>
+            <p><code>.git/hooks</code> と表示された場合だけ、次へ進みます。</p>
+            <pre><code class="language-bash">#!/bin/sh
+# このファイルは .git/hooks/pre-commit として保存する。1行目の #! は先頭に置く必要がある
+# ステージ済みの変更だけを検査する。--redact は検出した値を画面に残さないため
+gitleaks git --pre-commit --staged --redact
+</code></pre>
+            <pre><code class="language-bash"># 実行権限がないとフックは動かない
+chmod +x .git/hooks/pre-commit
+</code></pre>
+            <p>
+                注意点は、フックが <code>git commit --no-verify</code> で飛ばせることと、<code
+                    >.git/hooks</code
+                >
+                はクローンしても共有されないことです。手元の検査は補助であり、サーバー側の保護と併用します。
+            </p>
+            <h3>5.4 GitHubの保護を有効にする</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>機能</th>
+                            <th>役割</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Secret scanning</td>
+                            <td>履歴の中の秘密を検出して知らせる</td>
+                        </tr>
+                        <tr>
+                            <td>Push protection</td>
+                            <td>秘密を含むプッシュを、反映前に止める</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                公開リポジトリでは無料で利用できます。組織の非公開・内部リポジトリでは、GitHub
+                Secret Protectionの契約が必要です
+                <a href="#S9">[S9]</a
+                >。検出できる形式は限られるため、「通過した＝秘密がない」とは判断しないでください。
+            </p>
+            <p><strong>このセクションで登場した用語</strong></p>
+            <ul>
+                <li>ステージング：次のコミットに含める変更を選ぶ操作</li>
+                <li>環境変数：プログラムの外から渡す設定値</li>
+                <li>APIキー：サービスを使うための認証用の文字列</li>
+            </ul>
+            <hr />
+            <h2 id="s5">第6章 Step 5：漏れたときの対応</h2>
+            <p class="lead">
+                この章では、秘密をコミットしてしまった場合の手順を説明します。慌てて履歴を消す前に、順番を確認してください。
+            </p>
+            <p>
+                最優先は
+                <strong>失効と再発行</strong>
+                です。理由は、履歴を消しても、すでに読まれた秘密は使えるままだからです
+                <a href="#S10">[S10]</a>。次の図は判断の流れです。
+            </p>
+            <div class="dg" id="d2"></div>
+            <p>各ノードの意味は次のとおりです。</p>
+            <ul>
+                <li>
+                    ひし形の判定: パスワードやトークンは失効できます。氏名や住所は失効できません
+                </li>
+                <li>「利用ログで確認」: クラウドやサービス側の記録を調べます</li>
+                <li>「履歴を書き換え」: 影響が大きいため、失効できない情報の場合に行います</li>
+                <li>
+                    「サポートへ依頼」:
+                    書き換え後も、コミットIDを知る人が参照できる場合があるためです
+                </li>
+            </ul>
+            <h3>6.1 動作トレース（代表例）</h3>
+            <p>「クラウドのAPIキーを公開リポジトリへプッシュした」場合の例です。</p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>順番</th>
+                            <th>やること</th>
+                            <th>この時点の状態</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1</td>
+                            <td>クラウドの管理画面でキーを無効化</td>
+                            <td>漏れたキーは使えない</td>
+                        </tr>
+                        <tr>
+                            <td>2</td>
+                            <td>新しいキーを登録し、サービスに再読み込みさせて接続を確認</td>
+                            <td>復旧を確認できる</td>
+                        </tr>
+                        <tr>
+                            <td>3</td>
+                            <td>利用ログと課金を確認</td>
+                            <td>悪用の有無が分かる</td>
+                        </tr>
+                        <tr>
+                            <td>4</td>
+                            <td>コードから直書きを削除してコミット</td>
+                            <td>再混入を防ぐ</td>
+                        </tr>
+                        <tr>
+                            <td>5</td>
+                            <td>Push protectionとフックを設定</td>
+                            <td>次回は手前で止まる</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <h3>6.2 履歴の書き換えが必要な場合</h3>
+            <p>
+                書き換えには、コミットIDの変化、署名の消失、他の人のクローンからの再混入といった副作用があります
+                <a href="#S10">[S10]</a>。
+            </p>
+            <p>
+                <strong>始める前に、他の人と自動処理のプッシュ、PRの取り込みを止めます。</strong>
+                ルールセットで作成・更新・削除を制限し、作業完了と全員の再取得まで解除しません
+                <a href="#S36">[S36]</a>。
+            </p>
+            <p>
+                書き換え前に
+                <code>git ls-remote --refs origin &gt; ../refs-before.txt</code>
+                で全参照を控えます。プッシュ直前に
+                <code>git ls-remote --refs origin | diff ../refs-before.txt -</code>
+                を実行し、差分がある場合や、<code>git filter-repo</code> の出力に
+                <code>Fetching all refs from origin failed</code>
+                がある場合は、<strong>プッシュせず新しい複製からやり直します</strong>。
+            </p>
+            <pre><code class="language-bash"># 作業は新しく取得した複製で行う。失敗しても元に戻れるようにするため
+git clone https://github.com/OWNER/REPO.git
+cd REPO
+
+# git-filter-repo 2.47以降が必要
+# 指定したファイルを全履歴から取り除く
+git filter-repo --sensitive-data-removal --invert-paths --path path/to/secret-file
+
+# 影響範囲を確認してから、全参照を上書きする
+# refs/pull/ への反映は拒否されるが、これは想定された動作
+git push --force --mirror origin
+</code></pre>
+            <p>
+                フォーク（他の人が作った複製）に残ったデータは自分では消せないため、所有者への依頼が必要です
+                <a href="#S10">[S10]</a>。手順の詳細は、実行前に必ず公式文書を読んでください
+                <a href="#S10">[S10]</a>。
+            </p>
+            <p><strong>このセクションで登場した用語</strong></p>
+            <ul>
+                <li>失効（revoke）：認証情報を使えなくすること</li>
+                <li>ローテーション：古い鍵を新しい鍵に入れ替えること</li>
+                <li>強制プッシュ：サーバー側の履歴を手元の内容で上書きする操作</li>
+            </ul>
+            <hr />
+            <h2 id="s6">第7章 Step 6：コミットに署名する</h2>
+            <p class="lead">
+                この章では、「本人が作ったコミットか」を確認できるようにする方法を説明します。
+            </p>
+            <p>
+                理由は、Gitの <code>user.name</code> と
+                <code>user.email</code>
+                は誰でも自由に設定できるためです。署名を使うと、登録した鍵の持ち主が作ったことを検証できます。SSH鍵での署名はGit
+                2.34以降で利用できます <a href="#S11">[S11]</a>。
+            </p>
+            <pre><code class="language-bash"># GPGより準備が少ないSSH形式を使う
+git config --global gpg.format ssh
+
+# 署名に使う公開鍵の場所を指定する
+git config --global user.signingkey ~/.ssh/id_ed25519.pub
+
+# 付け忘れを防ぐため、コミットとタグを常に署名する
+git config --global commit.gpgsign true
+git config --global tag.gpgsign true
+</code></pre>
+            <p>
+                次に、GitHubの <strong>Settings → SSH and GPG keys</strong> で、同じ公開鍵を
+                <strong>Signing Key</strong> として登録します。認証用とは別に登録が必要です
+                <a href="#S12">[S12]</a>。
+            </p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>表示</th>
+                            <th>意味</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Verified</td>
+                            <td>署名が検証できた</td>
+                        </tr>
+                        <tr>
+                            <td>Unverified</td>
+                            <td>署名はあるが検証できない</td>
+                        </tr>
+                        <tr>
+                            <td>表示なし</td>
+                            <td>署名がない（警戒モードが無効の場合）</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                警戒モード（vigilant
+                mode）を有効にすると、自分名義の未署名コミットにも状態が表示され、なりすましに気づきやすくなります
+                <a href="#S11">[S11]</a>。
+            </p>
+            <p><strong>限界も理解してください。</strong></p>
+            <ul>
+                <li>
+                    署名は「コードが安全」という意味ではありません。端末が乗っ取られると、正しい署名が付きます
+                </li>
+                <li>
+                    GitHubの「Rebase and merge」で取り込んだコミットは、署名検証なしで追加されます
+                    <a href="#S12">[S12]</a>
+                </li>
+            </ul>
+            <p><strong>このセクションで登場した用語</strong></p>
+            <ul>
+                <li>署名：秘密鍵で作り、公開鍵で確認する本人の印</li>
+                <li>タグ：リリースなどの特定の時点に付ける名前</li>
+            </ul>
+            <hr />
+            <h2 id="s7">第8章 Step 7：リポジトリを守る</h2>
+            <p class="lead">
+                この章では、1人のミスや1つの盗まれたアカウントが、すぐに本番へ影響しないようにする設定を説明します。
+            </p>
+            <h3>8.1 ルールセットで既定ブランチを保護する</h3>
+            <p>
+                <strong>Settings → Rules → Rulesets</strong> で、<code>main</code>
+                などに次の設定をします。
+            </p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>設定</th>
+                            <th>防げること</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>プルリクエストを必須にする</td>
+                            <td>直接プッシュによる無審査の変更</td>
+                        </tr>
+                        <tr>
+                            <td>承認レビューを必須にする</td>
+                            <td>1人だけでの取り込み</td>
+                        </tr>
+                        <tr>
+                            <td>新しいプッシュで古い承認を取り消す</td>
+                            <td>承認後のすり替え</td>
+                        </tr>
+                        <tr>
+                            <td>状態チェックの成功を必須にする</td>
+                            <td>テストや検査の未通過</td>
+                        </tr>
+                        <tr>
+                            <td>強制プッシュと削除を禁止する</td>
+                            <td>履歴の破壊</td>
+                        </tr>
+                        <tr>
+                            <td>署名付きコミットを必須にする</td>
+                            <td>未署名の変更の混入</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>自分の作業ブランチを上書きする場合も、次の形を使います。</p>
+            <pre><code class="language-bash"># 自分が知らない他人の更新がリモートにある場合は、上書きを中止してくれる
+# 確認済みのコミットIDを指定する。reviewed は書き換え前に git rev-parse origin/BRANCH で控える
+git push --force-with-lease=&quot;BRANCH:$reviewed&quot; origin BRANCH
+</code></pre>
+            <h3>8.2 CODEOWNERSで重要ファイルを指定する</h3>
+            <p>次の内容は、既定ブランチの <code>.github/CODEOWNERS</code> に保存します。</p>
+            <pre><code class="language-text"># ワークフローは秘密情報を扱えるため、担当者の確認を必須にする
+/.github/          @your-org/security-team
+# 依存関係の定義は、供給元の追加や差し替えに直結する
+package.json       @your-org/maintainers
+package-lock.json  @your-org/maintainers
+</code></pre>
+            <p>
+                ファイルを置くだけでは強制されません。ルールセット側で「コードオーナーのレビューを必須」にしてください。
+            </p>
+            <h3>8.3 <code>gh secure</code> でまとめて確認する</h3>
+            <p>
+                2026年12月8日、GitHub Security Labは公開リポジトリ向けの無料拡張
+                <code>gh secure</code>
+                を発表しました。ブランチ保護、非公開の脆弱性報告、秘密検査とPush
+                protection、Dependabot、CodeQLの5つを設定できます <a href="#S13">[S13]</a
+                ><a href="#S14">[S14]</a>。
+            </p>
+            <pre><code class="language-bash"># 拡張は自分の権限で動くため、発行元が GitHubSecurityLab であることを確認して導入する
+gh extension install GitHubSecurityLab/gh-secure
+
+# 現状を確認するだけなので、最初はこれから始める
+gh secure status --repo OWNER/REPO
+
+# 何が変わるかを事前に確認する。設定は変更されない
+gh secure --repo OWNER/REPO --dry-run
+
+# 内容に納得してから対話形式で適用する
+gh secure --repo OWNER/REPO
+</code></pre>
+            <p>
+                Security Labの責任者は、これを出発点であり完全な対策ではないと位置付けています
+                <a href="#S13">[S13]</a
+                >。Dependabotの修正提案を確認して取り込む作業などは、引き続き人が行います。
+            </p>
+            <h3>8.4 脆弱性の報告窓口を作る</h3>
+            <p>
+                <code>SECURITY.md</code> に報告方法と対応の目安を書き、Private vulnerability
+                reportingを有効にします。理由は、欠陥が公開のIssueに投稿されるのを避けるためです。
+            </p>
+            <p><strong>このセクションで登場した用語</strong></p>
+            <ul>
+                <li>プルリクエスト（PR）：変更の取り込みを依頼し、レビューする仕組み</li>
+                <li>ルールセット：ブランチやタグに適用する規則のまとまり</li>
+                <li>CodeQL：コードを解析して欠陥を探す仕組み</li>
+                <li>Dependabot：依存ライブラリの更新を提案する仕組み</li>
+            </ul>
+            <hr />
+            <h2 id="s8">第9章 Step 8：GitHub Actionsを守る</h2>
+            <p class="lead">
+                この章では、自動化の仕組みを守る方法を説明します。2026年の被害で特に目立った場所なので、時間をかけて確認してください。
+            </p>
+            <p>
+                GitHub
+                Actionsは「指示書どおりに動く自動工場」です。工場には鍵（シークレット）が置かれるため、<strong
+                    >外部の人が持ち込んだコードと鍵を同じ部屋に入れない</strong
+                >
+                ことが原則です。
+            </p>
+            <p>
+                パッケージ管理の調査で知られる
+                <strong>Andrew Nesbitt</strong>
+                氏は、2026年4月の記事で、過去18か月の多くの供給網侵害がワークフロー定義にたどり着くと指摘し、危険なトリガー、可変な依存、過剰な権限などを問題に挙げました
+                <a href="#S15">[S15]</a>。
+            </p>
+            <h3>9.1 権限を最小にする</h3>
+            <p>
+                組織やリポジトリの <strong>Settings → Actions → General</strong> で、<code
+                    >GITHUB_TOKEN</code
+                >
+                の既定を読み取り専用にします <a href="#S16">[S16]</a>。
+            </p>
+            <pre><code class="language-yaml">name: ci
+
+# 秘密情報を渡さない pull_request を使う。外部フォークのPRでも安全側に倒れる
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# 全ジョブの既定を読み取りだけにし、必要なジョブだけで追加する
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # 版の固定は 9.4 のロックファイルで行う
+      - uses: actions/checkout@v7
+        with:
+          # 後続の処理がトークンを読めないよう、認証情報を残さない
+          persist-credentials: false
+
+      # ロックファイルどおりに導入し、勝手な版の更新を防ぐ
+      # --ignore-scripts は導入時の自動スクリプト実行を止めるため
+      # 設定に dry-run や package-lock-only の true が残っていると、何も導入しないまま成功扱いになるため上書きする
+      - run: npm ci --ignore-scripts --dry-run=false --package-lock-only=false
+
+      - run: npm test
+</code></pre>
+            <p>
+                <code>npm test</code>
+                はPRのコードを実行します。だからこそ、このジョブにはシークレットを渡しません。<code
+                    >--ignore-scripts</code
+                >
+                で動かなくなるライブラリがある場合は、必要なものを確認して個別に対応します。
+            </p>
+            <h3>9.2 スクリプトインジェクションを防ぐ</h3>
+            <p>
+                理由は、<code>${{ }}</code>
+                が実行前に単純な文字列の置き換えをするため、PRのタイトルがシェルの命令になり得るからです
+                <a href="#S16">[S16]</a>。
+            </p>
+            <pre><code class="language-yaml"># 危険：タイトルがそのままスクリプトの一部になる
+- run: echo &quot;${{ github.event.pull_request.title }}&quot;
+</code></pre>
+            <pre><code class="language-yaml"># 安全：いったん環境変数に入れると、値はデータとして扱われる
+- env:
+    TITLE: ${{ github.event.pull_request.title }}
+  # 二重引用符で囲み、空白などで分割されるのを防ぐ
+  run: echo &quot;$TITLE&quot;
+</code></pre>
+            <p>
+                動作トレースは次のとおりです。攻撃者がタイトルを
+                <code>a&quot;; ls; echo &quot;</code> にした場合を考えます。
+            </p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>書き方</th>
+                            <th>シェルが受け取るもの</th>
+                            <th>結果</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>直接埋め込み</td>
+                            <td><code>echo &quot;a&quot;; ls; echo &quot;&quot;</code></td>
+                            <td><code>ls</code> が命令として実行される</td>
+                        </tr>
+                        <tr>
+                            <td>環境変数経由</td>
+                            <td><code>echo &quot;$TITLE&quot;</code></td>
+                            <td>タイトルが文字列として表示される</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>PRのタイトルだけでなく、ブランチ名、Issue本文、コメントも外部入力です。</p>
+            <h3>9.3 危険なトリガーを理解する</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>トリガー</th>
+                            <th>秘密情報</th>
+                            <th>注意点</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><code>pull_request</code>（フォークから）</td>
+                            <td>
+                                原則渡らない。非公開リポジトリの設定次第で渡る
+                                <a href="#S37">[S37]</a>
+                            </td>
+                            <td>
+                                「Send secrets to workflows from pull requests」は無効のままにする
+                            </td>
+                        </tr>
+                        <tr>
+                            <td><code>pull_request_target</code></td>
+                            <td>渡る</td>
+                            <td>外部コードを取得して実行してはいけない</td>
+                        </tr>
+                        <tr>
+                            <td><code>workflow_run</code></td>
+                            <td>渡る</td>
+                            <td>前段の成果物やコミットIDは信用しない</td>
+                        </tr>
+                        <tr>
+                            <td><code>issue_comment</code></td>
+                            <td>渡る</td>
+                            <td>誰のコメントかを確認する</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>2026年には、GitHub側の防御が2つ強化されました。</p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>時期</th>
+                            <th>変更</th>
+                            <th>対象外になるもの</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>6月18日</td>
+                            <td>
+                                <code>actions/checkout</code>
+                                v7が、危険なフォークPRの取得を既定で拒否。7月20日に対応中の旧系列へも反映
+                                <a href="#S17">[S17]</a>
+                            </td>
+                            <td>
+                                <code>run</code> 内の <code>git</code> や
+                                <code>gh</code> による取得、<code>issue_comment</code>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>12月2日</td>
+                            <td>
+                                該当する公開リポジトリで
+                                <code>pull_request_target</code> を既定でブロック
+                                <a href="#S18">[S18]</a>
+                            </td>
+                            <td>ポリシーで許可した場合、<code>workflow_run</code> など</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                <code>actions/checkout</code>
+                をコミットIDで固定している場合は、固定先を更新しないと修正が反映されません。<code
+                    >allow-unsafe-pr-checkout</code
+                >
+                は保護を外す指定なので、安易に追加しないでください <a href="#S17">[S17]</a>。
+            </p>
+            <h4>2026年12月18日から20日の事例</h4>
+            <p>
+                既定ブロックの開始後にも、フォークからのPRを使った攻撃が観測されました。PRはマージされず、多くはすぐ閉じられましたが、各プロジェクトの自動処理が攻撃者のコードを実行しました
+                <a href="#S19">[S19]</a><a href="#S20">[S20]</a>。
+            </p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>経路</th>
+                            <th>何が起きたか</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><code>workflow_run</code> の後段ジョブ</td>
+                            <td>フォークのコミットを取得し、APIキーがある環境で実行した</td>
+                        </tr>
+                        <tr>
+                            <td>Pythonのビルド設定</td>
+                            <td>パッケージ導入時に、攻撃者指定の処理が動いた</td>
+                        </tr>
+                        <tr>
+                            <td>VercelやNetlifyのプレビュー</td>
+                            <td>PR側で変更されたビルド命令が実行された</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                調査時点で、持ち出されたデータは攻撃者の鍵で暗号化されており、秘密の悪用は確認されていません。それでも、読める状態にあった秘密は漏えいとして扱い、入れ替えるべきです
+                <a href="#S19">[S19]</a>。
+            </p>
+            <p>次の図は、外部PRを扱うときの判断の流れです。</p>
+            <div class="dg" id="d3"></div>
+            <p>各ノードの意味は次のとおりです。</p>
+            <ul>
+                <li>「実行するか」: テスト、ビルド、パッケージ導入はすべて実行にあたります</li>
+                <li>
+                    「秘密や書き込み権限があるか」:
+                    環境変数、キャッシュ、クラウド権限も含めて確認します
+                </li>
+                <li>
+                    「環境の承認」: Environmentのrequired
+                    reviewersを使い、人が許可するまで秘密を渡しません <a href="#S16">[S16]</a>
+                </li>
+            </ul>
+            <h3>9.4 外部Actionを固定する</h3>
+            <p>理由は、<code>@v1</code> のようなタグは後から別の内容に付け替えられるためです。</p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>方法</th>
+                            <th>固定できる範囲</th>
+                            <th>補足</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>タグ指定</td>
+                            <td>固定されない</td>
+                            <td>信頼できる作者に限る</td>
+                        </tr>
+                        <tr>
+                            <td>コミットSHAで固定</td>
+                            <td>指定したAction</td>
+                            <td>中で呼ばれる依存までは固定できない場合がある</td>
+                        </tr>
+                        <tr>
+                            <td>ロックファイル</td>
+                            <td>
+                                間接的な依存も含む。ただし、再利用可能ワークフローの呼び出しは対象外
+                                <a href="#S23">[S23]</a>
+                            </td>
+                            <td>2026年10月28日に一般提供 <a href="#S21">[S21]</a></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <pre><code class="language-bash"># GitHub公式の拡張を導入する
+gh extension install github/gh-actions-lock
+
+# .github/workflows/actions.lock を生成する。内容を確認してコミットする
+gh actions-lock
+
+# CIで、ロックファイルとワークフローのずれを検出する
+gh actions-lock --verify
+</code></pre>
+            <p>重要な注意点は次の4つです。</p>
+            <ul>
+                <li>
+                    再利用可能ワークフロー（別のワークフローを部品として呼び出す仕組み）の呼び出し（<code>jobs.&lt;job_id&gt;.uses</code>）は、ロックファイルでは固定されません。タグではなく、完全なコミットSHAで指定してください。呼び出し先が使うActionは、呼び出し先のリポジトリのロックファイルで固定されるため、そちらに導入されているかも確認します
+                    <a href="#S23">[S23]</a>
+                </li>
+                <li>
+                    ロックは「中身が変わらないこと」を保証し、「安全であること」は判断しません
+                    <a href="#S22">[S22]</a>
+                </li>
+                <li>ロックファイルは手で編集しないでください <a href="#S23">[S23]</a></li>
+                <li>
+                    「ロックファイル必須」の強制は、プランと公開状態で適用範囲が異なります。実地検証の記事では、Freeの非公開リポジトリは強制されないと報告されています
+                    <a href="#S24">[S24]</a>
+                </li>
+            </ul>
+            <p>
+                公式の解説ページには、基準日時点でプレビューと読める記述が残っていました
+                <a href="#S23">[S23]</a>。提供状況は変更履歴の告知
+                <a href="#S21">[S21]</a> を基準にしています。
+            </p>
+            <h3>9.5 長期の鍵をなくす</h3>
+            <p>
+                クラウドへのデプロイには、OIDC（実行のたびに短命な認証情報を受け取る仕組み）を使います。信頼条件は、リポジトリだけでなく、ブランチや環境まで絞ってください。
+            </p>
+            <p>
+                2026年12月には、信頼されたワークフローがアプリの秘密鍵を保存せずにGitHub
+                Appとして認証できる「workload federation」がパブリックプレビューになりました
+                <a href="#S25">[S25]</a>。プレビュー機能は仕様が変わる可能性があります。
+            </p>
+            <h3>9.6 ワークフローを自動検査する</h3>
+            <p>
+                <strong>William Woodruff</strong> 氏が開発する静的解析ツール
+                <strong>zizmor</strong>
+                は、危険なトリガー、過剰な権限、固定されていないActionなどを検出します
+                <a href="#S26">[S26]</a>。
+            </p>
+            <pre><code class="language-bash"># uvがあれば、インストールせずに現在のリポジトリを検査できる
+uvx zizmor .
+</code></pre>
+            <p>
+                公開リポジトリでは、セルフホストランナー（自分で用意する実行マシン）の利用を避けてください。外部コードが自分のマシンに残る恐れがあるためです
+                <a href="#S16">[S16]</a>。
+            </p>
+            <p><strong>このセクションで登場した用語</strong></p>
+            <ul>
+                <li>ワークフロー：自動処理の手順を書いたYAMLファイル</li>
+                <li>ランナー：ワークフローを実行するコンピュータ</li>
+                <li>シークレット：暗号化して保存し、実行時に渡す秘密の値</li>
+                <li>トリガー：ワークフローを開始する出来事</li>
+                <li>静的解析：プログラムを実行せずに問題を探す検査</li>
+            </ul>
+            <hr />
+            <h2 id="s9">第10章 Step 9：依存関係とリリースを守る</h2>
+            <p class="lead">
+                この章では、利用するライブラリと、自分が配布する成果物の両方を守ります。
+            </p>
+            <h3>10.1 新しい版はすぐに取り込まない</h3>
+            <p>
+                依存クールダウン（公開直後の版を一定期間使わない設定）は、悪意ある版が発見され取り下げられるまでの時間を稼ぐ方法です。Woodruff氏が2025年の記事で導入を強く勧めました
+                <a href="#S27">[S27]</a
+                >。Dependabotは2026年7月14日から、版の更新に既定で3日のクールダウンを適用しています。セキュリティ更新は対象外です
+                <a href="#S28">[S28]</a>。
+            </p>
+            <pre><code class="language-yaml"># .github/dependabot.yml
+version: 2
+updates:
+  - package-ecosystem: &quot;npm&quot;
+    directory: &quot;/&quot;
+    schedule:
+      interval: &quot;weekly&quot;
+    # 既定の3日より長く待ち、問題のある版が取り下げられる余裕を持つ
+    cooldown:
+      default-days: 7
+
+  # 外部Actionも依存関係なので、同じように更新を管理する
+  - package-ecosystem: &quot;github-actions&quot;
+    directory: &quot;/&quot;
+    schedule:
+      interval: &quot;weekly&quot;
+    cooldown:
+      default-days: 7
+</code></pre>
+            <h3>10.2 npmへ公開している場合</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>対策</th>
+                            <th>効果</th>
+                            <th>限界</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Trusted publishing</td>
+                            <td>長期トークンを保存せず公開できる</td>
+                            <td>CI自体が乗っ取られると悪用される</td>
+                        </tr>
+                        <tr>
+                            <td>Staged publishing</td>
+                            <td>人が2FAで承認するまで公開されない</td>
+                            <td>承認者が中身を確認する必要がある</td>
+                        </tr>
+                        <tr>
+                            <td>トークンによる公開の禁止</td>
+                            <td>盗まれたトークンの悪用を防ぐ</td>
+                            <td>移行作業が必要</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                来歴証明（provenance）は「どのパイプラインで作られたか」を示すもので、そのパイプラインが無事だったことは保証しません
+                <a href="#S29">[S29]</a>。2FAを回避できる粒度指定トークンでの直接公開は、<strong
+                    >2027年2月28日</strong
+                >
+                の終了が目標とされています
+                <a href="#S30">[S30]</a>。該当する場合は早めに移行してください。
+            </p>
+            <h3>10.3 利用者が検証できるようにする</h3>
+            <p>
+                GitHubの成果物の証明（artifact
+                attestations）を使うと、利用者は配布物の作成元を確認できます。
+            </p>
+            <pre><code class="language-bash"># ダウンロードしたファイルが、想定したリポジトリで作られたかを確認する
+gh attestation verify ./app.tar.gz --repo OWNER/REPO
+</code></pre>
+            <p><strong>このセクションで登場した用語</strong></p>
+            <ul>
+                <li>依存関係：自分のソフトウェアが利用する外部の部品</li>
+                <li>CI：変更のたびに自動でテストやビルドをする仕組み</li>
+                <li>来歴証明：成果物がいつ、どこで作られたかを示す署名付き情報</li>
+            </ul>
+            <hr />
+            <h2 id="s10">第11章 Step 10：開発端末とAIエージェントを守る</h2>
+            <p class="lead">この章では、鍵やトークンが置かれる開発端末の守り方を説明します。</p>
+            <p>
+                理由は、GitHub側の設定が正しくても、端末の認証情報が盗まれると正規の利用者として操作されるためです。2026年5月には、GitHub社の従業員端末が悪意あるVS
+                Code拡張に侵害され、約3,800の社内リポジトリが持ち出されました
+                <a href="#S31">[S31]</a><a href="#S32">[S32]</a>。
+            </p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>対策</th>
+                            <th>理由</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>エディタ拡張を必要なものに絞る</td>
+                            <td>拡張は自分の権限で動く</td>
+                        </tr>
+                        <tr>
+                            <td>拡張の自動更新に待ち時間を設ける</td>
+                            <td>改ざん版がすぐ入るのを防ぐ</td>
+                        </tr>
+                        <tr>
+                            <td>未知のプロジェクトは制限モードで開く</td>
+                            <td>開くだけで処理が動くことを防ぐ</td>
+                        </tr>
+                        <tr>
+                            <td>トークンを短命にする</td>
+                            <td>盗まれても使える期間が短い</td>
+                        </tr>
+                        <tr>
+                            <td>本番用の秘密を端末に置かない</td>
+                            <td>被害の範囲を小さくする</td>
+                        </tr>
+                        <tr>
+                            <td>OS、Git、gh、拡張を更新する</td>
+                            <td>既知の欠陥をふさぐ</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <h3>AIコーディングエージェントを使う場合</h3>
+            <ul>
+                <li>
+                    外部PRに含まれる <code>CLAUDE.md</code>、<code>.claude/settings.json</code>
+                    などの設定は、<strong>実行可能なコード</strong>
+                    と同じように扱います。フックで命令を実行できる場合があるためです
+                    <a href="#S19">[S19]</a>
+                </li>
+                <li>
+                    Issue本文やコメントには、AIへの不正な指示が混ざる可能性があります（プロンプトインジェクション）
+                </li>
+                <li>
+                    エージェントには、本番の秘密や、既定ブランチへの直接プッシュ権限を渡さないでください
+                </li>
+                <li>
+                    信頼していないディレクトリで、エージェントにGit操作をさせないでください。隠れたGit設定が実行される恐れがあります
+                    <a href="#S8">[S8]</a>
+                </li>
+            </ul>
+            <p><strong>このセクションで登場した用語</strong></p>
+            <ul>
+                <li>AIコーディングエージェント：指示を受けてコード編集やコマンド実行をするAI</li>
+                <li>プロンプトインジェクション：文章に命令を紛れ込ませてAIを誘導する攻撃</li>
+            </ul>
+            <hr />
+            <h2 id="s11">第12章 2025年から2026年の事例に学ぶ</h2>
+            <p class="lead">この章では、実際の事例と、本ガイドの対策との対応を確認します。</p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>時期</th>
+                            <th>事例</th>
+                            <th>要点</th>
+                            <th>対応する章</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>2025年3月</td>
+                            <td>tj-actions/changed-files</td>
+                            <td>広く使われるActionが改ざんされた <a href="#S15">[S15]</a></td>
+                            <td>第9章</td>
+                        </tr>
+                        <tr>
+                            <td>2026年5月</td>
+                            <td>TanStack</td>
+                            <td>
+                                危険なトリガーとキャッシュ汚染が公開経路につながった
+                                <a href="#S33">[S33]</a>
+                            </td>
+                            <td>第9章、第10章</td>
+                        </tr>
+                        <tr>
+                            <td>2026年5月</td>
+                            <td>GitHub社内リポジトリ</td>
+                            <td>悪意ある拡張で端末の認証情報が盗まれた <a href="#S31">[S31]</a></td>
+                            <td>第11章</td>
+                        </tr>
+                        <tr>
+                            <td>2026年12月14日</td>
+                            <td>Redis</td>
+                            <td>
+                                侵害されたGitHubトークンで悪意あるワークフローが追加された
+                                <a href="#S34">[S34]</a>
+                            </td>
+                            <td>第3章、第9章</td>
+                        </tr>
+                        <tr>
+                            <td>2026年12月18日から20日</td>
+                            <td>フォークPR攻撃</td>
+                            <td>
+                                <code>workflow_run</code> やプレビュー環境でコードが実行された
+                                <a href="#S19">[S19]</a>
+                            </td>
+                            <td>第9章</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                Redisの事例では、公開リポジトリ側の悪意あるワークフローは承認待ちとなり、承認されませんでした。一方、内部リポジトリでは実行され、認証情報が露出しました
+                <a href="#S34">[S34]</a
+                >。外部からの実行に人の承認を挟むことと、トークンの保護の両方が必要だと分かります。
+            </p>
+            <p><strong>このセクションで登場した用語</strong></p>
+            <ul>
+                <li>キャッシュ汚染：再利用される一時データに不正な内容を混ぜる攻撃</li>
+                <li>認証情報の露出：鍵やトークンが第三者に読める状態になること</li>
+            </ul>
+            <hr />
+            <h2 id="s12">第13章 総合チェックリスト</h2>
+            <p class="lead">この章では、優先順に作業を並べます。上から順に進めてください。</p>
+            <h3>今日やること</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>確認</th>
+                            <th>項目</th>
+                            <th>章</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><input type="checkbox" aria-label="完了" /></td>
+                            <td>パスキーを2つ登録し、リカバリーコードを保管した</td>
+                            <td>2</td>
+                        </tr>
+                        <tr>
+                            <td><input type="checkbox" aria-label="完了" /></td>
+                            <td>Gitとghを更新した</td>
+                            <td>4</td>
+                        </tr>
+                        <tr>
+                            <td><input type="checkbox" aria-label="完了" /></td>
+                            <td>不要な鍵、トークン、連携アプリを削除した</td>
+                            <td>2、3</td>
+                        </tr>
+                        <tr>
+                            <td><input type="checkbox" aria-label="完了" /></td>
+                            <td>Push protectionが有効であることを確認した</td>
+                            <td>5</td>
+                        </tr>
+                        <tr>
+                            <td><input type="checkbox" aria-label="完了" /></td>
+                            <td>漏れたときの手順を読んだ</td>
+                            <td>6</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <h3>今週やること</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>確認</th>
+                            <th>項目</th>
+                            <th>章</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><input type="checkbox" aria-label="完了" /></td>
+                            <td>SSH鍵にパスフレーズがある</td>
+                            <td>3</td>
+                        </tr>
+                        <tr>
+                            <td><input type="checkbox" aria-label="完了" /></td>
+                            <td>細粒度で期限付きのトークンに移行した</td>
+                            <td>3</td>
+                        </tr>
+                        <tr>
+                            <td><input type="checkbox" aria-label="完了" /></td>
+                            <td>コミット署名を設定した</td>
+                            <td>7</td>
+                        </tr>
+                        <tr>
+                            <td><input type="checkbox" aria-label="完了" /></td>
+                            <td>既定ブランチをルールセットで保護した</td>
+                            <td>8</td>
+                        </tr>
+                        <tr>
+                            <td><input type="checkbox" aria-label="完了" /></td>
+                            <td><code>GITHUB_TOKEN</code> の既定を読み取り専用にした</td>
+                            <td>9</td>
+                        </tr>
+                        <tr>
+                            <td><input type="checkbox" aria-label="完了" /></td>
+                            <td>
+                                <code>pull_request_target</code> と
+                                <code>workflow_run</code> を点検した
+                            </td>
+                            <td>9</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <h3>今月やること</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>確認</th>
+                            <th>項目</th>
+                            <th>章</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><input type="checkbox" aria-label="完了" /></td>
+                            <td>Actionのロックファイルを導入した</td>
+                            <td>9</td>
+                        </tr>
+                        <tr>
+                            <td><input type="checkbox" aria-label="完了" /></td>
+                            <td>zizmorで検査した</td>
+                            <td>9</td>
+                        </tr>
+                        <tr>
+                            <td><input type="checkbox" aria-label="完了" /></td>
+                            <td>クラウド認証をOIDCに移行した</td>
+                            <td>9</td>
+                        </tr>
+                        <tr>
+                            <td><input type="checkbox" aria-label="完了" /></td>
+                            <td>プレビュー環境のフォークPR承認を有効にした</td>
+                            <td>9</td>
+                        </tr>
+                        <tr>
+                            <td><input type="checkbox" aria-label="完了" /></td>
+                            <td>依存クールダウンを設定した</td>
+                            <td>10</td>
+                        </tr>
+                        <tr>
+                            <td><input type="checkbox" aria-label="完了" /></td>
+                            <td>エディタ拡張とAIエージェントの権限を棚卸しした</td>
+                            <td>11</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                プレビュー環境について、VercelにはフォークのPRに承認を求める「Git Fork
+                Protection」があります
+                <a href="#S35">[S35]</a
+                >。Netlifyは既定値が変わった後も、以前の緩い設定が残る場合があると報じられているため、設定を確認してください
+                <a href="#S19">[S19]</a>。
+            </p>
+            <p><strong>このセクションで登場した用語</strong></p>
+            <ul>
+                <li>棚卸し：今ある権限や鍵を一覧にして、不要なものを見直す作業</li>
+                <li>プレビュー環境：PRの内容を試しに公開して確認する一時的な環境</li>
+            </ul>
+            <hr />
+            <h2 id="s13">12月29日から31日の追加情報</h2>
+            <p>
+                Andrew Nesbitt氏の12月30日の週次まとめから、関係の深いものを追記します
+                <a href="#S38">[S38]</a>。
+            </p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>内容</th>
+                            <th>対応</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>
+                                <code>git-credential-oauth</code>
+                                に重大度「高」の脆弱性。悪意あるGitサーバーが、改行を含むトークンを使って別ホストの認証情報を取得できた
+                            </td>
+                            <td>0.18.2以降へ更新する <a href="#S39">[S39]</a></td>
+                        </tr>
+                        <tr>
+                            <td>
+                                Secret
+                                scanningがAnthropicのOAuthトークンなどの検出に対応し、AnthropicのものはPush
+                                protectionが既定でブロック
+                            </td>
+                            <td>対応形式が増えても、未検出がないとは考えない</td>
+                        </tr>
+                        <tr>
+                            <td>
+                                Buildkite、Cloudflare、Docker、Firebase、GitLabなどがPush
+                                protectionの既定に追加
+                            </td>
+                            <td>ブロックされたらコミットを作り直す</td>
+                        </tr>
+                        <tr>
+                            <td>
+                                Forgejoのセキュリティ版。PRの基点指定を悪用して秘密付きのワークフローを実行できる欠陥などを修正
+                            </td>
+                            <td>自分で運用している場合は17.0.5または15.0.15へ更新する</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <hr />
+            <h2 id="参考文献">参考文献</h2>
+            <p>
+                本文の事実は、次の資料に基づきます（確認日：2026年12月28日。追加情報とS36からS39は12月31日、S40以降は2027年1月1日）。コマンドや設定例の一部は、一般的な知識に基づく補足です。自分の環境で試してから本番に適用してください。
+            </p>
+            <h3>開発者・研究者の投稿</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>番号</th>
+                            <th>著者と内容</th>
+                            <th>URL</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td id="S1">S1</td>
+                            <td>Filippo Valsorda：OSS供給網侵害の振り返り調査</td>
+                            <td>
+                                <a href="https://words.filippo.io/compromise-survey/" rel="noopener"
+                                    >https://words.filippo.io/compromise-survey/</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S6">S6</td>
+                            <td>Andrew Nesbitt：Git 2.98.0を含む週次まとめ</td>
+                            <td>
+                                <a
+                                    href="https://nesbitt.io/2026/12/23/this-week-in-source-control.html"
+                                    rel="noopener"
+                                    >https://nesbitt.io/2026/12/23/this-week-in-source-control.html</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S8">S8</td>
+                            <td>iter.ca：AIエージェントとGitの安全性</td>
+                            <td>
+                                <a href="https://iter.ca/post/llm-agent-git/" rel="noopener"
+                                    >https://iter.ca/post/llm-agent-git/</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S15">S15</td>
+                            <td>Andrew Nesbitt：GitHub Actions is the weakest link</td>
+                            <td>
+                                <a
+                                    href="https://nesbitt.io/2026/04/28/github-actions-is-the-weakest-link"
+                                    rel="noopener"
+                                    >https://nesbitt.io/2026/04/28/github-actions-is-the-weakest-link</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S26">S26</td>
+                            <td>William Woodruff：zizmor開発リポジトリ</td>
+                            <td>
+                                <a
+                                    href="https://github.com/zizmorcore/zizmor/issues/2477"
+                                    rel="noopener"
+                                    >https://github.com/zizmorcore/zizmor/issues/2477</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S27">S27</td>
+                            <td>William Woodruff：依存クールダウンの提言</td>
+                            <td>
+                                <a
+                                    href="https://blog.yossarian.net/2025/11/21/We-should-all-be-using-dependency-cooldowns"
+                                    rel="noopener"
+                                    >https://blog.yossarian.net/2025/11/21/We-should-all-be-using-dependency-cooldowns</a
+                                >
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <h3>公式ドキュメント・公式告知</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>番号</th>
+                            <th>内容</th>
+                            <th>URL</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td id="S2">S2</td>
+                            <td>GitHub認証ドキュメント一覧</td>
+                            <td>
+                                <a href="https://docs.github.com/en/authentication" rel="noopener"
+                                    >https://docs.github.com/en/authentication</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S3">S3</td>
+                            <td>GitHubへの認証について</td>
+                            <td>
+                                <a
+                                    href="https://docs.github.com/en/enterprise-server@3.23/authentication/keeping-your-account-and-data-secure/about-authentication-to-github"
+                                    rel="noopener"
+                                    >https://docs.github.com/en/enterprise-server@3.23/authentication/keeping-your-account-and-data-secure/about-authentication-to-github</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S4">S4</td>
+                            <td>GitHub CLIの期限付きトークン</td>
+                            <td>
+                                <a
+                                    href="https://blog.github.com/changelog/2026-12-16-github-cli-expiring-tokens-by-default-for-new-logins-ga/"
+                                    rel="noopener"
+                                    >https://blog.github.com/changelog/2026-12-16-github-cli-expiring-tokens-by-default-for-new-logins-ga/</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S7">S7</td>
+                            <td>Git公式：gitsecurityboundary</td>
+                            <td>
+                                <a
+                                    href="https://git-scm.com/docs/gitsecurityboundary"
+                                    rel="noopener"
+                                    >https://git-scm.com/docs/gitsecurityboundary</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S9">S9</td>
+                            <td>秘密検査とPush protectionの提供範囲</td>
+                            <td>
+                                <a
+                                    href="https://blog.github.com/changelog/2026-12-22-secret-scanning-adds-a-detector-for-confluent/"
+                                    rel="noopener"
+                                    >https://blog.github.com/changelog/2026-12-22-secret-scanning-adds-a-detector-for-confluent/</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S10">S10</td>
+                            <td>機密データの削除手順</td>
+                            <td>
+                                <a
+                                    href="https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository"
+                                    rel="noopener"
+                                    >https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S11">S11</td>
+                            <td>コミット署名の検証</td>
+                            <td>
+                                <a
+                                    href="https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification"
+                                    rel="noopener"
+                                    >https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S12">S12</td>
+                            <td>署名形式と検証状態</td>
+                            <td>
+                                <a href="https://docs.github.com/articles/about-gpg" rel="noopener"
+                                    >https://docs.github.com/articles/about-gpg</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S14">S14</td>
+                            <td>gh secureのリポジトリ</td>
+                            <td>
+                                <a
+                                    href="https://github.com/GitHubSecurityLab/gh-secure"
+                                    rel="noopener"
+                                    >https://github.com/GitHubSecurityLab/gh-secure</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S16">S16</td>
+                            <td>GitHub Actions安全利用リファレンス</td>
+                            <td>
+                                <a
+                                    href="https://docs.github.com/en/actions/reference/security/secure-use"
+                                    rel="noopener"
+                                    >https://docs.github.com/en/actions/reference/security/secure-use</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S17">S17</td>
+                            <td>actions/checkout v7の安全な既定値</td>
+                            <td>
+                                <a
+                                    href="https://github.blog/changelog/2026-06-18-safer-pull_request_target-defaults-for-GitHub-actions-checkout/"
+                                    rel="noopener"
+                                    >https://github.blog/changelog/2026-06-18-safer-pull_request_target-defaults-for-GitHub-actions-checkout/</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S18">S18</td>
+                            <td>pull_request_targetの既定ブロック</td>
+                            <td>
+                                <a
+                                    href="https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2"
+                                    rel="noopener"
+                                    >https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S21">S21</td>
+                            <td>ロックファイル一般提供</td>
+                            <td>
+                                <a
+                                    href="https://github.blog/changelog/2026-10-28-github-actions-workflow-lockfiles-are-generally-available/"
+                                    rel="noopener"
+                                    >https://github.blog/changelog/2026-10-28-github-actions-workflow-lockfiles-are-generally-available/</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S22">S22</td>
+                            <td>ロックファイル公開プレビュー時の説明</td>
+                            <td>
+                                <a
+                                    href="https://github.blog/changelog/2026-10-14-github-actions-workflow-lockfiles-in-public-preview/"
+                                    rel="noopener"
+                                    >https://github.blog/changelog/2026-10-14-github-actions-workflow-lockfiles-in-public-preview/</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S23">S23</td>
+                            <td>ロックファイルの解説</td>
+                            <td>
+                                <a
+                                    href="https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles"
+                                    rel="noopener"
+                                    >https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S28">S28</td>
+                            <td>Dependabotの既定クールダウン告知</td>
+                            <td>
+                                <a
+                                    href="https://github.com/dependabot/dependabot-core/discussions/15582"
+                                    rel="noopener"
+                                    >https://github.com/dependabot/dependabot-core/discussions/15582</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S30">S30</td>
+                            <td>npmの公開方式に関する告知</td>
+                            <td>
+                                <a
+                                    href="https://github.com/orgs/community/discussions/215216"
+                                    rel="noopener"
+                                    >https://github.com/orgs/community/discussions/215216</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S35">S35</td>
+                            <td>Vercelのセキュリティ設定</td>
+                            <td>
+                                <a
+                                    href="https://vercel.com/docs/project-configuration/security-settings"
+                                    rel="noopener"
+                                    >https://vercel.com/docs/project-configuration/security-settings</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S36">S36</td>
+                            <td>ルールセットで使える規則</td>
+                            <td>
+                                <a
+                                    href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets"
+                                    rel="noopener"
+                                    >https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S37">S37</td>
+                            <td>GitHub Actionsのリポジトリ設定</td>
+                            <td>
+                                <a
+                                    href="https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository"
+                                    rel="noopener"
+                                    >https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S38">S38</td>
+                            <td>Andrew Nesbitt：12月30日の週次まとめ</td>
+                            <td>
+                                <a
+                                    href="https://nesbitt.io/2026/12/30/this-week-in-source-control.html"
+                                    rel="noopener"
+                                    >https://nesbitt.io/2026/12/30/this-week-in-source-control.html</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S39">S39</td>
+                            <td>git-credential-oauthのセキュリティ勧告</td>
+                            <td>
+                                <a
+                                    href="https://github.com/hickford/git-credential-oauth/security/advisories/GHSA-vcv3-8jrf-g6v3"
+                                    rel="noopener"
+                                    >https://github.com/hickford/git-credential-oauth/security/advisories/GHSA-vcv3-8jrf-g6v3</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S40">S40</td>
+                            <td>GitHub CLI：<code>gh auth logout</code>（2027年1月1日閲覧）</td>
+                            <td>
+                                <a
+                                    href="https://cli.github.com/manual/gh_auth_logout"
+                                    rel="noopener"
+                                    >https://cli.github.com/manual/gh_auth_logout</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S41">S41</td>
+                            <td>GitHub CLI 2.106.0の変更点（2027年1月1日閲覧）</td>
+                            <td>
+                                <a
+                                    href="https://github.com/cli/cli/releases/tag/v2.106.0"
+                                    rel="noopener"
+                                    >https://github.com/cli/cli/releases/tag/v2.106.0</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S42">S42</td>
+                            <td>許可したOAuthアプリの確認と取り消し（2027年1月1日閲覧）</td>
+                            <td>
+                                <a
+                                    href="https://docs.github.com/en/apps/oauth-apps/using-oauth-apps/reviewing-your-authorized-applications-oauth"
+                                    rel="noopener"
+                                    >https://docs.github.com/en/apps/oauth-apps/using-oauth-apps/reviewing-your-authorized-applications-oauth</a
+                                >
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <h3>調査機関・報道・事例報告</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>番号</th>
+                            <th>内容</th>
+                            <th>URL</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td id="S5">S5</td>
+                            <td>Git 2.56.1の脆弱性修正</td>
+                            <td>
+                                <a
+                                    href="https://vinish.dev/git-2-56-1-security-release-six-vulnerabilities"
+                                    rel="noopener"
+                                    >https://vinish.dev/git-2-56-1-security-release-six-vulnerabilities</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S13">S13</td>
+                            <td>gh secureの発表を伝える記事</td>
+                            <td>
+                                <a
+                                    href="https://www.helpnetsecurity.com/2026/12/09/gh-secure-github-repository-security/"
+                                    rel="noopener"
+                                    >https://www.helpnetsecurity.com/2026/12/09/gh-secure-github-repository-security/</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S19">S19</td>
+                            <td>CSA：マージされないPRによるCI実行</td>
+                            <td>
+                                <a
+                                    href="https://labs.cloudsecurityalliance.org/research/csa-research-note-unmerged-pull-request-ci-execution-gemini/"
+                                    rel="noopener"
+                                    >https://labs.cloudsecurityalliance.org/research/csa-research-note-unmerged-pull-request-ci-execution-gemini/</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S20">S20</td>
+                            <td>StepSecurity：2026年12月の攻撃分析</td>
+                            <td>
+                                <a
+                                    href="https://www.stepsecurity.io/blog/massimotest2028-pull-request-ci-attack"
+                                    rel="noopener"
+                                    >https://www.stepsecurity.io/blog/massimotest2028-pull-request-ci-attack</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S24">S24</td>
+                            <td>DevelopersIO：ロックファイル運用の実地検証</td>
+                            <td>
+                                <a
+                                    href="https://dev.classmethod.jp/en/articles/github-actions-lockfile-ga-operations/"
+                                    rel="noopener"
+                                    >https://dev.classmethod.jp/en/articles/github-actions-lockfile-ga-operations/</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S25">S25</td>
+                            <td>GitHub新機能の週次まとめ（非公式）</td>
+                            <td>
+                                <a
+                                    href="https://github.com/meetmercedes/github-news/issues/7"
+                                    rel="noopener"
+                                    >https://github.com/meetmercedes/github-news/issues/7</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S29">S29</td>
+                            <td>Databricks：悪意あるnpmパッケージ約5,400件の分析</td>
+                            <td>
+                                <a
+                                    href="https://www.databricks.com/blog/what-5400-malicious-npm-packages-reveal-about-software-supply-chain-risk-2026"
+                                    rel="noopener"
+                                    >https://www.databricks.com/blog/what-5400-malicious-npm-packages-reveal-about-software-supply-chain-risk-2026</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S31">S31</td>
+                            <td>Sophos：GitHub社内リポジトリ侵害</td>
+                            <td>
+                                <a
+                                    href="https://sophos.com/blog/github-internal-repositories-breached"
+                                    rel="noopener"
+                                    >https://sophos.com/blog/github-internal-repositories-breached</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S32">S32</td>
+                            <td>The Next Web：同事例の報道</td>
+                            <td>
+                                <a
+                                    href="https://thenextweb.com/news/github-confirms-hackers-stole-thousands-of-internal-code-repositories-after-employee-installed-a-poisoned-vs-code-extension"
+                                    rel="noopener"
+                                    >https://thenextweb.com/news/github-confirms-hackers-stole-thousands-of-internal-code-repositories-after-employee-installed-a-poisoned-vs-code-extension</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S33">S33</td>
+                            <td>npm供給網攻撃の解説：TanStack</td>
+                            <td>
+                                <a
+                                    href="https://ansaribilal.com/blog/npm-supply-chain-trusted-publishing-2026/"
+                                    rel="noopener"
+                                    >https://ansaribilal.com/blog/npm-supply-chain-trusted-publishing-2026/</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td id="S34">S34</td>
+                            <td>Redis公式：セキュリティ事故の報告</td>
+                            <td>
+                                <a
+                                    href="https://redis.io/blog/security-incident-redis-development-systems-122026/"
+                                    rel="noopener"
+                                    >https://redis.io/blog/security-incident-redis-development-systems-122026/</a
+                                >
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <h3>さらに学ぶための資料</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>内容</th>
+                            <th>URL</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>GitHub Security Lab：pwn requestの防ぎ方</td>
+                            <td>
+                                <a
+                                    href="https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/"
+                                    rel="noopener"
+                                    >https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>GitHub公式：pull_request_targetの安全な使い方</td>
+                            <td>
+                                <a
+                                    href="https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target"
+                                    rel="noopener"
+                                    >https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>SafeDep：2026年12月の攻撃分析</td>
+                            <td>
+                                <a
+                                    href="https://safedep.io/blog/fork-pull-request-secret-theft-gemini-cli-supabase"
+                                    rel="noopener"
+                                    >https://safedep.io/blog/fork-pull-request-secret-theft-gemini-cli-supabase</a
+                                >
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </main>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/mermaid@11.12.0/dist/mermaid.min.js"></script>
+        <script>
+            window.DIAGRAMS = [
+                'flowchart TD\n    A["開発者のアカウント"] --> B["開発端末の鍵とトークン"]\n    B --> C["ローカルリポジトリ"]\n    C --> D{"秘密情報が混ざっていないか"}\n    D -->|"混ざっている"| E["コミットを止めて修正"]\n    E --> C\n    D -->|"問題なし"| F["GitHubへプッシュ"]\n    F --> G["ブランチ保護とレビュー"]\n    G --> H["GitHub Actionsで検査とビルド"]\n    H --> I["リリースと配布"]\n',
+                'flowchart TD\n    A["ファイルを編集"] --> B["gitignoreで対象外を指定"]\n    B --> C["git diff --staged で目視確認"]\n    C --> D{"コミット前フックの検査"}\n    D -->|"検出"| E["秘密を削除して環境変数へ移す"]\n    E --> C\n    D -->|"通過"| F["コミット"]\n    F --> G{"GitHubのPush Protection"}\n    G -->|"ブロック"| I["秘密を含むコミットを作り直す"]\n    I -->|"再プッシュ"| G\n    G -->|"通過"| H["リモートに反映"]\n',
+                'flowchart TD\n    A["漏えいに気づく"] --> B{"失効できる秘密か"}\n    B -->|"はい"| C["すぐに失効して再発行"]\n    B -->|"いいえ"| D["個人情報などは履歴の削除を検討"]\n    C --> E["利用ログで悪用の有無を確認"]\n    E --> F["再発防止の設定を追加"]\n    D --> G["git-filter-repoで書き換え"]\n    G --> H["強制プッシュと関係者への連絡"]\n    H --> I["GitHubサポートへキャッシュ削除を依頼"]\n    I --> F\n',
+                'flowchart TD\n    A["外部からPRが届く"] --> B{"PRのコードを実行するか"}\n    B -->|"実行しない"| C["ラベル付けなどの信頼済み処理だけ行う"]\n    B -->|"実行する"| D{"そのジョブに秘密や書き込み権限があるか"}\n    D -->|"ない"| E["pull_requestで実行"]\n    D -->|"ある"| F["設計を変えて分離する"]\n    F --> G["どうしても必要なら環境の承認を必須にする"]\n    G --> H["承認対象のコミットを読んでから許可"]\n',
+            ];
+        </script>
+        <script>
+            if (window.hljs) hljs.highlightAll();
+            const B = document.body,
+                L = [...document.querySelectorAll('nav a')],
+                t = (o) => {
+                    B.classList.toggle('open', o);
+                    mb.setAttribute('aria-expanded', String(o));
+                };
+            // 開いたら目次の中へ、リンクを選ばずに閉じたらボタンへフォーカスを移す
+            const openMenu = () => {
+                t(true);
+                (L.find((a) => a.classList.contains('on')) || L[0]).focus();
+            };
+            const dismissMenu = () => {
+                if (!B.classList.contains('open')) return;
+                t(false);
+                mb.focus();
+            };
+            mb.onclick = () => (B.classList.contains('open') ? dismissMenu() : openMenu());
+            bk.onclick = dismissMenu;
+            addEventListener('keydown', (e) => e.key === 'Escape' && dismissMenu());
+            L.forEach((a) => (a.onclick = () => t(false)));
+            const io = new IntersectionObserver(
+                (es) =>
+                    es.forEach((e) => {
+                        if (e.isIntersecting)
+                            // a.hash は日本語をパーセント符号化して返し、id と一致しないため、書いたままの href と比べる
+                            L.forEach((a) =>
+                                a.classList.toggle(
+                                    'on',
+                                    a.getAttribute('href') === '#' + e.target.id,
+                                ),
+                            );
+                    }),
+                { rootMargin: '0px 0px -80% 0px' },
+            );
+            document.querySelectorAll('h2').forEach((h) => io.observe(h));
+            // 図を描けないときは、理由と図の元の文を表示する
+            const showSource = (el, src, msg) => {
+                const box = document.createElement('div'),
+                    p = document.createElement('p'),
+                    pre = document.createElement('pre');
+                p.textContent = msg;
+                pre.textContent = src;
+                box.append(p, pre);
+                el.replaceChildren(box);
+            };
+            (async () => {
+                if (!window.mermaid) {
+                    window.DIAGRAMS.forEach((src, i) =>
+                        showSource(
+                            document.getElementById('d' + i),
+                            src,
+                            '図の部品を読み込めませんでした。接続を確認して再読み込みしてください。',
+                        ),
+                    );
+                    return;
+                }
+                mermaid.initialize({
+                    startOnLoad: false,
+                    theme: 'base',
+                    flowchart: { useMaxWidth: false },
+                    themeVariables: {
+                        fontSize: '16px',
+                        primaryColor: '#eaf0ff',
+                        primaryTextColor: '#16213a',
+                        primaryBorderColor: '#2f55d4',
+                        lineColor: '#5b6884',
+                        secondaryColor: '#f1ecff',
+                        tertiaryColor: '#ffffff',
+                        textColor: '#16213a',
+                        edgeLabelBackground: '#ffffff',
+                    },
+                });
+                await document.fonts.ready;
+                for (const [i, src] of window.DIAGRAMS.entries()) {
+                    const el = document.getElementById('d' + i);
+                    try {
+                        el.innerHTML = (await mermaid.render('m' + i, src)).svg;
+                        const v = el.firstElementChild;
+                        v.removeAttribute('height');
+                        v.setAttribute('width', v.viewBox.baseVal.width);
+                        v.style.maxWidth = '100%';
+                    } catch (e) {
+                        console.error('mermaid render failed', i, e);
+                        // 失敗時に mermaid が body へ残す一時要素を取り除く
+                        document.getElementById('dm' + i)?.remove();
+                        showSource(el, src, '図を描画できませんでした。');
+                    }
+                }
+            })();
+        </script>
+    </body>
+</html>

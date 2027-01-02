@@ -274,8 +274,31 @@ Dockerでは `-p 11434:11434` と書くとすべての入口に公開され、uf
 # 28.0.0以上であることを確認する。クライアントではなく、サーバー（Engine）側の版を見る
 docker version --format '{{.Server.Version}}'
 
-# 良い例：ホスト自身からだけ接続できる（Docker 28.0.0以降）
-docker run -d -p 127.0.0.1:11434:11434 -v ollama:/root/.ollama ollama/ollama
+# Ollamaを使うコンテナだけを参加させる、専用のネットワークを作る。作れなかったときは、&& により起動へ進まない
+# 良い例：ホストへの公開を127.0.0.1に限定し（Docker 28.0.0以降）、専用のネットワークにつなぐ
+docker network create llm-net &&
+docker run -d --network llm-net --name ollama -p 127.0.0.1:11434:11434 -v ollama:/root/.ollama ollama/ollama
+```
+
+`llm-net` がすでにあると、`docker network create` が失敗し、Ollamaは起動しません。そのネットワークには別のコンテナが参加している場合があるため、使い回す前に、参加しているコンテナを確認します。
+
+```bash
+docker network inspect llm-net              # Containers の欄に、接続中のコンテナが並ぶ
+docker ps -a --filter network=llm-net       # 停止中のコンテナも確かめる。起動すると、また参加するため
+```
+
+すべてが信頼できるコンテナだと確かめられた場合だけ、上の `docker run` の行を実行します。知らないコンテナがあれば使い回さず、別の名前でネットワークを作り、この節のコマンドの `llm-net` をすべてその名前に置き換えてください。
+
+`127.0.0.1` の指定が制限するのは、ホスト側の入口だけです。同じDockerネットワークにいる別のコンテナは、この指定に関係なく、コンテナのIPアドレスで認証のないAPIに接続できます。`--network` を付けずに起動したコンテナはすべて既定のネットワークに入るため、Ollamaは専用のネットワークに分け、信頼できるコンテナだけを参加させてください。分けられたことは、次のように確かめます。
+
+```bash
+ollama_ip="$(docker inspect ollama --format '{{(index .NetworkSettings.Networks "llm-net").IPAddress}}')"
+
+# 専用のネットワークからは接続でき、版が表示される
+docker run --rm --network llm-net busybox wget -qO- -T 5 "http://$ollama_ip:11434/api/version"
+
+# 既定のネットワークからは接続できず、時間切れなどのエラーになる。版が表示されたら、分けられていない
+docker run --rm busybox wget -qO- -T 5 "http://$ollama_ip:11434/api/version"
 ```
 
 📖 このセクションで登場した用語
@@ -592,7 +615,7 @@ flowchart LR
 - 「ブラウザ」：同じPCからだけ接続します
 - 「Open WebUI」：利用者向けの画面です。内部と外側の両方のネットワークに参加します
 - 「Ollama」：内部ネットワークだけに参加し、インターネットへ出られません
-- 「取得用の一時コンテナ」：モデルを入れるときだけ起動し、終わったら削除します
+- 「取得用の一時コンテナ」：モデルを入れるときや消すときだけ起動し、終わったら削除します
 
 ```yaml
 # compose.yaml
@@ -602,9 +625,15 @@ services:
     image: ollama/ollama:${OLLAMA_VERSION:?確認済みの版を指定してください}
     environment:
       - OLLAMA_NO_CLOUD=1
+      # 使われていないモデルデータとキャッシュの自動削除を止める。読み取り専用の場所では削除に失敗し、起動できない場合がある
+      # 起動時の掃除がすべて止まるわけではない。分割モデル用の一時フォルダ（.ollama-split-*）の削除は、この設定でも行われる（下の復旧手順）
+      - OLLAMA_NOPRUNE=1
     volumes:
-      - models:/root/.ollama
-    read_only: true            # 本体側の書き換えを防ぐ
+      # :ro で読み取り専用にする。書き込めるのは、取得・削除用の ollama-fetch だけ
+      # :ro で使えるのは、1つのファイルにまとまった GGUF だけ。分割されたモデルは読み込めない（下の注意点）
+      # 起動に必要な鍵ファイルも ollama-fetch がここに作るため、初回は必ず ollama-fetch を先に起動する（下の手順）
+      - models:/root/.ollama:ro
+    read_only: true            # 本体側の書き換えを防ぐ。ボリュームには効かないため、上の :ro も必要
     tmpfs:
       - /tmp                   # 一時ファイルだけはメモリ上に許可する
     cap_drop: [ALL]            # Linuxの特権を全部外す
@@ -641,7 +670,7 @@ services:
       - no-new-privileges:true
     networks: [backend, frontend]
 
-  ollama-fetch:                # モデル取得の時だけ使う
+  ollama-fetch:                # モデルの取得・削除の時だけ使う
     profiles: [fetch]
     image: ollama/ollama:${OLLAMA_VERSION:?確認済みの版を指定してください}
     volumes:
@@ -781,13 +810,64 @@ SH
 
 4で「鍵の準備と古いコンテナの停止が完了しました」と表示されない場合、鍵の準備または古いコンテナの停止に失敗しています（古いコンテナが動いたままになっている場合があります）。古いコンテナが停止する前にデータのコピーや移行へ進まず、移行を中止して、鍵の場所、実行中の鍵との一致、鍵ファイルの権限を変更できるか、および古いコンテナが停止しているかを確認してください。
 
-次に、2の表示に合わせて `compose.yaml` を直します。まず、先頭の場所が `$data_dir` と同じ行を見ます。その行がない場合は、SQLiteファイルの保全より先に、ここで既存の `DATA_DIR` の中身（鍵と会話データ）を `./webui-data` へ取り出してください（先に `./webui-data` を作ってしまうと、この `docker cp` がスキップされて鍵と会話データがコピーされません）。
+次に、2の表示に合わせて `compose.yaml` を直します。まず、先頭の場所が `$data_dir` と同じ行を見ます。その行がない場合は、SQLiteファイルの保全より先に、ここで、表の下のコマンドを使って、既存の `DATA_DIR` の中身（鍵と会話データ）を `./webui-private/webui-data` へ取り出してください（先に `webui-data` を作ってしまうと、`docker cp` がスキップされて鍵と会話データがコピーされません）。
 
 | `$data_dir` と同じ場所の行 | `compose.yaml` の直し方 |
 |---|---|
 | 種類が `volume` | 末尾の `webui: {}` を `webui: {external: true, name: 表示されたボリューム名}` に替える |
 | 種類が `bind` | `webui:/app/backend/data` を `表示されたホスト側の場所:/app/backend/data` に替える |
-| 行がない | データはコンテナの中だけにあり、コンテナを消すと失われる。`./webui-data/` には鍵（`.webui_secret_key`）と会話データが入るため、Gitリポジトリ内で作業する場合はコピーする前に `printf '\n/webui-data/\n' >> .gitignore` でGitの対象から外すか、リポジトリ外のフォルダへ取り出す（後述の5で行うGCS認証ファイルの `.gitignore` 追加は `./webui-data/` を保護しない）。そのうえで `[ ! -e ./webui-data ] && docker cp "open-webui:$data_dir/." ./webui-data` で中身だけを新しいフォルダに取り出し（`./webui-data` がすでにあると何も起きないので、別の名前に変えてからやり直す）、`webui:/app/backend/data` を `./webui-data:/app/backend/data`（リポジトリ外へ取り出した場合はその場所）に替える（新しいサービスでは `/app/backend/data` にマウントする） |
+| 行がない | データはコンテナの中だけにあり、コンテナを消すと失われる。下のコマンドで取り出してから、`webui:/app/backend/data` を `./webui-private/webui-data:/app/backend/data`（リポジトリ外へ取り出した場合はその場所）に替える（新しいサービスでは `/app/backend/data` にマウントする） |
+
+「行がない」場合は、データを取り出します。その前に、取り出し先を本人だけが使えることを確かめる関数を、同じターミナルで定義します（後述の認証ファイルの取り出しでも使います）。
+
+```bash
+# $1 の場所を、本人（所有者）だけが使えることを確かめる。$2 は、ls で表示されるはずの権限
+# 所有者が別の利用者なら、権限が700や600でもその利用者が読めるため、先に所有者を調べる
+# 権限が700や600でも、ACL（利用者ごとに追加された権限）が別に効いている場合があるため、あれば中身まで調べる
+is_private() {
+  [ -O "$1" ] || { echo "中止：$1 の所有者が、このコマンドを実行している本人であることを確認できません" >&2; return 1; }
+  case "$(ls -ld "$1")" in
+    "$2"@*)
+      # macOS では、ACL があっても @ と表示されることがある。macOS の ACL は700でも効くため、1行でもあれば認めない
+      acl="$(ls -lde "$1")" && [ -z "$(printf '%s\n' "$acl" | sed 1d)" ]
+      ;;
+    "$2"+*)
+      # Linux の ACL は、追加された権限が実際には効いていない（有効な権限が ---）ときだけ認める
+      # getfacl がない、または調べられない種類の ACL（macOS の ACL を含む）なら認めない
+      getfacl -cpe "$1" 2>/dev/null | awk -F: '
+        /^default:|^mask:/ { acl = 1; next }
+        /^user::/ { owner = 1; next }
+        /^(user|group|other):/ { perm = ($4 != "") ? $4 : $3; if (perm !~ /^---/) bad = 1 }
+        END { exit !(acl && owner && !bad) }'
+      ;;
+    "$2"[[:space:].]*) ;;
+    *) false ;;
+  esac || { echo "中止：$1 を本人だけが使えることを確認できません（期待する権限：$2。ACL がある場合は、その設定も確認してください）" >&2; false; }
+}
+```
+
+次のコマンドで取り出します。Linux で `ls -ld` の権限の末尾に `+` が付くフォルダでは、確認に `getfacl`（Ubuntu や Debian では `acl` パッケージ）を使います。
+
+```bash
+# 鍵（.webui_secret_key）と会話データが入るため、コピーする前にGitの対象から外す。後述の5で行う .gitignore への追加は、このフォルダを保護しない
+# リポジトリ外へ取り出す場合は、この行を飛ばし、以降の ./webui-private をその場所に替える
+printf '\n/webui-private/\n' >> .gitignore
+
+# 本人だけが入れる親フォルダ（権限700）を先に作り、その中へ中身だけを取り出す
+# docker cp はコンテナ内の権限をそのまま写すため、直接取り出すと、同じPCのほかの利用者が会話データを読める場合がある
+# webui-data がすでにある場合や、親フォルダの所有者が本人でない場合は、権限を変えずに止まる。webui-data があるときは、別の名前に変えてからやり直す
+(umask 077 && mkdir -p ./webui-private) &&
+  [ -d ./webui-private ] && [ ! -L ./webui-private ] &&
+  { [ -O ./webui-private ] && [ -x ./webui-private ] || { echo "中止：./webui-private の所有者が本人でないか、中を確認できません" >&2; false; }; } &&
+  { [ ! -e ./webui-private/webui-data ] && [ ! -L ./webui-private/webui-data ] || { echo "中止：./webui-private/webui-data がすでにあります" >&2; false; }; } &&
+  chmod 700 ./webui-private &&
+  is_private ./webui-private 'drwx------' &&
+  docker cp "open-webui:${data_dir:?先にDATA_DIRを取得してください}/." ./webui-private/webui-data &&
+  ls -ld ./webui-private ./webui-private/webui-data/.webui_secret_key &&
+  echo "会話データを取り出しました"
+```
+
+「会話データを取り出しました」と表示され、`./webui-private` が `drwx------`（700）であることを確認してから、次へ進んでください。Linux で末尾に `+` が付いていても、完了の表示が出ていれば、ほかの利用者の権限が実際には効かないことを確認済みなので、問題ありません。
 
 2で `$data_dir` の中の場所（例：`$data_dir/uploads`）も表示された場合は、その部分だけが別の場所に保存されています。引き継がないと、会話は表示されても、以前の添付ファイルなどを開けない場合があります。表示された行ごとに、次のとおりマウントを足します。`uploads` の部分は、表示された場所に合わせて替えます。
 
@@ -806,32 +886,33 @@ SH
 1. 表示された変数ごとに、`compose.yaml` の `webui` へ `- DATABASE_URL=${DATABASE_URL:?元のコンテナと同じ値を渡してください}` と同じ形の行を足します。`_ENCRYPTION_KEY` で終わる変数は、行を足す代わりに、用意してある行の `#` を外します。`compose.yaml` に値は書きません
 2. 元のコンテナの設定（`docker run` のコマンドや以前の `compose.yaml` など）にある値を、ホスト側の環境変数（または `.gitignore` で除外した `.env`）に、変えずに入れます。そこにない変数は、コンテナ内の `/app/.env` にあります。このファイルは新しいコンテナに引き継がれないため、古いコンテナを消す前に値を写します
 3. データベース、S3互換ストレージ、ベクトルデータベースが別のコンテナで動いている場合は、`webui` をそのコンテナと同じネットワークにも参加させます
-4. `DATABASE_URL` の値が `sqlite:` で始まる場合は、外部のデータベースではなく、コンテナ内のファイルを指します。古いコンテナを止め（4の停止後）、上の手順で既存の `DATA_DIR` の中身を `./webui-data` などへ取り出したあとで、実際のSQLiteファイルが `DATA_DIR` の外や古いコンテナの書き込みレイヤーにある場合も含め、現在の場所から新しいサービスで `/app/backend/data` にマウントするデータディレクトリ（`./webui-data` など）へSQLiteファイルを保全します。SQLite が WAL モードのときはコミット済みの会話が同名の `-wal` ファイルに残っている場合があるため、**データベース本体と同名の `-wal` ファイル（例：`webui.db` と `webui.db-wal`）をあわせて移行するか、SQLite のバックアップ API（`sqlite3` コマンドの `.backup` や Python の `sqlite3.Connection.backup()`）で整合性のある単一コピーを作成してください**。そのうえで、新しいコンテナでの場所（`/app/backend/data` の下）に合わせて `DATABASE_URL` のパスを直します
+4. `DATABASE_URL` の値が `sqlite:` で始まる場合は、外部のデータベースではなく、コンテナ内のファイルを指します。古いコンテナを止め（4の停止後）、上の手順で既存の `DATA_DIR` の中身を `./webui-private/webui-data` などへ取り出したあとで、実際のSQLiteファイルが `DATA_DIR` の外や古いコンテナの書き込みレイヤーにある場合も含め、現在の場所から新しいサービスで `/app/backend/data` にマウントするデータディレクトリ（`./webui-private/webui-data` など）へSQLiteファイルを保全します。SQLite が WAL モードのときはコミット済みの会話が同名の `-wal` ファイルに残っている場合があるため、**データベース本体と同名の `-wal` ファイル（例：`webui.db` と `webui.db-wal`）をあわせて移行するか、SQLite のバックアップ API（`sqlite3` コマンドの `.backup` や Python の `sqlite3.Connection.backup()`）で整合性のある単一コピーを作成してください**。そのうえで、新しいコンテナでの場所（`/app/backend/data` の下）に合わせて `DATABASE_URL` のパスを直します
 5. `GOOGLE_APPLICATION_CREDENTIALS` が表示された場合、その値はGoogle Cloudの認証ファイル（JSON）の場所です。変数を渡すだけでは、ファイルは引き継がれません。3で表示された場所が `DATA_DIR` の外なら、**古いコンテナを消す前に**次のコマンドで取り出し、`webui` の `volumes` に `- ./secrets/gcs-credentials.json:表示された場所:ro` を足して、同じ場所へ読み取り専用でマウントします。`DATA_DIR` の中なら会話データと一緒に引き継がれるので、取り出しは不要です。ただし、元の `DATA_DIR` が `/app/backend/data` 以外なら、変数の値を新しい場所に直します
 
    ```bash
    # 認証ファイルは秘密なので、先にGitの対象から外し、本人だけが入れる専用フォルダ（権限700）へ取り出す
    # 同じ名前のファイルがすでにあれば、上書きせずに止まる
+   # is_private は、上の「行がない」場合の手順で定義した関数。まだなら、先に同じターミナルで定義する
    printf '\n/secrets/\n' >> .gitignore
    (umask 077 && mkdir -p ./secrets) &&
      [ -d ./secrets ] && [ ! -L ./secrets ] &&
      chmod 700 ./secrets &&
-     case "$(ls -ld ./secrets)" in drwx------[[:space:].@]*) ;; *) echo "中止：./secrets の権限が700ではありません" >&2; false ;; esac &&
+     is_private ./secrets 'drwx------' &&
      [ ! -e ./secrets/gcs-credentials.json ] &&
      docker cp -L "open-webui:${gcs_file:?先に3で認証ファイルの場所を調べてください}" ./secrets/gcs-credentials.json &&
      chmod 600 ./secrets/gcs-credentials.json &&
      [ -s ./secrets/gcs-credentials.json ] &&
-     case "$(ls -ld ./secrets/gcs-credentials.json)" in -rw-------[[:space:].@]*) ;; *) echo "中止：認証ファイルの権限が600ではありません" >&2; false ;; esac &&
+     is_private ./secrets/gcs-credentials.json '-rw-------' &&
      ls -ld ./secrets ./secrets/gcs-credentials.json &&
      echo "認証ファイルを取り出しました"
    ```
 
-   「認証ファイルを取り出しました」と表示され、`./secrets` が `drwx------`（700）、`./secrets/gcs-credentials.json` が `-rw-------`（600）であることを確認してから、マウントと起動へ進んでください。表示されない場合や権限が異なる場合は、起動に進まないでください。ファイルがないまま起動すると、同じ名前の空のフォルダが作られ、添付ファイルの保存先に接続できません
+   「認証ファイルを取り出しました」と表示され、`./secrets` が `drwx------`（700）、`./secrets/gcs-credentials.json` が `-rw-------`（600）であることを確認してから、マウントと起動へ進んでください。Linux で末尾に `+` が付いていても、完了の表示が出ていれば、ほかの利用者の権限が実際には効かないことを確認済みなので、問題ありません。表示されない場合や権限が異なる場合は、起動に進まないでください。ファイルがないまま起動すると、同じ名前の空のフォルダが作られ、添付ファイルの保存先に接続できません
 6. `MILVUS_SERVER_PEM_PATH`、`ELASTICSEARCH_CA_CERTS`、`ORACLE_WALLET_DIR` のように、値がコンテナ内のファイルやフォルダの場所を指す変数も、変数を渡すだけではファイルが引き継がれません。場所が `DATA_DIR` の外なら、5と同じように、**古いコンテナを消す前に**Gitの対象から外したうえで取り出し、同じ場所へ読み取り専用でマウントします（変数の値のパスは変えません）。場所が `DATA_DIR` の中なら会話データと一緒に引き継がれるため取り出しは不要ですが、元の `DATA_DIR` が `/app/backend/data` 以外だった場合は、5の `GOOGLE_APPLICATION_CREDENTIALS` と同様に、変数の値を `/app/backend/data` 配下の対応するパスへ書き換えます
 
 `docker cp` や SQLite の移行を行った場合は、新しいコンテナを起動する**前に**（同じCompose構成から起動すると、古いコンテナは自動で作り直されて元のデータや `-wal` ファイルが失われるため）、次を確認します。
 
-- `./webui-data` の**直下**に `.webui_secret_key` と、`DATABASE_URL` で指定したSQLiteのファイル名（`DATABASE_URL` が未設定なら `webui.db`。外部のデータベースを使っている場合を除く）があること（1つ下のフォルダに入っていると、新しいコンテナは空のデータで起動します）
+- `./webui-private/webui-data` の**直下**に `.webui_secret_key` と、`DATABASE_URL` で指定したSQLiteのファイル名（`DATABASE_URL` が未設定なら `webui.db`。外部のデータベースを使っている場合を除く）があること（1つ下のフォルダに入っていると、新しいコンテナは空のデータで起動します）
 - 移行後のデータに WAL の内容（コミット済みの全会話）が含まれていること。ファイル単位で移行した場合は、移行元にあった同名の `-wal` ファイルもデータベース本体と同じ場所へ移されていることを確認し、バックアップ API で作成したコピーや移行後のデータベースは SQLite で開いて直近のコミット済み会話や件数が反映されていることを確認してください
 
 古いコンテナが別に残る場合は、新しいコンテナで会話とログインを確認してから削除してください。外部のデータベースを使っている場合は、以前のアカウントでログインでき、以前の会話が表示されれば、同じデータベースにつながっています。最初の管理者を作る画面が出た場合は、別の空のデータベースにつながっているので、アカウントを作らずに止め、接続設定を見直します。
@@ -862,6 +943,29 @@ docker compose --profile fetch up -d ollama-fetch &&
   docker compose up -d ollama webui
 ```
 
+`:ro` の `ollama` が起動せず、ログに `.ollama-split-` を削除できないというエラーが出る場合は、以前に書き込みできる状態で分割モデルを使ったときの一時フォルダが残っています。次の手順で消します。中身はモデル本体への別名（ハードリンク）なので、消してもモデル本体は残ります。
+
+```bash
+# 1. 推論用を止められたときだけ、書き込みできる ollama-fetch を起動する。起動時に、1時間以上前の一時フォルダは自動で削除される
+docker compose stop ollama &&
+  docker compose --profile fetch up -d ollama-fetch
+
+# 2. 応答できるようになってから、残りを確認する
+docker compose exec ollama-fetch ollama list
+docker compose exec ollama-fetch find /root/.ollama/models/blobs -maxdepth 1 -name '.ollama-split-*'
+
+# 3. 残った一時フォルダを削除し、すべて成功したときだけ、読み取り専用の推論用を起動する。残っていなければ、何も削除されない
+#    推論用をもう一度止め、ollama-fetch もOllamaなので先に消す。このボリュームを使うOllamaが1つも動いていない状態にしてから、Ollamaを起動せずに削除する
+if docker compose stop ollama &&
+  docker compose rm -sf ollama-fetch &&
+  docker compose run --rm --no-deps --entrypoint find ollama-fetch \
+    /root/.ollama/models/blobs -maxdepth 1 -type d -name '.ollama-split-*' -exec rm -r {} +; then
+  docker compose up -d ollama
+else
+  echo "中止：ollama の停止、ollama-fetch の削除、一時フォルダの削除のいずれかに失敗したため、復旧は完了していません。コンテナがまだ動いている可能性があるため、docker compose ps -a で確認してください" >&2
+fi
+```
+
 今のデータを引き継いだ場合は、最初の起動後に、Ollamaの接続先を直します。接続先は会話と同じデータの中に保存されていて、`OLLAMA_BASE_URL` を変えただけでは置き換わらないためです。前の接続先のままだと、モデルが表示されなかったり、隔離していない以前のOllamaにつながり続けたりします。
 
 1. 管理者でログインし、Settings > Connections（管理者用の項目）を開きます
@@ -870,6 +974,8 @@ docker compose --profile fetch up -d ollama-fetch &&
 
 注意点は次のとおりです。
 
+- 推論用の `ollama` はモデルの保存領域に書き込めないため、Open WebUIの画面からモデルを取得・削除しようとすると失敗します。追加は、上と同じ手順で行います。削除するときは、上のコマンドの `ollama pull <model>` を `ollama rm <model>` に置き換えて実行します。どちらの場合も、途中で失敗すると、書き込みができて外にも出られる `ollama-fetch` が残るため、`docker compose rm -sf ollama-fetch` を実行して必ず消します
+- 読み取り専用（`:ro`）で動かせるのは、1つのファイルにまとまったGGUFだけです。`-00001-of-00003.gguf` のように分かれたモデルは、Ollamaが読み込みのたびに保存領域の中へ一時フォルダを作るため、`:ro` では読み込みに失敗します。はじめから1つのファイルで配られているものを選ぶか、llama.cppの `llama-gguf-split --merge` で結合してから登録してください。どうしても分割のまま使う場合だけ、例外として `:ro` を外します。その間は、**推論用のコンテナもモデルのファイルを書き換えられる**ため、侵害されるとモデルを改ざんされるおそれがあります
 - GPUを使う場合はデバイスの割り当てが必要で、`cap_drop` などの調整が必要になることがあります
 - Open WebUIは外側のネットワークにも参加するため、外への通信を完全には止めていません。厳格に止めるには、ホストのファイアウォールも使います
 - `/var/run/docker.sock` やホームディレクトリをコンテナに渡さないでください
@@ -945,9 +1051,17 @@ def decide(tool: str, path: str, saw_untrusted: bool) -> str:
         return "deny"
     # resolve() で ../ やシンボリックリンクを解決してから判定する
     try:
-        target = (WORKSPACE / path).resolve()
+        requested = WORKSPACE / path
+        target = requested.resolve()
+        # Python 3.13以降の resolve() は、リンクが循環していても例外を出さない。strict=True で解決し直して見つける
+        # loop/../ok のように途中で循環を通る指定は、解決後の target には循環が残らないため、元の指定も調べる
+        for candidate in (requested, target):
+            try:
+                candidate.resolve(strict=True)
+            except FileNotFoundError:
+                pass  # これから作るファイルは、まだ存在しなくてよい
     except (OSError, RuntimeError, TypeError, ValueError):
-        # NULL文字、文字列でない値、リンクの循環（Python 3.12以前）など。場所を確かめられないものは拒否する
+        # NULL文字、文字列でない値、リンクの循環など。場所を確かめられないものは拒否する
         return "deny"
     if not target.is_relative_to(WORKSPACE):
         return "deny"
@@ -966,6 +1080,8 @@ def decide(tool: str, path: str, saw_untrusted: bool) -> str:
 | `read_file` | `../../etc/passwd` | はい | `deny` | 作業場所の外へ出る |
 | `read_file` | `/etc/passwd` | いいえ | `deny` | 絶対パスで外を指す |
 | `read_file` | `a\0b`（`\0` はNULL文字） | いいえ | `deny` | パスを解決できない |
+| `read_file` | `loop`（自分自身を指すリンク） | いいえ | `deny` | リンクが循環し、パスを解決できない |
+| `read_file` | `loop/../ok`（`ok` は作業場所内のファイル） | いいえ | `deny` | 行き先は作業場所の中でも、途中で循環するリンクを通る |
 | `write_file` | `summary.md` | はい | `ask` | 人の確認が必要 |
 
 これは考え方を示す最小例です。判定後にファイルが差し替わる攻撃もあるため、OSレベルの隔離（STEP 5）と併用します。
@@ -1197,9 +1313,9 @@ flowchart TD
 | 項目 | 状態 |
 |---|---|
 | GGUF点検スクリプト | 小さな試験用ファイルで動作確認済み。実在の大型モデルでは未確認 |
-| 権限判定コード | 表の6ケースで動作確認済み |
+| 権限判定コード | 表の8ケースで動作確認済み（Python 3.9、3.12、3.13、3.14） |
 | Mermaid図 | 全9点の描画を確認済み |
-| Docker Compose構成 | YAML構文のみ確認済み。実機での起動、既存データの引き継ぎ、GPU利用は未検証 |
+| Docker Compose構成 | YAML構文のみ確認済み。モデルの保存領域を読み取り専用にした起動と推論は、macOS版のOllama 0.40.26で確認済み。コンテナとしての実機での起動、STEP 2-3のネットワークの分離、既存データの引き継ぎ、GPU利用は未検証 |
 | Nginx設定 | 構文確認と模擬バックエンドで、キーなしは401、許可パスは200、pullとcreateは404、後ろへAuthorizationヘッダーが渡らないことを確認済み。実際のOllamaとは未接続 |
 | CVE情報 | 一部は集約サイトや解説記事に基づく。対応前にベンダー情報を確認すること |
 

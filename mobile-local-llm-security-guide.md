@@ -247,7 +247,9 @@ flowchart TD
     V -->|"いいえ"| NG
     V -->|"はい"| H{"サイズとハッシュは一致するか"}
     H -->|"いいえ"| NG
-    H -->|"はい"| MV["正式な場所へ一括で移動"]
+    H -->|"はい"| V2{"記録を読み直しても、版は後退していないか"}
+    V2 -->|"いいえ"| NG
+    V2 -->|"はい"| MV["モデルを置き、最後に記録を一括で置き換える"]
     MV --> LOAD["推論エンジンで読み込む"]
 ```
 
@@ -256,7 +258,8 @@ flowchart TD
 - 「一時ファイル」：検証前のファイルを本番の場所に置かないためです
 - 「マニフェスト」：モデルID、版、サイズ、ハッシュを書いた小さな一覧です
 - 「モデルID」：正しく署名された、別の用途のモデルに差し替えられることを防ぎます
-- 「一括で移動」：書きかけのファイルが使われることを防ぎます
+- 「記録を読み直しても」：確認している間に、同時に走った別の導入が版を進めた場合に、古い版で上書きすることを防ぎます
+- 「最後に記録を一括で置き換える」：書きかけのファイルが使われたり、モデルと版の記録が食い違ったりすることを防ぎます
 
 ### 3-3. 配信側で署名する
 
@@ -280,15 +283,23 @@ openssl dgst -sha256 -sign model_signing.key -out manifest.sig manifest.json
 署名確認を解析より先に行う理由は、未検証のデータをできるだけプログラムに解釈させないためです。
 
 ```kotlin
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.Signature
 import java.security.SignatureException
 import java.security.spec.X509EncodedKeySpec
+import java.util.Properties
+import java.util.concurrent.ConcurrentHashMap
 
 data class ModelManifest(
     val modelId: String,
@@ -329,44 +340,228 @@ fun sha256Hex(file: File): String {
     return digest.digest().joinToString("") { "%02x".format(it) }
 }
 
+// 導入済みモデルの記録。版とファイル名を1つのファイルに書き、片方だけが新しくなる状態を作らない。
+// fileName が null なら、版だけを引き継ぎ、モデル本体がない状態。入れ直すまで、モデルを読み込んではいけない。
+data class InstalledModel(val version: Long, val fileName: String?)
+
+private const val RECORD_NAME = "installed.properties"
+
+// 版の確認から記録の更新までを、アプリ内で1件ずつ行うためのロック。
+private val installLock = Any()
+
+// 以前の形式の記録を確認し終えた modelDir。起動のたびに空から始まる。
+private val migrationDone = ConcurrentHashMap.newKeySet<File>()
+
+// 記録を読むだけの内部用。置き換えた直後の、まだ確定していない記録を返すことがあるため、読み込むモデルを決めるときは readInstalled を使う。
+// 記録がなければ未導入（null）。記録があるのに読めない場合は、例外にして導入を止める。
+// 「未導入」とみなすと、古い版への差し戻しを許してしまうため。
+private fun readRecord(modelDir: File): InstalledModel? {
+    val record = File(modelDir, RECORD_NAME)
+    if (!record.exists()) {
+        // 以前の形式の記録が残っているかもしれない間は、「未導入」と言い切れない。migrateInstalled が終わるまで導入も削除も止める。
+        if (modelDir.absoluteFile !in migrationDone) throw IOException("previous install record not checked")
+        return null
+    }
+    val props = Properties()
+    try {
+        record.inputStream().use { props.load(it) }
+    } catch (e: IllegalArgumentException) {
+        // 壊れた \uXXXX があると IOException にならない。呼び出し側で「読めない記録」として扱えるように変換する。
+        throw IOException("broken install record", e)
+    }
+    val version = props.getProperty("version")?.toLongOrNull()
+    val fileName = props.getProperty("fileName")
+    if (version == null || fileName == null) throw IOException("broken install record")
+    // 空の値は、writeInstalled が「モデル本体がない」と記録したもの。項目そのものがない場合は、上で壊れた記録として扱う。
+    return InstalledModel(version, fileName.ifBlank { null })
+}
+
+// ファイルの移動や置き換えは、フォルダ側の情報も書き出すまで、電源断で元に戻ることがある。
+private fun syncDirectory(dir: File) {
+    try {
+        val fd = Os.open(dir.path, OsConstants.O_RDONLY, 0)
+        try {
+            Os.fsync(fd)
+        } finally {
+            Os.close(fd)
+        }
+    } catch (e: ErrnoException) {
+        // ErrnoException は IOException ではないため、呼び出し側で同じ失敗として扱えるように変換する。
+        throw IOException("directory sync failed", e)
+    }
+}
+
+// モデルの置き場所を用意する。親フォルダ（filesDir など）は、すでにあるものを使うこと。
+// syncDirectory(modelDir) が確定させるのは中身だけで、modelDir 自体が残るかどうかは親フォルダの側で決まる。
+// 前回、作った直後に電源が切れた可能性もあるため、すでにある場合も親を書き出す。
+private fun ensureModelDir(modelDir: File) {
+    val parent = modelDir.absoluteFile.parentFile ?: throw IOException("model directory has no parent")
+    if (!modelDir.isDirectory && !modelDir.mkdir()) throw IOException("cannot create model directory")
+    syncDirectory(parent)
+}
+
+private fun writeInstalled(modelDir: File, installed: InstalledModel) {
+    val temp = File(modelDir, "$RECORD_NAME.tmp")
+    FileOutputStream(temp).use { out ->
+        Properties().apply {
+            setProperty("version", installed.version.toString())
+            setProperty("fileName", installed.fileName.orEmpty())
+        }.store(out, null)
+        out.fd.sync() // 電源が切れても中身が欠けないよう、置き換える前に書き出す
+    }
+    Files.move(temp.toPath(), File(modelDir, RECORD_NAME).toPath(), StandardCopyOption.ATOMIC_MOVE)
+    syncDirectory(modelDir) // 置き換えた記録を確定させてから、成功とする
+}
+
+// この形式の記録を使う前のアプリが、別の場所に保存していた版と、そのモデルの置き場所。
+data class PreviousInstall(val version: Long, val model: File)
+
+// 新しい記録が確定した後で、以前の置き場所のモデルを消す。前回、消す前に終了した場合も、次の起動で片付く。
+// 新しい記録が指すモデルが手元にないときや、以前の置き場所と同じファイルを指しているときは、消さない。
+private fun removePreviousModel(modelDir: File, model: File) {
+    if (!model.exists()) return
+    val current = readRecord(modelDir)?.fileName?.let { File(modelDir, it) } ?: return
+    if (current.exists() && !Files.isSameFile(current.toPath(), model.toPath())) model.delete()
+}
+
+// 以前の形式の記録を、installed.properties へ引き継ぐ。起動のたびに、readInstalled、導入、古いモデルの削除より先に呼ぶこと。
+// previous を null にしてよいのは、以前の記録がないと確認できたときだけ。読めなかったときは、null を渡さずに例外にすること。
+fun migrateInstalled(modelDir: File, previous: PreviousInstall?) = synchronized(installLock) {
+    // 前回、記録を置き換えた直後に終了した場合は、まだ確定していないことがある。記録を読んだり、古いモデルを消したりする前に書き出す。
+    // 以前の形式の記録がない（previous が null の）ときも必要。初めての導入では、フォルダがまだないため、書き出すものがない。
+    if (modelDir.exists()) syncDirectory(modelDir)
+    if (previous != null && !File(modelDir, RECORD_NAME).exists()) {
+        ensureModelDir(modelDir)
+        // 名前を版だけで決めておくと、置いた直後に終了しても、次の起動で同じモデルを指す記録を書ける。
+        val migrated = File(modelDir, "model-${previous.version}-migrated.bin")
+        if (!migrated.exists() && previous.model.exists()) {
+            // 別のボリュームからは一括で移動できないため、modelDir の中へ写してから、名前を変えて置く。
+            // 途中で終了しても、書きかけのファイルが migrated の名前になることはなく、元のモデルも残る。
+            val temp = File(modelDir, "${migrated.name}.tmp")
+            try {
+                previous.model.inputStream().use { input ->
+                    FileOutputStream(temp).use { out ->
+                        input.copyTo(out, 1024 * 1024)
+                        out.fd.sync()
+                    }
+                }
+                Files.move(temp.toPath(), migrated.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            } finally {
+                temp.delete() // 失敗したときに、数GBの書きかけを残さない。成功時は移動済みなので、何も起きない
+            }
+        }
+        val hasModel = migrated.exists()
+        if (hasModel) {
+            // 記録より先に、モデル本体と、置いたことを確定させる。
+            // 前回、置いた直後に終了した場合は、書き出しが済んだか分からないため、今回写したかどうかにかかわらず行う。
+            FileChannel.open(migrated.toPath(), StandardOpenOption.WRITE).use { it.force(true) }
+            syncDirectory(modelDir)
+        }
+        // モデルが見つからなくても、版は必ず引き継ぐ。古い版への差し戻しを防ぐため。
+        // ただし、存在しないモデルを導入済みとは記録せず、入れ直しが必要な状態（null）にする。
+        writeInstalled(modelDir, InstalledModel(previous.version, if (hasModel) migrated.name else null))
+    }
+    if (previous != null) removePreviousModel(modelDir, previous.model)
+    migrationDone.add(modelDir.absoluteFile)
+}
+
+// 記録の更新に失敗したとき、置いたばかりのモデルを片付ける。
+// 同じ版の入れ直しや、記録を置き換えた後の失敗では、今の記録がこのモデルを指しているため、消してはいけない。
+// 記録を読めないときも、使用中かどうか判断できないため残す。
+private fun removeIfUnreferenced(modelDir: File, model: File) {
+    val referenced = try {
+        readRecord(modelDir)?.fileName == model.name
+    } catch (e: IOException) {
+        true
+    }
+    if (!referenced) model.delete()
+}
+
+// 推論エンジンに読み込ませるモデルを決めるための読み取り。導入と同じロックを取り、置き換えの途中の記録を読まないようにする。
+// 前の導入が、記録を置き換えた後の書き出しだけに失敗していることもあるため、記録を確定させてから返す。
+// 書き出せなければ例外になる。このときは、記録のモデルを読み込まないこと。
+fun readInstalled(modelDir: File): InstalledModel? = synchronized(installLock) {
+    // 初めての導入の前や、フォルダを作る前に導入が失敗したときは、書き出すものがない。
+    if (modelDir.exists()) syncDirectory(modelDir)
+    readRecord(modelDir)
+}
+
+// 脆弱性のあった古い版に戻される攻撃を防ぐ。
+private fun isRollback(modelDir: File, manifest: ModelManifest): Boolean {
+    val installed = readRecord(modelDir) ?: return false
+    return manifest.version < installed.version
+}
+
 // manifest は verifySignature が true になった後で解析したものを渡すこと。
+// modelDir はなければ作るが、その親フォルダは、すでにあるもの（filesDir など）にすること。
+// downloaded は modelDir と同じ内部ストレージに置く。別の場所からは一括で移動できないため（API 26以上）。
 fun installModel(
     downloaded: File,
-    target: File,
+    modelDir: File,
     manifest: ModelManifest,
     expectedModelId: String,
-    installedVersion: Long,
 ): Boolean {
-    val accepted = try {
-        // 正しく署名された別用途のモデルへの差し替えを防ぐ
-        manifest.modelId == expectedModelId &&
-        // 脆弱性のあった古い版に戻される攻撃を防ぐ
-        manifest.version >= installedVersion &&
-        // 安い確認を先に行い、不一致なら重いハッシュ計算を省く
-        downloaded.length() == manifest.sizeBytes &&
-        sha256Hex(downloaded) == manifest.sha256Hex.lowercase()
-    } catch (e: IOException) {
-        // 最後まで読めないファイルは検証できない。
-        // 例外のまま抜けると未検証のファイルが残るため、不一致と同じ扱いにする。
-        false
-    }
-
-    if (!accepted) {
-        downloaded.delete()
-        return false
-    }
-    // 同じ内部ストレージ内で一括置換し、中途半端な状態を作らない（API 26以上）
     try {
-        Files.move(downloaded.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
-    } catch (e: IOException) {
-        // 移動の失敗は、検証の不合格とは別の問題なので、例外のまま呼び出し元へ伝える。
-        // ただし、数GBの一時ファイルは残さない。
+        val accepted = try {
+            // 正しく署名された別用途のモデルへの差し替えを防ぐ
+            manifest.modelId == expectedModelId &&
+            // 安い確認を先に行い、不一致なら重いハッシュ計算を省く
+            !isRollback(modelDir, manifest) &&
+            downloaded.length() == manifest.sizeBytes &&
+            sha256Hex(downloaded) == manifest.sha256Hex.lowercase()
+        } catch (e: IOException) {
+            // 最後まで読めないファイルや記録は検証できないため、不一致と同じ扱いにする。
+            false
+        }
+        if (!accepted) return false
+
+        // 記録より先に、モデル本体を保存領域へ書き出しておく。これも時間がかかるため、ロックの外で行う。
+        FileChannel.open(downloaded.toPath(), StandardOpenOption.WRITE).use { it.force(true) }
+
+        // 版と内容ごとに別の名前にし、使用中のモデルを上書きしない。
+        val nextName = "model-${manifest.version}-${manifest.sha256Hex.lowercase()}.bin"
+        val next = InstalledModel(manifest.version, nextName)
+        return synchronized(installLock) {
+            // ハッシュを計算している間に、別の導入が版を進めた場合があるため、記録を読み直して確認する。
+            if (isRollback(modelDir, manifest)) {
+                false
+            } else {
+                ensureModelDir(modelDir)
+                // モデルを置いてから、最後に記録を置き換える。切り替わるのは、記録を置き換えた瞬間だけ。
+                // 途中で終了しても、記録は前のモデルを指したままなので、前のモデルを使い続けられる。
+                val placed = File(modelDir, nextName)
+                Files.move(downloaded.toPath(), placed.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                try {
+                    // 記録より先に、モデルを置いたことを確定させる。逆になると、電源断の後に、
+                    // 記録だけが新しくなり、指しているモデルが存在しない状態が起こり得る。
+                    syncDirectory(modelDir)
+                    writeInstalled(modelDir, next)
+                } catch (e: IOException) {
+                    removeIfUnreferenced(modelDir, placed)
+                    throw e
+                }
+                true
+            }
+        }
+    } finally {
+        // 不合格でも例外でも、数GBの一時ファイルは残さない。成功時は移動済みなので、何も起きない。
         downloaded.delete()
-        throw e
     }
-    return true
 }
 ```
+
+使うときの注意点は次のとおりです。
+
+- 起動のたびに、最初に `migrateInstalled` を呼びます。以前のアプリが版を別の場所（設定の保存領域など）に記録していた場合は、その版とモデルの場所を渡します。モデルは `modelDir` へ写し、新しい記録が確定してから元のファイルを消すため、一時的にモデル1つ分の空き容量が余分に必要です。数GBの書き込みになるので、メインスレッドでは呼ばないでください。呼び終わるまで、記録がない環境では `readInstalled` が例外になり、`installModel` は導入を拒否します。以前の記録を引き継がないと、更新直後のアプリは「未導入」と判断し、古い版を受け入れたり、使用中のモデルを消したりします。版5を以前の形式で記録した環境を用意し、引き継ぎの前も後も版4が拒否され、版5のモデルが残ることを確かめてください。版5の記録だけがあり、モデルのファイルがない環境でも、引き継ぎ後に `fileName` が `null` になり、版4は拒否され、版5は入れ直せることを確かめます
+- 推論エンジンには、`readInstalled` が返した `fileName` のモデルだけを読み込ませます。`readInstalled` は、導入や引き継ぎが終わるのを待ち、記録を確定させてから返します。待ち時間が長くなることがあるため、メインスレッドでは呼ばないでください。フォルダの中を探して、見つかったモデルを使わないでください。`fileName` が `null` のとき（引き継ぎのときにモデルが見つからなかった場合）や、指しているファイルが存在しないときは、読み込みません。記録は消さずに、同じ版か、それより新しい版を `installModel` で検証して入れ直し、`true` が返った後に `readInstalled` で読み直したモデルを使います
+- 古いモデルや、途中で終わった導入の残りは、次の起動時に、**`migrateInstalled` が成功した後に限り**、推論エンジンを読み込む前に削除します。例外になったときは、何も削除しないでください。記録がまだ確定しておらず、電源断で前の版に戻ることがあるため、先に古いモデルを消すと、記録が指すモデルを失います。**記録ファイル（`installed.properties`）と、それが指すモデルは必ず残してください。** 記録を消すと未導入とみなされ、古い版への差し戻しを防げなくなります
+- 削除は、`installLock` を取ってから行います。導入の途中で、記録を置き換える前のモデルを消さないためです。ダウンロード中のファイルは、同じ内部ストレージの、`modelDir` とは別のフォルダに置きます
+- 電源断からの復旧は、対応する端末の内部ストレージで確かめてください。テスト用の端末で、モデルを置いた直後、記録を置き換えた直後、`installModel` が `true` を返した直後に、それぞれ電源を強制的に切ります。アプリの強制終了では、書き出し漏れを再現できません。再起動後に期待する結果は、導入済みの版があるかどうかで違うため、両方で試します
+  - 導入済みの版がある場合：記録を読め、記録が指すモデルが存在してハッシュが一致すること。`true` を返す前に切ったなら、前の版と新しい版のどちらでもかまいません
+  - 初めて導入する場合：`true` を返す前に切ったなら、記録がなく、`readInstalled` が `null` を返すのも正常です。このときは未導入として扱い、残ったモデルは読み込まずに起動時に削除し、もう一度導入すると成功することを確認します。記録がある場合は、導入済みの場合と同じことを確認します
+  - どちらの場合も、`true` を返した後に切ったなら、記録が新しい版を指していること。記録があるのに読めない場合は不合格です
+- `installModel` が例外を投げても、記録がすでに新しい版へ置き換わっている場合があります（最後の書き出しだけが失敗した場合）。失敗した後に使うモデルは、必ず `readInstalled` で読み直して決めてください。記録を確定させてから返すため、読み込んだ後に、電源断で記録だけが前の版に戻るのを防げます。これも例外になったときは、記録されたモデルを読み込まないでください
+- このロックが効くのは、1つのプロセスの中だけです。`android:process` で別のプロセスからも導入する場合は、導入するプロセスを1つに決めるか、`FileLock` などを追加してください
 
 ### 3-5. iOSで検証する
 
@@ -387,7 +582,7 @@ func verifyManifest(_ manifest: Data, signatureDER: Data, publicKeyDER: Data) ->
 }
 ```
 
-署名確認後は、Android版（`installModel`）と同じ順で、まず署名済みマニフェストの `modelId` が期待するモデルIDと一致することを確認し、続けて版、サイズ、ハッシュを確認します。
+署名確認後は、Android版（`installModel`）と同じ順で、まず署名済みマニフェストの `modelId` が期待するモデルIDと一致することを確認し、続けて版、サイズ、ハッシュを確認します。導入を1件ずつ行い、直前に版の記録を読み直すことと、モデルを置いた後に版とファイル名の記録を一括で置き換えることも同じです。記録の形式を変えるときは、iOSでも、以前の記録を引き継ぎ終えるまで導入と削除を止めます。以前のモデルが見つからなければ、版だけを引き継ぎ、検証して入れ直すまで読み込みません。
 
 📖 このセクションで登場した用語
 
@@ -528,7 +723,7 @@ flowchart TD
     R -->|"外部への送信"| Tri{"危険な3条件がそろうか"}
     Tri -->|"はい"| Deny
     Tri -->|"いいえ"| Ask
-    Ask -->|"承認"| Lock{"実行直前もロック解除済みか"}
+    Ask -->|"承認"| Lock{"確認を始めてから画面が一度も変わらず、ロック解除済みか"}
     Lock -->|"はい"| Run
     Lock -->|"いいえ"| Deny
     Ask -->|"取消"| Deny
@@ -539,9 +734,9 @@ flowchart TD
 - 「許可リスト」：この画面で使ってよいツールの一覧です
 - 「危険な3条件」：非公開データと外部コンテンツが同じセッションにあり、外部送信する状態です
 - 「利用者に確認」：内容を見せて承認を求めます
-- 「実行直前もロック解除済みか」：確認画面の表示中や承認後に画面がロックされた場合、実行を中止（拒否）します
+- 「確認を始めてから画面が一度も変わらず、ロック解除済みか」：実行直前に端末がロックされている場合や、確認画面の表示中や承認後に利用者が別の画面へ移った場合（元の画面に戻った場合も含む）、実行を中止（拒否）します
 
-図では確認前のロック判定を省略していますが、次の `decide` 関数では確認画面を出す前にもロック中の変更と送信を拒否します。`Decision.Confirm` で利用者が承認したあとも、実行直前に端末がロック解除済みかを再確認し、ロックされていれば実行を中止してください。
+図では確認前のロック判定を省略していますが、次の `decide` 関数では確認画面を出す前にもロック中の変更と送信を拒否します。`Decision.Confirm` で利用者が承認したあとも、実行直前に `runIfStillAllowed` で、端末がロック解除済みかと、画面が一度も変わっていないことを再確認します。ロックされているか、途中で画面が変わっていたら、実行を中止してください。移った先の画面で同じツールが使える場合も、元の画面に戻った場合も、前の承認は引き継ぎません。画面名を比べるだけでは、別の画面へ移って戻ったことを見つけられないため、画面が変わるたびに増える番号も一緒に比べます。続けるには、今の画面で `decide` からやり直し、もう一度承認を得ます。
 
 この例は、3条件がそろう送信を拒否する厳しめの方針です。業務上必要な場合は、全内容を表示した確認に置き換える方法もあります。
 
@@ -574,13 +769,23 @@ private val rules = mapOf(
     "send_message" to ToolRule(Risk.EXTERNAL, mapOf("to" to singleAddress, "body" to notBlank)),
 )
 
+// 画面ごとに使えるツール。rules にあっても、ここに無ければその画面では使えない。
+private val screenTools = mapOf(
+    "notes" to setOf("search_notes", "delete_note"),
+    "summary" to setOf("search_notes"),
+    "compose" to setOf("search_notes", "send_message"),
+)
+
 fun decide(
+    screen: String,              // モデルの出力ではなく、アプリが今表示している画面を渡す
     tool: String,
     args: Map<String, String>,
     hasUntrustedData: Boolean,   // モデルの自己申告ではなくアプリが記録する
     hasPrivateData: Boolean,     // 同上。モデルに判定させると攻撃で書き換わる
     unlocked: Boolean,
 ): Decision {
+    // 知らない画面では、使えるツールが1つもないものとして扱う。
+    if (tool !in screenTools[screen].orEmpty()) return Decision.Deny("not allowed on this screen")
     val rule = rules[tool] ?: return Decision.Deny("unknown tool")
     // 想定外の引数は拒否する。黙って無視すると誤用に気付けないため。
     if (args.keys != rule.args.keys) return Decision.Deny("unexpected args")
@@ -601,9 +806,33 @@ fun decide(
     }
 }
 
-// 確認画面の表示中や承認後に端末がロックされる場合があるため、
-// Decision.Confirm の承認後も実行直前にロック解除状態を再確認する。
-fun runIfStillUnlocked(isUnlocked: () -> Boolean, action: () -> Unit): Boolean {
+// 画面名と、画面が変わるたびに増える番号の組。同じ画面に戻っても番号が違うため、途中の移動を見つけられる。
+data class ScreenVisit(val screen: String, val number: Long)
+
+class ScreenTracker(initialScreen: String) {
+    var current = ScreenVisit(initialScreen, 0)
+        private set
+
+    // 画面が変わるたびに、メインスレッドから必ず呼ぶ。確認画面を出すことは、画面の変更に数えない。
+    fun onScreenChanged(screen: String) {
+        current = ScreenVisit(screen, current.number + 1)
+    }
+}
+
+// 確認画面の表示中や承認後に、端末がロックされたり、別の画面へ移ったりする場合があるため、
+// Decision.Confirm の承認後も、実行直前に画面とロック解除状態を再確認する。メインスレッドから呼ぶ。
+// false なら実行していない。続けるには、decide からやり直して、もう一度承認を得る。
+fun runIfStillAllowed(
+    confirmedVisit: ScreenVisit,      // decide を呼ぶ前に取得した ScreenTracker.current。その screen を decide に渡す
+    tool: String,                     // decide に渡したツール
+    currentVisit: () -> ScreenVisit,  // 今の ScreenTracker.current
+    isUnlocked: () -> Boolean,
+    action: () -> Unit,
+): Boolean {
+    val visit = currentVisit()
+    // 移った先で同じツールが使えても、元の画面に戻っていても、承認したときとは状況が違うため、実行しない。
+    if (visit != confirmedVisit) return false
+    if (tool !in screenTools[visit.screen].orEmpty()) return false
     if (!isUnlocked()) return false
     action()
     return true
@@ -612,13 +841,15 @@ fun runIfStillUnlocked(isUnlocked: () -> Boolean, action: () -> Unit): Boolean {
 
 ### 6-3. 動作の確認例
 
-| 入力 | 外部データ | 個人データ | 結果 | 理由 |
-|---|---|---|---|---|
-| search_notes | あり | あり | Allow | 読み取りのみ |
-| delete_note | なし | あり | Confirm | 状態を変える |
-| send_message | あり | あり | Deny | 3条件がそろう |
-| send_message | なし | あり | Confirm | 外部へ送る |
-| format_disk | なし | なし | Deny | 一覧にない |
+| 画面 | 入力 | 外部データ | 個人データ | 結果 | 理由 |
+|---|---|---|---|---|---|
+| summary | search_notes | あり | あり | Allow | 読み取りのみ |
+| notes | delete_note | なし | あり | Confirm | 状態を変える |
+| summary | delete_note | なし | あり | Deny | この画面の一覧にない |
+| compose | send_message | あり | あり | Deny | 3条件がそろう |
+| compose | send_message | なし | あり | Confirm | 外部へ送る |
+| summary | send_message | なし | あり | Deny | この画面の一覧にない |
+| notes | format_disk | なし | なし | Deny | どの画面の一覧にもない |
 
 この表は、画面がロック解除済みで引数が正しい場合の結果です。`send_message` の `to` が空、`delete_note` の `noteId` が不正な形式、といった場合は、確認画面を出さずに Deny になります。
 
@@ -629,6 +860,8 @@ fun runIfStillUnlocked(isUnlocked: () -> Boolean, action: () -> Unit): Boolean {
 - 公式資料は、送金、削除、外部送信などの重要な操作を同意なしで自動実行してはならないとしています
 - ツールを包むデコレーターで確認画面を挟めます
 - ⚠️ **外部アシスタントがOS経由でAppFunctionを呼ぶと、アプリ内の確認ラッパーは通りません。** 自アプリ内だけで使う重要な機能は `ACCESS_LEVEL_SELF` に制限してください。既定値は、認定されたオンデバイスアシスタントにも公開される設定です
+- ⚠️ **Android 17.2より前の端末では、`ACCESS_LEVEL_SELF` を指定するだけでは足りません。** `isCompatEnforcementEnabled` が `false` だと、これらの端末では制限が確認されず、認定された外部の呼び出し元が関数を実行できます。`@AppFunctionAccessLevel(level = AppFunctionMetadata.ACCESS_LEVEL_SELF, isCompatEnforcementEnabled = true)` のように、必ず `true` を明示してください [G11]
+- `true` にした場合の確認はJetpackが行い、公式資料は「最善努力」の仕組みと説明しています [G11]。送金や削除など影響の大きい機能は、17.2以降の端末でだけ有効にするか、AppFunctionとして公開しないでください
 - Agent APIには最大ターン数（既定値10）があります
 - このAPIは開発者プレビュー段階のため、仕様変更に注意してください
 
@@ -900,6 +1133,7 @@ flowchart TD
 [A1]: https://developer.apple.com/videos/play/wwdc2026/347/
 [A2]: https://developer.apple.com/documentation/foundationmodels/improving-the-safety-of-generative-model-output
 [G5]: https://developers.google.com/ml-kit/genai
+[G11]: https://developer.android.com/reference/kotlin/androidx/appfunctions/AppFunctionAccessLevel
 [M1]: https://blog.google/security/taming-wild-west-of-ml-practical-mode/
 [M2]: https://openssf.org/category/guest-blog/page/6/
 [O1]: https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/
@@ -953,6 +1187,7 @@ flowchart TD
 | G8 | Google Play AI-Generated Content ポリシー | https://support.google.com/googleplay/android-developer/answer/13985936 |
 | G9 | 同ポリシーの解説 | https://support.google.com/googleplay/android-developer/answer/14094294 |
 | G10 | Firebase App Check | https://firebase.google.com/docs/app-check |
+| G11 | AppFunctionAccessLevel（2027年1月1日閲覧） | https://developer.android.com/reference/kotlin/androidx/appfunctions/AppFunctionAccessLevel |
 
 ### 研究・脆弱性情報
 

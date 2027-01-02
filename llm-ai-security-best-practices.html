@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LLM/AIセキュリティ 初学者向けステップバイステップ・ベストプラクティスガイド</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css" integrity="sha384-hs5SINUk7GPohxRis+rS7grpSWEbtOIJ3sRoseBKg3CDPIKpG55RfSenbvA6ALOt" crossorigin="anonymous">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" integrity="sha384-oaMLBGEzBOJx3UHwac0cVndtX5fxGQIfnAeFZ35RTgqPcYlbprH9o9PUV/F8Le07" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-light.min.css" integrity="sha384-w6Ujm1VWa9HYFqGc89oAPn/DWDi2gUamjNrq9DRvEYm2X3ClItg9Y9xs1ViVo5b5" crossorigin="anonymous">
 <style>
-:root{--bg:#07111e;--bg2:#0d1b30;--bg3:#12233f;--bg4:#18305a;--tx:#f3f5fa;--tx2:#c6d0e3;--tx3:#93a1bd;--b1:#1e2f4d;--b2:#2d456e;--b3:#3e5c8f;--ac:#7c9eff;--warn:#e8b45a;--ok:#5fc7b8;--ng:#f08a7a;--sans:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+:root{color-scheme:light;--bg:#f5f7fb;--bg2:#ffffff;--bg3:#eef2fa;--bg4:#dfe8fb;--tx:#16213a;--tx2:#3b4863;--tx3:#5b6884;--b1:#e1e7f2;--b2:#cfd8e8;--b3:#a9b9d8;--ac:#2f55d4;--warn:#a8650a;--ok:#0f7b6c;--ng:#c0392b;--sh:0 1px 2px rgba(22,33,58,.06),0 4px 14px rgba(22,33,58,.05);--sans:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:20px}
 body{margin:0;background:var(--bg);color:var(--tx);font:400 1rem/1.8 var(--sans);-webkit-font-smoothing:antialiased}
 #pg{position:fixed;top:0;left:0;height:3px;width:0;background:var(--ac);z-index:50}
-.sidebar{position:fixed;top:0;left:0;bottom:0;width:300px;background:var(--bg2);border-right:1px solid var(--b1);padding:24px 14px;overflow-y:auto;z-index:30;transition:transform .25s}
+.sidebar{box-shadow:1px 0 12px rgba(22,33,58,.04);position:fixed;top:0;left:0;bottom:0;width:300px;background:var(--bg2);border-right:1px solid var(--b1);padding:24px 14px;overflow-y:auto;z-index:30;transition:transform .25s}
 .brand{display:flex;gap:12px;align-items:center;margin:0 6px 20px;padding-bottom:16px;border-bottom:1px solid var(--b1)}
 .brand i{width:40px;height:40px;border-radius:12px;background:var(--bg4);border:1px solid var(--b3);color:var(--ac);display:flex;align-items:center;justify-content:center;font-size:1.4rem}
 .brand b{font-weight:500;line-height:1.4}
@@ -24,17 +24,17 @@ body{margin:0;background:var(--bg);color:var(--tx);font:400 1rem/1.8 var(--sans)
 .sidebar nav a.on{background:var(--bg3);border-left-color:var(--ac);color:var(--ac);font-weight:500}
 .layout{display:block}
 main{margin-left:300px;padding:40px 56px 120px}
-.hero{background:var(--bg2);border:1px solid var(--b2);border-left:5px solid var(--ac);border-radius:12px;padding:28px 32px;margin-bottom:16px}
+.hero{background:linear-gradient(135deg,#fff 0%,#eef3ff 100%);box-shadow:var(--sh);border:1px solid var(--b2);border-left:5px solid var(--ac);border-radius:12px;padding:28px 32px;margin-bottom:16px}
 .hero h1{font-size:1.75rem;font-weight:500;line-height:1.4;margin:0 0 16px}
 .hero p{margin:6px 0;color:var(--tx2)}
-.hero p b{color:var(--ac);font-weight:500}
+.hero p b{color:var(--ac);font-weight:600}
 section{margin-top:56px}
 h2{font-size:1.4rem;font-weight:500;margin:0 0 20px;padding:0 0 10px;border-bottom:2px solid var(--b2);line-height:1.5}
 h3{font-size:1.125rem;font-weight:500;margin:36px 0 12px;color:var(--ac);line-height:1.5}
 h4{font-size:1rem;font-weight:500;margin:24px 0 8px;color:var(--tx)}
-.step{display:inline-block;background:var(--ac);color:#07111e;font-weight:500;font-size:1rem;border-radius:8px;padding:0 12px;margin-right:10px}
+.step{display:inline-block;background:var(--ac);color:#fff;font-weight:500;font-size:1rem;border-radius:8px;padding:0 12px;margin-right:10px}
 p{margin:12px 0}
-strong{font-weight:500;color:#fff}
+strong{font-weight:600;color:var(--tx)}
 ul,ol{margin:12px 0;padding:0;list-style:none}
 ul li{position:relative;padding-left:22px;margin:6px 0}
 ul li::before{content:"";position:absolute;left:6px;top:.8em;width:6px;height:6px;border-radius:50%;background:var(--ac)}
@@ -42,17 +42,17 @@ ol{counter-reset:o}
 ol li{counter-increment:o;position:relative;padding-left:38px;margin:8px 0}
 ol li::before{content:counter(o);position:absolute;left:0;top:2px;width:26px;height:26px;border-radius:50%;background:var(--bg3);border:1px solid var(--ac);color:var(--ac);display:flex;align-items:center;justify-content:center;font-size:1rem;line-height:1}
 code{font-family:var(--mono);font-size:1rem;background:var(--bg3);border:1px solid var(--b1);padding:1px 6px;border-radius:4px}
-.tw{overflow-x:auto;margin:16px 0;border:1px solid var(--b2);border-radius:12px;background:var(--bg2)}
+.tw{box-shadow:var(--sh);overflow-x:auto;margin:16px 0;border:1px solid var(--b2);border-radius:12px;background:var(--bg2)}
 table{border-collapse:collapse;width:100%}
 th,td{padding:10px 14px;text-align:left;vertical-align:top;border-bottom:1px solid var(--b1);font-size:1rem}
 th{background:var(--bg3);font-weight:500;color:var(--tx);white-space:nowrap}
 tr:last-child td{border-bottom:0}
-tbody tr:hover td{background:rgba(124,158,255,.06)}
-.callout{border:1px solid var(--b2);border-left:5px solid var(--ac);background:var(--bg2);border-radius:12px;padding:6px 20px;margin:20px 0}
+tbody tr:hover td{background:rgba(47,85,212,.05)}
+.callout{box-shadow:var(--sh);border:1px solid var(--b2);border-left:5px solid var(--ac);background:var(--bg2);border-radius:12px;padding:6px 20px;margin:20px 0}
 .callout.warn{border-left-color:var(--warn)}
 .callout.new{border-left-color:var(--ok)}
 .dg{display:flex;justify-content:safe center;margin:20px 0;padding:20px;background:var(--bg2);border:1px solid var(--b1);border-radius:12px;overflow-x:auto}
-.cb{margin:20px 0;border:1px solid var(--b2);border-radius:12px;background:#0a1626;overflow:hidden}
+.cb{margin:20px 0;border:1px solid var(--b2);border-radius:12px;background:#fafbfe;overflow:hidden}
 .cbh{display:flex;justify-content:space-between;align-items:center;padding:6px 14px;background:var(--bg3);border-bottom:1px solid var(--b2);color:var(--tx3);font-family:var(--mono)}
 .cp{font:400 1rem var(--sans);background:transparent;color:var(--ac);border:1px solid var(--b3);border-radius:8px;padding:2px 12px;cursor:pointer}
 .cp:hover{background:var(--bg4)}
@@ -60,13 +60,18 @@ pre{margin:0;padding:16px 18px;overflow-x:auto}
 pre code{background:transparent;border:0;padding:0;font-size:1rem;line-height:1.65}
 pre code.hljs{background:transparent;padding:0}
 pre code .hljs-comment,pre code .hljs-quote{color:var(--tx3)}
+pre code .hljs-string{color:#2f7a2e}
+pre code .hljs-built_in,pre code .hljs-title.class_{color:#8f5f00}
+pre code .hljs-title.function_,pre code .hljs-meta{color:var(--ac)}
+pre code .hljs-literal{color:#01699a}
+pre code .hljs-subst{color:#b93a30}
 .chk{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:10px;margin:16px 0;counter-reset:c}
 .chk label{counter-increment:c;display:flex;gap:12px;align-items:flex-start;background:var(--bg2);border:1px solid var(--b2);border-radius:12px;padding:12px 14px;cursor:pointer;transition:border-color .15s}
 .chk label::before{content:counter(c);flex:none;width:26px;height:26px;border-radius:50%;background:var(--bg3);border:1px solid var(--ac);color:var(--ac);display:flex;align-items:center;justify-content:center;line-height:1}
-.chk input{flex:none;width:20px;height:20px;margin-top:3px;accent-color:#5fc7b8}
+.chk input{flex:none;width:20px;height:20px;margin-top:3px;accent-color:#0f7b6c}
 .chk span{flex:1}
 .chk em{flex:none;font-style:normal;color:var(--tx3);border:1px solid var(--b2);border-radius:8px;padding:0 8px}
-.chk label:has(input:checked){border-color:var(--ok);background:rgba(95,199,184,.08)}
+.chk label:has(input:checked){border-color:var(--ok);background:rgba(15,123,108,.07)}
 .chk label:has(input:checked) span{color:var(--tx3);text-decoration:line-through}
 .src{counter-reset:s}
 #s12 .src,#s12{counter-reset:s}
@@ -82,7 +87,7 @@ em{color:var(--tx2)}
 main{margin-left:0;padding:28px 18px 120px}
 .hero{padding:20px}
 #menu{display:flex;position:fixed;right:18px;bottom:18px;z-index:60;width:54px;height:54px;border-radius:50%;border:1px solid var(--ac);background:var(--bg4);color:var(--ac);font-size:1.5rem;align-items:center;justify-content:center;cursor:pointer}
-#bd.open{display:block;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:25}
+#bd.open{display:block;position:fixed;inset:0;background:rgba(22,33,58,.35);z-index:25}
 .chk{grid-template-columns:1fr}
 }
 </style>
@@ -597,7 +602,9 @@ main{margin-left:0;padding:28px 18px 120px}
 SYSTEM_PROMPT = &quot;削除操作はユーザーの許可なく実行しないでください。&quot;
 
 # 良い例：承認を「コード」で強制する（LLMの出力に関わらず必ず通る関門）
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 
 @dataclass
 class ToolPolicy:
@@ -612,23 +619,40 @@ POLICIES = {
     &quot;delete_record&quot;:ToolPolicy(&quot;delete_record&quot;,False, True,  {&quot;admin&quot;}),
 }
 
+@dataclass(frozen=True)
+class ToolCallSnapshot:
+    name: str
+    args: Mapping[str, object]
+
+def freeze_value(value):
+    # 入れ子の辞書やリストも、元の値から切り離した書き換えられない値に変える
+    if isinstance(value, Mapping):
+        return MappingProxyType({freeze_value(k): freeze_value(v) for k, v in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(freeze_value(v) for v in value)
+    if type(value) in {str, int, float, bool, type(None)}:
+        return value
+    raise TypeError(f&quot;unsupported arg type: {type(value).__name__}&quot;)  # 固定できない型は拒否
+
 def execute_tool(call, user, approve_fn):
-    policy = POLICIES.get(call.name)
+    # 検証の前に、ツール名と引数を固定する。以降は call を使わず、検証・承認・実行のすべてで同じ snapshot を使う
+    snapshot = ToolCallSnapshot(name=call.name, args=freeze_value(call.args))
+    policy = POLICIES.get(snapshot.name)
     if policy is None:                       # 未登録ツールは拒否（deny by default）
         raise PermissionError(&quot;unknown tool&quot;)
     if user.role not in policy.allowed_roles:  # 呼び出しユーザーの権限で判定
         raise PermissionError(&quot;role not allowed&quot;)
-    validate_arguments(call)                 # 引数のスキーマ・範囲検証（Step 5参照）
-    if policy.needs_approval and not approve_fn(call):  # 人間が「実際の操作内容」を見て承認
+    validate_arguments(snapshot)             # 引数のスキーマ・範囲検証（Step 5参照）
+    if policy.needs_approval and not approve_fn(snapshot):  # 人間が「実際の操作内容」を見て承認
         raise PermissionError(&quot;approval denied&quot;)
     # 承認待ちの間に降格・削除やリソース権限剥奪が起きていないか、実行直前に再確認する
     current_user = get_current_user(user.id)
     if current_user is None or current_user.role not in policy.allowed_roles:
         raise PermissionError(&quot;role not allowed&quot;)
-    authorize_resource(current_user, call)   # 対象リソースへの現在権限も再確認
-    return run_in_sandbox(call)              # 隔離環境で実行
+    authorize_resource(current_user, snapshot)  # 対象リソースへの現在権限も再確認
+    return run_in_sandbox(snapshot)          # 承認された内容のまま、隔離環境で実行
 </code></pre></div>
-<p>承認には時間がかかるため、その間に権限が取り消されることがあります。承認されても実行されないことを、次のテストで確かめます。</p>
+<p>承認には時間がかかるため、その間に権限が取り消されたり、呼び出しの内容が書き換えられたりすることがあります。権限が取り消されたら承認されても実行されないこと、内容が書き換えられても承認した内容のまま実行されることを、次のテストで確かめます。</p>
 <div class="cb"><div class="cbh"><span>python</span><button class="cp">コピー</button></div><pre><code class="language-python"># test_tools.py：上の「良い例」を tools.py に保存し、python -m unittest test_tools で実行する
 import unittest
 from types import SimpleNamespace
@@ -679,6 +703,29 @@ class ExecuteToolTest(unittest.TestCase):
             with self.assertRaisesRegex(PermissionError, &quot;resource access denied&quot;):
                 tools.execute_tool(call, requester, approve)
         sandbox.assert_not_called()              # 承認後の再確認で止まり、実行されていない
+
+    def test_runs_approved_content_when_call_is_changed_while_approval_is_pending(self):
+        requester = SimpleNamespace(id=&quot;u1&quot;, role=&quot;admin&quot;)
+        call = SimpleNamespace(name=&quot;delete_record&quot;, args={&quot;id&quot;: 1, &quot;options&quot;: {&quot;tables&quot;: [&quot;logs&quot;]}})
+        validate, authorize, sandbox, approved = Mock(), Mock(), Mock(), []
+
+        def approve(snapshot):
+            approved.append(snapshot)            # 承認者が見た内容を控える
+            call.name = &quot;send_email&quot;             # 承認待ちの間に、元の call を書き換える
+            call.args[&quot;id&quot;] = 999
+            call.args[&quot;options&quot;][&quot;tables&quot;].append(&quot;users&quot;)  # 入れ子の値も書き換える
+            return True
+
+        with patch.multiple(tools, create=True, get_current_user=lambda _id: requester,
+                            validate_arguments=validate, authorize_resource=authorize,
+                            run_in_sandbox=sandbox):
+            tools.execute_tool(call, requester, approve)
+        executed = sandbox.call_args.args[0]
+        self.assertEqual(executed.name, &quot;delete_record&quot;)
+        self.assertEqual(executed.args, {&quot;id&quot;: 1, &quot;options&quot;: {&quot;tables&quot;: (&quot;logs&quot;,)}})
+        self.assertIs(executed, approved[0])     # 検証・承認・権限確認・実行は、すべて同じ snapshot
+        self.assertIs(executed, validate.call_args.args[0])
+        self.assertIs(executed, authorize.call_args.args[1])
 </code></pre></div>
 <p>承認の流れを図にすると次のとおりです。</p>
 <div class="dg" id="d-4"></div>
@@ -774,7 +821,7 @@ class ExecuteToolTest(unittest.TestCase):
 <tr>
 <td>ブラウザ（HTML/Markdown描画）</td>
 <td>XSS、<strong>画像URLを使ったデータ持ち出し</strong></td>
-<td>サニタイズ、CSP（Content Security Policy）で画像・リンク先をドメイン許可リスト化</td>
+<td>サニタイズ。画像の読み込み先は CSP（Content Security Policy）の <code>img-src</code> でドメイン許可リスト化。<strong>CSPは、利用者がクリックするリンクの行き先を制限しない</strong>ため、リンクは描画時にアプリ側でスキームとホストを検証し、許可外なら無効化</td>
 </tr>
 <tr>
 <td>データベース</td>
@@ -1385,7 +1432,7 @@ def sanitize_markdown_images(markdown: str) -&gt; str:
 <h3>9.2 権限・実行</h3>
 <div class="chk"><label><input type="checkbox"><span>ツールは用途ごとに絞り、汎用シェル・任意URL取得などを渡していない</span><em>Step 3</em></label><label><input type="checkbox"><span>資格情報はエージェント単位・短命・最小範囲で、ユーザー権限に連動する</span><em>Step 3</em></label><label><input type="checkbox"><span>不可逆・高額・外部送信の操作は、コードで強制された承認を通る</span><em>Step 3</em></label><label><input type="checkbox"><span>実行はサンドボックスで、外向き通信は deny-by-default</span><em>Step 3・5</em></label></div>
 <h3>9.3 入出力・データ</h3>
-<div class="chk"><label><input type="checkbox"><span>外部コンテンツ・ツール結果・RAG取得結果を「信頼できない入力」として扱っている</span><em>Step 4</em></label><label><input type="checkbox"><span>LLM出力を、HTML・SQL・シェル・API に検証なしで渡していない</span><em>Step 5</em></label><label><input type="checkbox"><span>画像・リンクの許可ドメインを自社管理のものに限定し、CSPを設定している</span><em>Step 5</em></label><label><input type="checkbox"><span>プロンプト・ツール定義・文脈に秘密（キー・パスワード等）を入れていない</span><em>Step 6</em></label><label><input type="checkbox"><span>RAG・ベクトルDBの検索時に、ユーザー権限でフィルタしている</span><em>Step 6・7</em></label><label><input type="checkbox"><span>長期記憶・RAGの取り込み元を管理し、監査・削除ができる</span><em>Step 7</em></label></div>
+<div class="chk"><label><input type="checkbox"><span>外部コンテンツ・ツール結果・RAG取得結果を「信頼できない入力」として扱っている</span><em>Step 4</em></label><label><input type="checkbox"><span>LLM出力を、HTML・SQL・シェル・API に検証なしで渡していない</span><em>Step 5</em></label><label><input type="checkbox"><span>画像・リンクの許可ドメインを自社管理のものに限定し、画像はCSP（img-src）、リンク先はアプリ側の検証で制限している</span><em>Step 5</em></label><label><input type="checkbox"><span>プロンプト・ツール定義・文脈に秘密（キー・パスワード等）を入れていない</span><em>Step 6</em></label><label><input type="checkbox"><span>RAG・ベクトルDBの検索時に、ユーザー権限でフィルタしている</span><em>Step 6・7</em></label><label><input type="checkbox"><span>長期記憶・RAGの取り込み元を管理し、監査・削除ができる</span><em>Step 7</em></label></div>
 <h3>9.4 サプライチェーン・コスト・運用</h3>
 <div class="chk"><label><input type="checkbox"><span>モデルは出所を確認し、safetensors を優先、pickle は信頼できない出所から読まない</span><em>Step 8</em></label><label><input type="checkbox"><span>AIが提案した依存パッケージを人間がレビューしている（スロップスクワッティング対策）</span><em>Step 8</em></label><label><input type="checkbox"><span>MCPサーバー／スキルのバージョンとツール説明を固定し、差分を確認している</span><em>Step 6・8</em></label><label><input type="checkbox"><span>レート制限・コスト上限・最大ステップ数を、サービス側で強制している</span><em>Step 9</em></label><label><input type="checkbox"><span>ツール呼び出し・外向き通信・コンテキストのログを、マスキング付きで保存している</span><em>Step 10</em></label><label><input type="checkbox"><span>適応型の手法を含むレッドチームを、変更のたびに実施している</span><em>Step 10</em></label><label><input type="checkbox"><span>キルスイッチと資格情報の失効手順を、事前に用意し訓練している</span><em>Step 10</em></label></div>
 
@@ -1655,7 +1702,7 @@ document.querySelectorAll('.cp').forEach(function(b){b.onclick=function(){var t=
 if(window.hljs){document.querySelectorAll('pre code').forEach(function(c){hljs.highlightElement(c)})}
 if(!window.mermaid){Object.keys(window.DIAGRAMS||{}).forEach(function(k){var el=document.getElementById('d-'+k);if(el)el.textContent='図を表示できません（'+k+'）。図の描画ライブラリ（Mermaid）を読み込めませんでした。通信環境を確認して、ページを再読み込みしてください。'});return}
 await document.fonts.ready;
-mermaid.initialize({startOnLoad:false,theme:'dark',securityLevel:'strict',flowchart:{useMaxWidth:false,nodeSpacing:40,rankSpacing:48,htmlLabels:true,curve:'basis'},sequence:{useMaxWidth:false},themeVariables:{fontSize:'16px',primaryColor:'#14213a',primaryTextColor:'#f3f5fa',primaryBorderColor:'#7c9eff',lineColor:'#93a1bd',secondaryColor:'#2a1f4d',tertiaryColor:'#0d1b30',textColor:'#f3f5fa',edgeLabelBackground:'#0d1b30',clusterBkg:'#0d1b30',clusterBorder:'#2d456e',noteBkgColor:'#1b2c4d',noteTextColor:'#f3f5fa',noteBorderColor:'#7c9eff',actorBkg:'#14213a',actorBorder:'#7c9eff',actorTextColor:'#f3f5fa',actorLineColor:'#93a1bd',signalColor:'#c6d0e3',signalTextColor:'#f3f5fa',labelBoxBkgColor:'#14213a',labelBoxBorderColor:'#7c9eff',labelTextColor:'#f3f5fa',loopTextColor:'#f3f5fa',sequenceNumberColor:'#07111e'}});
+mermaid.initialize({startOnLoad:false,theme:'base',securityLevel:'strict',flowchart:{useMaxWidth:false,nodeSpacing:40,rankSpacing:48,htmlLabels:true,curve:'basis'},sequence:{useMaxWidth:false},themeVariables:{fontSize:'16px',primaryColor:'#eaf0ff',primaryTextColor:'#16213a',primaryBorderColor:'#2f55d4',lineColor:'#5b6884',secondaryColor:'#f1ecff',tertiaryColor:'#ffffff',textColor:'#16213a',edgeLabelBackground:'#ffffff',clusterBkg:'#f5f7fb',clusterBorder:'#cfd8e8',noteBkgColor:'#fff6df',noteTextColor:'#16213a',noteBorderColor:'#a8650a',actorBkg:'#eaf0ff',actorBorder:'#2f55d4',actorTextColor:'#16213a',actorLineColor:'#5b6884',signalColor:'#3b4863',signalTextColor:'#16213a',labelBoxBkgColor:'#eaf0ff',labelBoxBorderColor:'#2f55d4',labelTextColor:'#16213a',loopTextColor:'#16213a',sequenceNumberColor:'#ffffff'}});
 var ks=Object.keys(window.DIAGRAMS||{});
 for(var i=0;i<ks.length;i++){
 var k=ks[i],el=document.getElementById('d-'+k),src=window.DIAGRAMS[k].trim();

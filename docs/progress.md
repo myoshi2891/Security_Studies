@@ -1,6 +1,6 @@
 # Security Studies — Progress Tracker
 
-> **最終更新**: 2026-12-31（依存関係の脆弱性対応: `js-yaml` 3.15.3 / 4.3.3、`ws` 8.23.4。CI監査の一時除外を全廃。3509定義/384ファイルで変更なし）
+> **最終更新**: 2027-01-02（ルート直下ガイド5件のレビュー指摘に対応。テスト対象のコードは変更なし）
 > **ブランチ**: `dev` → `main` マージ済み (#34)
 > **デプロイ**: Netlify 自動デプロイ（`main` push トリガー）
 
@@ -1706,3 +1706,5 @@ CSSLPデザイン改善: 第13章の全10問を番号・設問・40選択肢に�
 再開プロンプト: 「`docs/progress.md` 末尾の2026-12-26の記録を確認し、HEAD `2faab2b` 以降の状態から再開してください。未対応の候補は、SCSガイドのモバイル目次（重なり順60）とArchitectureガイドのモバイル目次（同80）が検索モーダルを隠す可能性の確認と、`secdev-guide` の目次ボタン（同70）が検索モーダルの上に残る点です。ブラウザー検証の接続先は `localhost` を使ってください（`127.0.0.1` ではNext.jsの開発サーバーが開発用リソースを遮断し、画面が操作可能になりません）。npm使用・ビルド禁止、目視はユーザー担当です。」
 
 2026-12-31 CI `bun audit` のhigh 3件に対応: `js-yaml`（GHSA-2xrw-5p2q-h55j）は `gray-matter` 経由を3.15.3、`@eslint/eslintrc` 経由を4.3.3へロックファイルで更新。`ws`（GHSA-rx28-c24h-x234、CIログ後に検出されたGHSA-w7p6-25gg-jpprも含む）は overrides を8.23.4へ更新。取り下げ済みの `braces`（GHSA-vfj7-8cjw-p6xm）はCIの `--ignore` を解除。CIと同じBun 1.5.0で `bun audit --audit-level=high` と `bun audit --prod --audit-level=high` が除外指定なしで成功。`npm run lint`・`npm run types:check` 成功、静的検索索引44件は再生成後もバイト一致。全体3509定義/384ファイルを3分割で実行し2068成功/1441skip/0失敗（138,264 expect）。skipは作業環境に `archive/` がないための原本比較で、今回は未実施。Chromium検証は未実行、ビルド禁止/未実行。
+
+2027-01-02 ルート直下ガイドのレビュー対応（5ガイド、6ファイル）: (1) `software-supply-chain-security-guide.html` のアクセシビリティ。**キーボード操作の問題**: 1024px以下で閉じた目次が画面外へ動くだけで、見えないリンクにTabキーで移動できた。閉じている間は `visibility: hidden` とし、開くと目次内、Escape・背景・ボタンで閉じるとボタン、リンク選択時は移動先の見出しへフォーカスを移す。**図の代替テキストの欠落**: 全9図の説明が「フローチャート」だけだったため、図ごとの名前と、ノード・分岐・関係の説明を `aria-describedby` で関連付けた（Mermaidを読み込めず元の文を表示する場合も有効。欠落の残りは0件）。未チェック枠の色を背景比3:1以上にし、出典ラベルの説明へのリンク切れを修正。(2) 同ガイドのHTML/MarkdownのStep 4で、初回と追加・更新の展開コマンドに `--dry-run=false --package-lock-only=false` を追加。設定に残っていると、展開しないまま終了コード0で終わることを実測。(3) `git-github-security-guide-2026-12.html` のヘルパー追加を、空の値による取り消しを考慮した判定へ変更。再利用可能ワークフローがロックファイルの対象外であることを追記し、highlight.js・Mermaidを読み込めない場合も目次と図の元の文が使えるよう修正。(4) `local-llm-security-guide.md` は、所有者と既存データを確認してから権限を変える順序へ変更。(5) `mobile-local-llm-security-guide.md` は、壊れた記録の例外を `IOException` に変換し、確認中に画面が変わったら元の画面へ戻っても承認を無効にした（Kotlin例は未コンパイル）。(6) `claude-desktop-security-guide.html` の未チェック枠の色を6.12:1へ変更。push未実施。
