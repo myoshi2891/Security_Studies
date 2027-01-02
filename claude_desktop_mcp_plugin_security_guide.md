@@ -204,7 +204,7 @@ flowchart TD
 
 ### 3.3 設定ファイルの自動点検スクリプト
 
-目視では見落としやすい項目を、機械的に見つけるためのスクリプトです。**秘密の値は画面に表示しません**。点検対象は手動設定ファイルだけで、デスクトップ拡張機能とコネクタは対象外です。また、`uvx` で調べるのは最初の名前だけです。`--from` や `--with` などのオプションを使っている場合は、目で確認してください。`npx` でも、スクリプトの `NPX_VALUE` にない、値を取るオプションを使っている場合は同じです。`env 名前=値 npx ...` も中のコマンドを調べますが、`env -S` など、スクリプトがたどれない書き方には「目で確認が必要」と表示します。Windows の `cmd /c npx ...` は中の `npx` や `uvx` まで調べますが、`"npx -y ..."` のように1つの文字列にまとめた書き方は調べられないので、目で確認してください。
+目視では見落としやすい項目を、機械的に見つけるためのスクリプトです。**秘密の値は画面に表示しません**。点検対象は手動設定ファイルだけで、デスクトップ拡張機能とコネクタは対象外です。また、`uvx` で調べるのは最初の名前だけです。`--from` や `--with` などのオプションを使っている場合は、目で確認してください。`npx` でも、スクリプトの `NPX_VALUE` にない、値を取るオプションを使っている場合は同じです。`env 名前=値 npx ...` も中のコマンドを調べますが、`env -S` など、スクリプトがたどれない書き方には「目で確認が必要」と表示します。Windows の `cmd /c npx ...` は、`cmd /c env npx ...` のように `env` が重なっていても、中の `npx` や `uvx` まで調べますが、`"npx -y ..."` のように1つの文字列にまとめた書き方は調べられないので、目で確認してください。
 
 次の2つも、目で確認してください。
 
@@ -221,7 +221,8 @@ import re         # 版の固定や秘密らしい名前を文字の型で判定
 import sys        # ファイルの場所を実行時に指定できるようにする
 
 # シェル経由の起動は、引数次第で別の命令まで実行できるので目印にする
-SHELLS = {"sh", "bash", "zsh", "cmd", "powershell", "pwsh"}
+# 主なシェルだけの一覧。ここにないシェルは見つけられないため、見慣れない起動コマンドは目で確認する
+SHELLS = {"sh", "bash", "zsh", "ksh", "dash", "fish", "cmd", "powershell", "pwsh"}
 # 秘密情報は名前にこれらの語を含むことが多いので候補として拾う
 # PAT と KEY は短く、PATH や KEYBOARD にも含まれるため、GITHUB_PAT や OPENAI_KEY のように末尾の語になっているときだけ拾う
 SECRET = re.compile(r"(TOKEN|SECRET|PASSWORD|API_?KEY|PRIVATE|(^|_)(PAT|KEY)$)", re.I)
@@ -325,19 +326,21 @@ def check(name, server):
     args = [str(a) for a in server.get("args", [])]
 
     launcher, launcher_args, skipped = command, args, 0
-    while launcher == "env":
-        # env は環境変数を設定して別のコマンドを起動するだけなので、中のコマンドを調べる
-        inner = unwrap_env(launcher_args)
+    uses_shell = False
+    # env と cmd /c は別のコマンドを起動するだけなので、「cmd /c env npx ...」のように重なっていても、中のコマンドまでたどる
+    while launcher in {"env", "cmd"}:
+        if launcher == "cmd":
+            # 中のコマンドが何であっても、シェルを通ることは変わらない
+            uses_shell = True
+            inner = unwrap_cmd(launcher_args)
+        else:
+            inner = unwrap_env(launcher_args)
         if inner is None:
             findings.append("env の中のコマンドを調べられないため、目で確認が必要")
             break
         launcher, launcher_args, count = inner
         skipped += count
-    uses_shell = launcher in SHELLS
-    if launcher == "cmd":
-        # Windows では cmd /c を通して npx を起動することが多いので、中のコマンドも調べる
-        launcher, launcher_args, count = unwrap_cmd(launcher_args)
-        skipped += count
+    uses_shell = uses_shell or launcher in SHELLS
     packages = []
     if launcher == "npx":
         packages, npx_uses_shell = parse_npx(launcher_args)
