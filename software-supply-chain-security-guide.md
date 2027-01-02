@@ -738,7 +738,9 @@ jobs:
       # 承認済みの依存パッケージのインストールスクリプトのみ実行し、未承認があれば失敗させる
       # 注意: allowScripts のポリシーは依存パッケージにのみ適用され、ルートと workspace の package.json のスクリプトには適用されない。
       #       信頼できない内容を含むプロジェクトでは、npm ci 実行前にルートと全 workspace のスクリプトを別途レビューすること。
-      - run: npm ci --strict-allow-scripts
+      # 設定に ignore-scripts・dry-run・package-lock-only の true が残っていると、スクリプトの実行や依存の展開を省いたまま
+      #   終了コード 0 で終わるため、必ず上書きする
+      - run: npm ci --strict-allow-scripts --ignore-scripts=false --dry-run=false --package-lock-only=false
 
       # 悪い例: run: echo "${{ github.event.pull_request.title }}"   ← 式インジェクション
       # 良い例: 環境変数に入れてから参照する

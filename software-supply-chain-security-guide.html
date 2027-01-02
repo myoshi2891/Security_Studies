@@ -4329,7 +4329,9 @@ npm<span class="w"> </span>deny-scripts<span class="w"> </span>&lt;unneeded-pack
 <span class="w">      </span><span class="c1"># 承認済みの依存パッケージのインストールスクリプトのみ実行し、未承認があれば失敗させる</span>
 <span class="w">      </span><span class="c1"># 注意: allowScripts のポリシーは依存パッケージにのみ適用され、ルートと workspace の package.json のスクリプトには適用されない。</span>
 <span class="w">      </span><span class="c1">#       信頼できない内容を含むプロジェクトでは、npm ci 実行前にルートと全 workspace のスクリプトを別途レビューすること。</span>
-<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">npm ci --strict-allow-scripts</span>
+<span class="w">      </span><span class="c1"># 設定に ignore-scripts・dry-run・package-lock-only の true が残っていると、スクリプトの実行や依存の展開を省いたまま</span>
+<span class="w">      </span><span class="c1">#   終了コード 0 で終わるため、必ず上書きする</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">npm ci --strict-allow-scripts --ignore-scripts=false --dry-run=false --package-lock-only=false</span>
 
 <span class="w">      </span><span class="c1"># 悪い例: run: echo "${{ github.event.pull_request.title }}"   ← 式インジェクション</span>
 <span class="w">      </span><span class="c1"># 良い例: 環境変数に入れてから参照する</span>
