@@ -946,22 +946,23 @@ docker compose --profile fetch up -d ollama-fetch &&
 `:ro` の `ollama` が起動せず、ログに `.ollama-split-` を削除できないというエラーが出る場合は、以前に書き込みできる状態で分割モデルを使ったときの一時フォルダが残っています。次の手順で消します。中身はモデル本体への別名（ハードリンク）なので、消してもモデル本体は残ります。
 
 ```bash
-# 1. 推論用を止め、書き込みできる ollama-fetch を起動する。起動時に、1時間以上前の一時フォルダは自動で削除される
-docker compose stop ollama
-docker compose --profile fetch up -d ollama-fetch
+# 1. 推論用を止められたときだけ、書き込みできる ollama-fetch を起動する。起動時に、1時間以上前の一時フォルダは自動で削除される
+docker compose stop ollama &&
+  docker compose --profile fetch up -d ollama-fetch
 
 # 2. 応答できるようになってから、残りを確認する
 docker compose exec ollama-fetch ollama list
 docker compose exec ollama-fetch find /root/.ollama/models/blobs -maxdepth 1 -name '.ollama-split-*'
 
 # 3. 残った一時フォルダを削除し、すべて成功したときだけ、読み取り専用の推論用を起動する。残っていなければ、何も削除されない
-#    ollama-fetch もOllamaなので、先に消す。このボリュームを使うOllamaが1つも動いていない状態にしてから、Ollamaを起動せずに削除する
-if docker compose rm -sf ollama-fetch &&
+#    推論用をもう一度止め、ollama-fetch もOllamaなので先に消す。このボリュームを使うOllamaが1つも動いていない状態にしてから、Ollamaを起動せずに削除する
+if docker compose stop ollama &&
+  docker compose rm -sf ollama-fetch &&
   docker compose run --rm --no-deps --entrypoint find ollama-fetch \
     /root/.ollama/models/blobs -maxdepth 1 -type d -name '.ollama-split-*' -exec rm -r {} +; then
   docker compose up -d ollama
 else
-  echo "中止：一時フォルダを削除できなかったため、復旧は完了していません。推論用の ollama は起動していません" >&2
+  echo "中止：ollama の停止、ollama-fetch の削除、一時フォルダの削除のいずれかに失敗したため、復旧は完了していません。コンテナがまだ動いている可能性があるため、docker compose ps -a で確認してください" >&2
 fi
 ```
 
