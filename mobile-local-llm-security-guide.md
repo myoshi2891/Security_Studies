@@ -419,7 +419,6 @@ data class PreviousInstall(val version: Long, val model: File)
 // 新しい記録が指すモデルが手元にないときや、以前の置き場所と同じファイルを指しているときは、消さない。
 private fun removePreviousModel(modelDir: File, model: File) {
     if (!model.exists()) return
-    syncDirectory(modelDir) // 前回、記録を置き換えた直後に終了した場合は、まだ確定していないことがある
     val current = readInstalled(modelDir)?.fileName?.let { File(modelDir, it) } ?: return
     if (current.exists() && !Files.isSameFile(current.toPath(), model.toPath())) model.delete()
 }
@@ -427,6 +426,9 @@ private fun removePreviousModel(modelDir: File, model: File) {
 // 以前の形式の記録を、installed.properties へ引き継ぐ。起動のたびに、readInstalled、導入、古いモデルの削除より先に呼ぶこと。
 // previous を null にしてよいのは、以前の記録がないと確認できたときだけ。読めなかったときは、null を渡さずに例外にすること。
 fun migrateInstalled(modelDir: File, previous: PreviousInstall?) = synchronized(installLock) {
+    // 前回、記録を置き換えた直後に終了した場合は、まだ確定していないことがある。記録を読んだり、古いモデルを消したりする前に書き出す。
+    // 以前の形式の記録がない（previous が null の）ときも必要。初めての導入では、フォルダがまだないため、書き出すものがない。
+    if (modelDir.exists()) syncDirectory(modelDir)
     if (previous != null && !File(modelDir, RECORD_NAME).exists()) {
         ensureModelDir(modelDir)
         // 名前を版だけで決めておくと、置いた直後に終了しても、次の起動で同じモデルを指す記録を書ける。
@@ -551,7 +553,7 @@ fun installModel(
 
 - 起動のたびに、最初に `migrateInstalled` を呼びます。以前のアプリが版を別の場所（設定の保存領域など）に記録していた場合は、その版とモデルの場所を渡します。モデルは `modelDir` へ写し、新しい記録が確定してから元のファイルを消すため、一時的にモデル1つ分の空き容量が余分に必要です。数GBの書き込みになるので、メインスレッドでは呼ばないでください。呼び終わるまで、記録がない環境では `readInstalled` が例外になり、`installModel` は導入を拒否します。以前の記録を引き継がないと、更新直後のアプリは「未導入」と判断し、古い版を受け入れたり、使用中のモデルを消したりします。版5を以前の形式で記録した環境を用意し、引き継ぎの前も後も版4が拒否され、版5のモデルが残ることを確かめてください。版5の記録だけがあり、モデルのファイルがない環境でも、引き継ぎ後に `fileName` が `null` になり、版4は拒否され、版5は入れ直せることを確かめます
 - 推論エンジンには、`readInstalled` が返した `fileName` のモデルだけを読み込ませます。フォルダの中を探して、見つかったモデルを使わないでください。`fileName` が `null` のとき（引き継ぎのときにモデルが見つからなかった場合）や、指しているファイルが存在しないときは、読み込みません。記録は消さずに、同じ版か、それより新しい版を `installModel` で検証して入れ直し、`true` が返った後に `readInstalled` で読み直したモデルを使います
-- 古いモデルや、途中で終わった導入の残りは、次の起動時に、推論エンジンを読み込む前に削除します。**記録ファイル（`installed.properties`）と、それが指すモデルは必ず残してください。** 記録を消すと未導入とみなされ、古い版への差し戻しを防げなくなります
+- 古いモデルや、途中で終わった導入の残りは、次の起動時に、**`migrateInstalled` が成功した後に限り**、推論エンジンを読み込む前に削除します。例外になったときは、何も削除しないでください。記録がまだ確定しておらず、電源断で前の版に戻ることがあるため、先に古いモデルを消すと、記録が指すモデルを失います。**記録ファイル（`installed.properties`）と、それが指すモデルは必ず残してください。** 記録を消すと未導入とみなされ、古い版への差し戻しを防げなくなります
 - 削除は、`installLock` を取ってから行います。導入の途中で、記録を置き換える前のモデルを消さないためです。ダウンロード中のファイルは、同じ内部ストレージの、`modelDir` とは別のフォルダに置きます
 - 電源断からの復旧は、対応する端末の内部ストレージで確かめてください。テスト用の端末で、モデルを置いた直後、記録を置き換えた直後、`installModel` が `true` を返した直後に、それぞれ電源を強制的に切ります。アプリの強制終了では、書き出し漏れを再現できません。再起動後に期待する結果は、導入済みの版があるかどうかで違うため、両方で試します
   - 導入済みの版がある場合：記録を読め、記録が指すモデルが存在してハッシュが一致すること。`true` を返す前に切ったなら、前の版と新しい版のどちらでもかまいません
