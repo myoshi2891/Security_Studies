@@ -461,14 +461,18 @@ OX Security は2026年4月の調査で、試した11の MCP マーケットプ�
 
 ```bash
 # 審査のたびに新しい空フォルダを作って展開する。前回の審査で残ったファイルと混ざるのを防ぐため
-review_dir="$(mktemp -d)" && unzip -q extension.mcpb -d "$review_dir"
+# 展開に失敗したら review_dir を空にする。空だと後ろのコマンドはエラーで止まるため、途中まで展開された中身を調べずに済む
+if ! { review_dir="$(mktemp -d)" && unzip -q extension.mcpb -d "$review_dir"; }; then
+  review_dir=""
+  echo "中止：展開に失敗しました。ファイルを入手し直してください" >&2
+fi
 
 # 何を起動し、どんな設定を求めるかは manifest.json に書かれている
 cat "${review_dir:?}/manifest.json"
 
 # 外部通信やコマンド実行の箇所を探し、説明にない挙動がないか確かめる
-grep -rnE "child_process|subprocess|eval\(|exec\(|https?://" "${review_dir:?}" \
-  --include="*.js" --include="*.ts" --include="*.py" --exclude-dir=node_modules
+grep -rnE --include="*.js" --include="*.ts" --include="*.py" --exclude-dir=node_modules \
+  "child_process|subprocess|eval\(|exec\(|https?://" "${review_dir:?}"
 ```
 
 この検索は入口にすぎません。難読化されたコードや依存パッケージ内の処理は見つからないことがあります。
