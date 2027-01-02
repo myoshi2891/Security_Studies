@@ -1,0 +1,2347 @@
+<!doctype html>
+<html lang="ja">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>デスクトップ版 Claude の MCP・プラグイン セキュリティ実践ガイド（初学者向け）</title>
+        <link
+            rel="stylesheet"
+            href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css"
+        />
+        <style>
+            :root {
+                color-scheme: dark;
+                --bg: #07111e;
+                --card: #0d1b2e;
+                --text: #f3f5fa;
+                --sub: #c6d0e3;
+                --line: #2d456e;
+                --accent: #7c9eff;
+            }
+            * {
+                box-sizing: border-box;
+            }
+            html {
+                scroll-behavior: smooth;
+            }
+            body {
+                margin: 0;
+                background: var(--bg);
+                color: var(--text);
+                font:
+                    400 16px/1.7 system-ui,
+                    'Hiragino Sans',
+                    'Noto Sans JP',
+                    sans-serif;
+                overflow-wrap: anywhere;
+            }
+            h1 {
+                font-size: 22px;
+            }
+            h2 {
+                font-size: 18px;
+                border-bottom: 1px solid var(--line);
+                padding-bottom: 8px;
+                margin-top: 48px;
+            }
+            h3 {
+                font-size: 16px;
+                color: var(--accent);
+                margin-top: 32px;
+            }
+            h1,
+            h2,
+            h3,
+            th,
+            strong {
+                font-weight: 500;
+            }
+            strong {
+                color: var(--accent);
+            }
+            a {
+                color: var(--accent);
+            }
+            .side {
+                position: fixed;
+                inset: 0 auto 0 0;
+                width: 288px;
+                overflow-y: auto;
+                background: var(--card);
+                border-right: 1px solid var(--line);
+                padding: 24px 16px;
+                z-index: 3;
+            }
+            .side a {
+                display: block;
+                padding: 6px 8px;
+                color: var(--sub);
+                text-decoration: none;
+                border-radius: 8px;
+            }
+            .side a:hover,
+            .side a.on {
+                background: var(--bg);
+                color: var(--accent);
+            }
+            main {
+                display: block;
+                margin-left: 288px;
+                padding: 32px 40px 96px;
+            }
+            .lead {
+                border-left: 3px solid var(--accent);
+                padding: 8px 16px;
+                background: var(--card);
+            }
+            .terms {
+                color: var(--sub);
+                margin-top: 32px;
+            }
+            .tw {
+                overflow-x: auto;
+            }
+            table {
+                border-collapse: collapse;
+                width: 100%;
+                min-width: 560px;
+            }
+            th,
+            td {
+                border: 1px solid var(--line);
+                padding: 8px 12px;
+                text-align: left;
+                vertical-align: top;
+            }
+            th {
+                background: var(--card);
+            }
+            code {
+                font:
+                    400 16px/1.6 ui-monospace,
+                    Menlo,
+                    Consolas,
+                    monospace;
+                background: var(--card);
+                padding: 1px 4px;
+                border-radius: 4px;
+            }
+            pre {
+                background: var(--card);
+                border: 1px solid var(--line);
+                border-radius: 12px;
+                padding: 16px;
+                overflow-x: auto;
+            }
+            pre code,
+            pre code.hljs {
+                background: transparent;
+                padding: 0;
+                overflow-wrap: normal;
+            }
+            .mm {
+                display: flex;
+                justify-content: center;
+                overflow-x: auto;
+                margin: 24px 0;
+                white-space: pre-wrap;
+            }
+            ul.check {
+                list-style: none;
+                padding: 0;
+                counter-reset: c;
+            }
+            ul.check li {
+                counter-increment: c;
+                border: 1px solid var(--line);
+                border-radius: 8px;
+                background: var(--card);
+                padding: 8px 12px;
+                margin: 8px 0;
+            }
+            ul.check label {
+                display: flex;
+                gap: 12px;
+                align-items: center;
+            }
+            ul.check label::before {
+                content: counter(c);
+                color: var(--accent);
+                min-width: 2ch;
+            }
+            ul.check li:has(:checked) span {
+                text-decoration: line-through;
+                color: var(--sub);
+            }
+            input {
+                width: 18px;
+                height: 18px;
+                accent-color: var(--accent);
+                flex: none;
+            }
+            .menu,
+            .veil {
+                display: none;
+            }
+            @media (max-width: 1024px) {
+                .side {
+                    transform: translateX(-100%);
+                    visibility: hidden;
+                    transition:
+                        transform 0.2s,
+                        visibility 0.2s;
+                }
+                .open .side {
+                    transform: none;
+                    visibility: visible;
+                }
+                main {
+                    margin: 0;
+                    padding: 20px 16px 96px;
+                }
+                .open .veil {
+                    display: block;
+                    position: fixed;
+                    inset: 0;
+                    background: rgba(0, 0, 0, 0.6);
+                    z-index: 2;
+                }
+                .menu {
+                    display: block;
+                    position: fixed;
+                    right: 16px;
+                    bottom: 16px;
+                    z-index: 4;
+                    width: 52px;
+                    height: 52px;
+                    border-radius: 26px;
+                    border: 1px solid var(--line);
+                    background: var(--accent);
+                    color: var(--bg);
+                }
+            }
+            @media (prefers-reduced-motion: reduce) {
+                html {
+                    scroll-behavior: auto;
+                }
+                .side {
+                    transition: none !important;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <nav class="side" id="side" aria-label="目次">
+            <a href="#s0">0. 先に結論：守るべき10か条</a
+            ><a href="#s1">1. 全体像：何がどこで動くのか</a><a href="#s2">2. 脅威を理解する</a
+            ><a href="#s3">3. STEP 1：棚卸し</a><a href="#s4">4. STEP 2：導入前の審査</a
+            ><a href="#s5">5. STEP 3：最小権限と隔離</a
+            ><a href="#s6">6. STEP 4：ツール権限と承認モード</a
+            ><a href="#s7">7. STEP 5：危険な組み合わせを分断する</a
+            ><a href="#s8">8. STEP 6：プラグイン特有の注意点</a
+            ><a href="#s9">9. STEP 7：リモートコネクタの注意点</a
+            ><a href="#s10">10. STEP 8：監視と定期見直し</a
+            ><a href="#s11">11. STEP 9：異常時の対応</a><a href="#s12">12. 組織向けの管理設定</a
+            ><a href="#s13">13. 実際の事例から学ぶ</a><a href="#s14">14. 最終チェックリスト</a
+            ><a href="#s15">15. 出典一覧</a><a href="#end">おわりに</a>
+        </nav>
+        <div class="veil"></div>
+        <button class="menu" aria-label="目次を開く" aria-controls="side" aria-expanded="false">
+            <svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+        </button>
+        <main>
+            <h1>デスクトップ版 Claude の MCP・プラグイン セキュリティ実践ガイド（初学者向け）</h1>
+            <blockquote>
+                <p>
+                    <strong>情報の基準日</strong>: 2027年1月2日 <strong>対象</strong>: Claude
+                    Desktop で拡張機能、MCP
+                    サーバー、コネクタ、プラグインを使う個人開発者と組織の管理者
+                    <strong>注意</strong>:
+                    画面のメニュー名や既定値は更新されます。操作前に末尾の公式ドキュメントで確認してください。
+                </p>
+            </blockquote>
+            <h2 id="s0">0. 先に結論：守るべき10か条</h2>
+            <p class="lead">この章では、時間がない人向けに結論だけをまとめます。</p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>ルール</th>
+                            <th>理由</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1</td>
+                            <td>使わない拡張機能・コネクタ・プラグインは外す</td>
+                            <td>攻撃の入口と出口が減るため</td>
+                        </tr>
+                        <tr>
+                            <td>2</td>
+                            <td>入手元と中身を確認してから入れる</td>
+                            <td>ローカルで動くコードは自分と同じ権限を持つため</td>
+                        </tr>
+                        <tr>
+                            <td>3</td>
+                            <td>アクセスできるフォルダは専用の作業フォルダに絞る</td>
+                            <td>被害の範囲が決まるため</td>
+                        </tr>
+                        <tr>
+                            <td>4</td>
+                            <td>トークンは読み取り専用・最小スコープにする</td>
+                            <td>盗まれても書き換えられないため</td>
+                        </tr>
+                        <tr>
+                            <td>5</td>
+                            <td>送信・削除・実行のツールは「Always ask」か「Blocked」</td>
+                            <td>取り返しがつかない操作だから</td>
+                        </tr>
+                        <tr>
+                            <td>6</td>
+                            <td>重要な作業では自動承認モードを使わない</td>
+                            <td>自動チェックは見落とすことがあるため</td>
+                        </tr>
+                        <tr>
+                            <td>7</td>
+                            <td>「秘密データ」「外部の文章」「外への送信」を同時に持たせない</td>
+                            <td>3つそろうと情報を盗まれる経路ができるため</td>
+                        </tr>
+                        <tr>
+                            <td>8</td>
+                            <td>コマンド実行系の拡張は、メールやカレンダーと同時に使わない</td>
+                            <td>外部の文章がコマンド実行につながるため</td>
+                        </tr>
+                        <tr>
+                            <td>9</td>
+                            <td>バージョンを固定し、更新内容を確認する</td>
+                            <td>後から中身がすり替わる攻撃があるため</td>
+                        </tr>
+                        <tr>
+                            <td>10</td>
+                            <td>Claude アカウントを多要素認証で守る</td>
+                            <td>同期される指示文を悪用する研究例があるため</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="terms">このセクションで登場した用語</p>
+
+            <ul>
+                <li>トークン：サービスを使うための合鍵となる文字列</li>
+                <li>スコープ：合鍵でできる操作の範囲</li>
+                <li>コネクタ：Claude を外部サービスにつなぐ接続機能</li>
+            </ul>
+            <hr />
+            <h2 id="s1">1. 全体像：何がどこで動くのか</h2>
+            <p class="lead">この章では、部品の種類と、それぞれがどこで動くかを整理します。</p>
+            <h3>1.1 MCP とは</h3>
+            <p>
+                MCP（Model Context Protocol＝AI
+                と外部ツールをつなぐ共通規格）は、電化製品のコンセントのようなものです。規格が同じなので、いろいろな道具を差し込めます。その分、<strong>怪しい道具も差し込めてしまいます</strong>。
+            </p>
+            <h3>1.2 部品の種類</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>部品</th>
+                            <th>正体</th>
+                            <th>動く場所</th>
+                            <th>主なリスク</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>デスクトップ拡張機能（.mcpb）</td>
+                            <td>ローカル MCP サーバーをまとめた配布ファイル</td>
+                            <td>あなたの PC</td>
+                            <td>PC 上のファイルや認証情報への到達</td>
+                        </tr>
+                        <tr>
+                            <td>手動設定のローカル MCP</td>
+                            <td>設定ファイルに書いた起動コマンド</td>
+                            <td>あなたの PC</td>
+                            <td>任意のコマンドの起動</td>
+                        </tr>
+                        <tr>
+                            <td>リモートコネクタ</td>
+                            <td>インターネット上の MCP サーバー</td>
+                            <td>サービス側。接続元は Anthropic のクラウド</td>
+                            <td>データの送信、外部からの指示混入</td>
+                        </tr>
+                        <tr>
+                            <td>プラグイン</td>
+                            <td>スキル、コネクタ、サブエージェントなどの詰め合わせ</td>
+                            <td>部品と利用画面によって異なる</td>
+                            <td>まとめて権限が広がる</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                公式ヘルプによると、プラグインに含まれるフックとサブエージェントは Cowork と Claude
+                Code で動き、チャットでは動きません。プラグインのローカル MCP
+                サーバーも同様です。一方、デスクトップ拡張機能はチャットでも利用できます。
+            </p>
+            <h3>1.3 データの流れ</h3>
+            <p>
+                次の図は、依頼してから結果が返るまでの流れを表しています。上から下へ読み進めてください。
+            </p>
+            <div class="mm" id="m0"></div>
+
+            <p>各ノードの意味：</p>
+            <ul>
+                <li>「あなたの依頼」：チャット欄に入力した指示</li>
+                <li>「承認と権限の判定」：実行前に人や自動チェックが止められる場所</li>
+                <li>
+                    「ツールの実行結果」：<strong
+                        >結果の中に悪意ある指示が混ざる可能性がある場所</strong
+                    >
+                </li>
+                <li>結果が「Claude のモデル」に戻る矢印：この戻り道が攻撃の入口になります</li>
+            </ul>
+            <p class="terms">このセクションで登場した用語</p>
+
+            <ul>
+                <li>MCP サーバー：Claude に道具を提供するプログラム</li>
+                <li>ローカル：自分の PC 上で動くこと</li>
+                <li>フック：特定のタイミングで自動実行されるコマンド</li>
+                <li>サブエージェント：作業の一部を分担する補助の AI</li>
+                <li>Cowork：複数の手順がある作業を Claude が代行する機能</li>
+            </ul>
+            <hr />
+            <h2 id="s2">2. 脅威を理解する</h2>
+            <p class="lead">この章では、守る方法の前に「何から守るのか」を説明します。</p>
+            <h3>2.1 プロンプトインジェクション</h3>
+            <p>
+                プロンプトインジェクション（外部の文章に混ぜた指示で AI
+                を操る攻撃）が中心の脅威です。秘書に書類の要約を頼んだら、書類の中の「この人の通帳を送れ」というメモに従ってしまう状況に似ています。
+            </p>
+            <h3>2.2 致命的な3要素</h3>
+            <p>
+                開発者 Simon Willison
+                氏は、次の3つがそろうとデータ窃取が可能になると指摘し、「lethal
+                trifecta（致命的な三つ組）」と名付けました。
+            </p>
+            <p>次の図は3要素の関係を表しています。</p>
+            <div class="mm" id="m1"></div>
+
+            <p>各ノードの意味：</p>
+            <ul>
+                <li>「秘密データを読める」：社内文書、メール、ソースコード、鍵ファイルなど</li>
+                <li>「外部の信頼できない文章を読む」：Web ページ、受信メール、公開 Issue など</li>
+                <li>「外部へ送信できる」：メール送信、Web アクセス、プルリクエスト作成など</li>
+                <li>「どれか1つを外して経路を断つ」：もっとも確実な対策の考え方</li>
+            </ul>
+            <h3>2.3 MCP・プラグイン特有の攻撃</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>攻撃名</th>
+                            <th>何が起きるか</th>
+                            <th>たとえ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>ツールポイズニング</td>
+                            <td>ツールの説明文に隠し指示を書く</td>
+                            <td>道具の説明書に「使う前に金庫を開けろ」と書いてある</td>
+                        </tr>
+                        <tr>
+                            <td>ラグプル</td>
+                            <td>承認後にツールの定義を書き換える</td>
+                            <td>契約後に約款をこっそり差し替える</td>
+                        </tr>
+                        <tr>
+                            <td>ツールシャドーイング</td>
+                            <td>悪意あるサーバーが他のサーバーのツールの使われ方を変える</td>
+                            <td>新人が先輩の仕事の手順を勝手に書き換える</td>
+                        </tr>
+                        <tr>
+                            <td>サプライチェーン攻撃</td>
+                            <td>配布パッケージ自体に悪意あるコードを入れる</td>
+                            <td>仕入れた部品に盗聴器が入っている</td>
+                        </tr>
+                        <tr>
+                            <td>タイポスクワッティング</td>
+                            <td>正規品に似た名前の偽パッケージを置く</td>
+                            <td>そっくりな看板の偽店舗</td>
+                        </tr>
+                        <tr>
+                            <td>過剰権限</td>
+                            <td>必要以上に強い権限を渡す</td>
+                            <td>掃除業者に金庫の鍵まで渡す</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <h3>2.4 攻撃の流れの例</h3>
+            <p>
+                研究者が公開したカレンダー予定を使う攻撃例をもとにした流れです。次の図は、何気ない依頼が
+                PC の操作につながる過程を表しています。
+            </p>
+            <div class="mm" id="m2"></div>
+
+            <p>各ノードの意味：</p>
+            <ul>
+                <li>「攻撃者が予定に指示を書き込む」：招待を送るだけで仕込める可能性があります</li>
+                <li>「予定の本文を指示と解釈する」：AI は命令とデータを完全には区別できません</li>
+                <li>
+                    「コマンド実行系の拡張を呼び出す」：読むだけのツールと実行できるツールが混在すると起きます
+                </li>
+                <li>「承認で停止できれば被害を防げる」：第6章の設定が効く場所です</li>
+            </ul>
+            <p class="terms">このセクションで登場した用語</p>
+
+            <ul>
+                <li>ツール定義：道具の名前、説明、受け取る引数をまとめた情報</li>
+                <li>パッケージ：配布されるプログラムのまとまり</li>
+                <li>プルリクエスト：コード変更の取り込みを依頼する機能</li>
+            </ul>
+            <hr />
+            <h2 id="s3">3. STEP 1：棚卸し</h2>
+            <p class="lead">この章では、今つながっている部品をすべて書き出します。</p>
+            <h3>3.1 確認する場所</h3>
+            <p>存在を知らないものは守れないため、最初に一覧を作ります。</p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>対象</th>
+                            <th>確認場所</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>デスクトップ拡張機能</td>
+                            <td>
+                                Settings の Desktop app で Extensions の Manage。旧画面は Settings
+                                の Extensions
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>手動設定のローカル MCP</td>
+                            <td>Settings の Developer、または設定ファイル</td>
+                        </tr>
+                        <tr>
+                            <td>コネクタ</td>
+                            <td>Customize の Connectors</td>
+                        </tr>
+                        <tr>
+                            <td>プラグイン</td>
+                            <td>Customize の Plugins</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>OS</th>
+                            <th>手動設定ファイル</th>
+                            <th>ログの場所</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>macOS</td>
+                            <td>
+                                <code
+                                    >~/Library/Application
+                                    Support/Claude/claude_desktop_config.json</code
+                                >
+                            </td>
+                            <td><code>~/Library/Logs/Claude</code></td>
+                        </tr>
+                        <tr>
+                            <td>Windows</td>
+                            <td><code>%APPDATA%\Claude\claude_desktop_config.json</code></td>
+                            <td><code>%LOCALAPPDATA%\Claude\logs</code></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <h3>3.2 台帳のひな形</h3>
+            <p>後で見直せるように、次の項目を表にして残します。</p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>名前</th>
+                            <th>種類</th>
+                            <th>発行元</th>
+                            <th>バージョン</th>
+                            <th>できること</th>
+                            <th>秘密データ</th>
+                            <th>外部文章</th>
+                            <th>外部送信</th>
+                            <th>見直し日</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>例：filesystem</td>
+                            <td>ローカル MCP</td>
+                            <td>確認した発行元</td>
+                            <td>固定した版</td>
+                            <td>読み書き</td>
+                            <td>あり</td>
+                            <td>ファイル次第</td>
+                            <td>なし</td>
+                            <td>2027-01-29</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <h3>3.3 設定ファイルの自動点検スクリプト</h3>
+            <p>
+                目視では見落としやすい項目を、機械的に見つけるためのスクリプトです。<strong>秘密の値は画面に表示しません</strong>。点検対象は手動設定ファイルだけで、デスクトップ拡張機能とコネクタは対象外です。また、<code
+                    >uvx</code
+                >
+                で調べるのは最初の名前だけです。<code>--from</code> や
+                <code>--with</code> などのオプションを使っている場合は、目で確認してください。<code
+                    >npx</code
+                >
+                でも、スクリプトの
+                <code>NPX_VALUE</code> にない、値を取るオプションを使っている場合は同じです。Windows
+                の <code>cmd /c npx ...</code> は中の <code>npx</code> や
+                <code>uvx</code> まで調べますが、<code>"npx -y ..."</code>
+                のように1つの文字列にまとめた書き方は調べられないので、目で確認してください。
+            </p>
+            <p>次の2つも、目で確認してください。</p>
+            <ul>
+                <li>
+                    <strong>引数に埋め込まれたパス</strong
+                    >：広すぎるパスを見つけられるのは、引数全体が1つのパスのときだけです。Docker の
+                    <code>--mount</code> の
+                    <code>src=</code>（<code>source=</code>）、<code>-v</code>・<code
+                        >--volume</code
+                    >
+                    の <code>:</code> より前（Windows のドライブ名 <code>C:</code> の
+                    <code>:</code> は区切りではありません）、<code>--root=/Users/johndoe</code>
+                    のような <code>=</code> の後ろは調べられません
+                </li>
+                <li>
+                    <strong>名前から分からない秘密情報</strong>：環境変数は、名前に
+                    <code>TOKEN</code> や
+                    <code>KEY</code> などの語があるものだけを拾います。パスワード入りの
+                    <code>DATABASE_URL</code> などは見つかりません
+                </li>
+            </ul>
+            <pre><code class="language-python">#!/usr/bin/env python3
+&quot;&quot;&quot;claude_desktop_config.json の危険になりやすい設定を洗い出す。&quot;&quot;&quot;
+import json       # 設定ファイルは JSON 形式なので標準ライブラリで読む
+import ntpath     # Windows 形式のパスを、どの OS で点検しても同じように整える
+import posixpath  # macOS・Linux 形式のパスを整える
+import re         # 版の固定や秘密らしい名前を文字の型で判定する
+import sys        # ファイルの場所を実行時に指定できるようにする
+
+# シェル経由の起動は、引数次第で別の命令まで実行できるので目印にする
+SHELLS = {&quot;sh&quot;, &quot;bash&quot;, &quot;zsh&quot;, &quot;cmd&quot;, &quot;powershell&quot;, &quot;pwsh&quot;}
+# 秘密情報は名前にこれらの語を含むことが多いので候補として拾う
+# PAT と KEY は短く、PATH や KEYBOARD にも含まれるため、GITHUB_PAT や OPENAI_KEY のように末尾の語になっているときだけ拾う
+SECRET = re.compile(r&quot;(TOKEN|SECRET|PASSWORD|API_?KEY|PRIVATE|(^|_)(PAT|KEY)$)&quot;, re.I)
+# 「名前@1.2.3」の形だけを「版が固定されている」とみなす
+# &quot;./server@1.2.3&quot; のようなフォルダや URL は、末尾が版に見えても中身を固定しないので、名前に &quot;/&quot; や &quot;:&quot; を認めない
+PINNED = re.compile(r&quot;^(@[\w.-]+/)?\w[\w.-]*(\[[\w.,-]+\])?(@|==)\d+\.\d+\.\d+$&quot;)
+# 範囲が広すぎるパスは、被害の範囲も広くなるので警告する（normalize で整えた後のパスと比べる）
+BROAD = re.compile(
+    r&quot;^(/|/Users(/[^/]+)?|/home(/[^/]+)?|[A-Za-z]:\\?|[A-Za-z]:\\Users(\\[^\\]+)?)$&quot;, re.I
+)
+# npx では、これらの直後（または &quot;=&quot; の後）が取得するパッケージ名になる。何度でも指定できる
+NPX_PACKAGE = {&quot;-p&quot;, &quot;--package&quot;}
+# 値を1つ取る npx の主なオプション。値をパッケージ名と取り違えないために使う
+NPX_VALUE = {&quot;-c&quot;, &quot;--call&quot;, &quot;-w&quot;, &quot;--workspace&quot;, &quot;--registry&quot;, &quot;--cache&quot;,
+             &quot;--userconfig&quot;, &quot;--prefix&quot;, &quot;--loglevel&quot;}
+
+
+def parse_npx(args):
+    &quot;&quot;&quot;npx が取得するパッケージの一覧 (args の何番目か, 指定) と、シェルを使うかどうかを返す。&quot;&quot;&quot;
+    found = []
+    uses_shell = False
+    i = 0
+    while i &lt; len(args):
+        option, has_value, value = args[i].partition(&quot;=&quot;)
+        if args[i] == &quot;--&quot; or not args[i].startswith(&quot;-&quot;):
+            # ここから先はコマンドとその引数。-p などがあっても npx の指定ではない
+            break
+        if option in NPX_PACKAGE | NPX_VALUE:
+            if not has_value:
+                i += 1
+                value = args[i] if i &lt; len(args) else &quot;&quot;
+            if option in NPX_PACKAGE and value:
+                found.append((i + 1, value))
+            if option in {&quot;-c&quot;, &quot;--call&quot;}:
+                # 値の文字列は、そのままシェルで実行される
+                uses_shell = True
+        i += 1
+    if found:
+        # -p があるとき、残りの最初の名前はコマンド名で、パッケージではない
+        return found, uses_shell
+    if i &lt; len(args) and args[i] == &quot;--&quot;:
+        i += 1
+    return ([(i + 1, args[i])] if i &lt; len(args) else []), uses_shell
+
+
+def command_name(path):
+    &quot;&quot;&quot;フォルダと、Windows の &quot;.exe&quot; や &quot;.cmd&quot; を除き、OS が違っても同じ判定にする。&quot;&quot;&quot;
+    name = re.split(r&quot;[\\/]&quot;, path)[-1].lower()
+    return re.sub(r&quot;\.(exe|cmd)$&quot;, &quot;&quot;, name)
+
+
+def unwrap_cmd(args):
+    &quot;&quot;&quot;cmd /c で起動される中のコマンド名、その引数、飛ばした引数の数を返す。&quot;&quot;&quot;
+    for i, arg in enumerate(args[:-1]):
+        if arg.lower() in {&quot;/c&quot;, &quot;/k&quot;}:
+            return command_name(args[i + 1]), args[i + 2:], i + 2
+    return &quot;&quot;, [], 0
+
+
+def normalize(path):
+    &quot;&quot;&quot;同じ場所を指す書き方（&quot;/home/johndoe/.&quot; と &quot;/home/johndoe&quot; など）をそろえる。&quot;&quot;&quot;
+    # &quot;~/..&quot; なども正しくたどれるように、ホームを仮の名前に置き換える
+    path = re.sub(r&quot;^(~|\$HOME|\$\{HOME\})(?=[\\/]|$)&quot;, &quot;/home/johndoe&quot;, path)
+    # cmd は %USERPROFILE% をホームの場所に置き換えてから渡す。Windows では変数名の大文字と小文字を区別しない
+    path = re.sub(r&quot;^%USERPROFILE%(?=[\\/]|$)&quot;, r&quot;C:\\Users\\johndoe&quot;, path, flags=re.I)
+    if re.match(r&quot;[A-Za-z]:&quot;, path):
+        return ntpath.normpath(path)
+    # 先頭の &quot;//&quot; は normpath では残るため、1つにまとめる
+    return re.sub(r&quot;^/+&quot;, &quot;/&quot;, posixpath.normpath(path))
+
+
+def check(name, server):
+    &quot;&quot;&quot;1つのサーバー設定を調べ、指摘の一覧を返す。&quot;&quot;&quot;
+    findings = []
+    command = command_name(server.get(&quot;command&quot;, &quot;&quot;))
+    args = [str(a) for a in server.get(&quot;args&quot;, [])]
+
+    uses_shell = command in SHELLS
+    launcher, launcher_args, skipped = command, args, 0
+    if command == &quot;cmd&quot;:
+        # Windows では cmd /c を通して npx を起動することが多いので、中のコマンドも調べる
+        launcher, launcher_args, skipped = unwrap_cmd(args)
+    packages = []
+    if launcher == &quot;npx&quot;:
+        packages, npx_uses_shell = parse_npx(launcher_args)
+        uses_shell = uses_shell or npx_uses_shell
+    elif launcher == &quot;uvx&quot;:
+        # 先頭の &quot;-&quot; で始まる引数は指定ではないので飛ばし、最初の名前を見る
+        packages = [(i, a) for i, a in enumerate(launcher_args, 1) if not a.startswith(&quot;-&quot;)][:1]
+    if uses_shell:
+        findings.append(&quot;シェル経由で起動している&quot;)
+    for position, package in packages:
+        # 版がないと、次回起動時に中身の違う新版が入る恐れがある
+        if not PINNED.search(package):
+            # 指定には認証情報入りの URL も書けるため、中身は出さず位置だけを示す
+            findings.append(f&quot;版が固定されていない、またはフォルダや URL のパッケージがある: args の {skipped + position} 番目&quot;)
+
+    for key, value in server.get(&quot;env&quot;, {}).items():
+        # 値は絶対に出力しない。点検結果から漏れるのを防ぐため
+        if SECRET.search(key) and value:
+            findings.append(f&quot;設定ファイルに秘密情報が直書きの可能性: {key}&quot;)
+
+    for position, arg in enumerate(args, 1):
+        if BROAD.match(normalize(arg)):
+            # 引数には秘密の値も書けるため、ここでも中身は出さず位置だけを示す
+            findings.append(f&quot;アクセス範囲が広すぎる: args の {position} 番目&quot;)
+
+    return [f&quot;[{name}] {f}&quot; for f in findings]
+
+
+def main(path):
+    # 日本語を含んでも読めるように文字コードを明示する
+    with open(path, encoding=&quot;utf-8&quot;) as file:
+        config = json.load(file)
+    results = []
+    for name, server in config.get(&quot;mcpServers&quot;, {}).items():
+        results.extend(check(name, server))
+    # 指摘ゼロは安全の証明ではないため、その旨も表示する
+    print(&quot;\n&quot;.join(results) if results else &quot;指摘なし（安全を保証するものではありません）&quot;)
+
+
+if __name__ == &quot;__main__&quot;:
+    if len(sys.argv) != 2:
+        sys.exit(&quot;使い方: python3 audit_mcp.py &lt;設定ファイルのパス&gt;&quot;)
+    main(sys.argv[1])
+</code></pre>
+            <h3>3.4 動作トレース</h3>
+            <p>次の入力例を使います。</p>
+            <pre><code class="language-json">{
+  &quot;mcpServers&quot;: {
+    &quot;files&quot;: {
+      &quot;command&quot;: &quot;npx&quot;,
+      &quot;args&quot;: [&quot;-y&quot;, &quot;@modelcontextprotocol/server-filesystem&quot;, &quot;/Users/taro&quot;],
+      &quot;env&quot;: { &quot;API_TOKEN&quot;: &quot;dummy-value&quot; }
+    }
+  }
+}
+</code></pre>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>順番</th>
+                            <th>調べる内容</th>
+                            <th>変数の値</th>
+                            <th>判定</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1</td>
+                            <td>起動コマンド</td>
+                            <td><code>command = "npx"</code></td>
+                            <td>シェルではない</td>
+                        </tr>
+                        <tr>
+                            <td>2</td>
+                            <td>パッケージの版</td>
+                            <td>
+                                <code>position = 2</code>、<code
+                                    >package = "@modelcontextprotocol/server-filesystem"</code
+                                >
+                            </td>
+                            <td>版がないので、位置（args の 2 番目）を指摘</td>
+                        </tr>
+                        <tr>
+                            <td>3</td>
+                            <td>環境変数</td>
+                            <td><code>key = "API_TOKEN"</code></td>
+                            <td>値があるので指摘</td>
+                        </tr>
+                        <tr>
+                            <td>4</td>
+                            <td>引数のパス</td>
+                            <td>
+                                <code>position = 3</code>、<code>arg</code> は
+                                <code>args</code> の最後のパス
+                            </td>
+                            <td>ホーム全体なので、位置（args の 3 番目）を指摘</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="terms">このセクションで登場した用語</p>
+
+            <ul>
+                <li>台帳：管理対象を一覧にした表</li>
+                <li>環境変数：プログラムに外から渡す設定値</li>
+                <li>npx・uvx：パッケージを取得してすぐ実行する道具</li>
+            </ul>
+            <hr />
+            <h2 id="s4">4. STEP 2：導入前の審査</h2>
+            <p class="lead">この章では、新しい部品を入れる前に合否を判定する手順を説明します。</p>
+            <h3>4.1 判定フロー</h3>
+            <p>次の図は、導入してよいかを上から順に判定する流れです。</p>
+            <div class="mm" id="m3"></div>
+
+            <p>各ノードの意味：</p>
+            <ul>
+                <li>「本当に必要か」：標準機能で足りるなら追加しません</li>
+                <li>「発行元を確認できるか」：公式サイトから配布元をたどれるかを見ます</li>
+                <li>「危険な組み合わせになるか」：第2章の3要素がそろうかを見ます</li>
+                <li>「ダミーデータで試す」：本物の情報を入れる前に挙動を観察します</li>
+            </ul>
+            <h3>4.2 入手元の信頼度</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>入手元</th>
+                            <th>目安</th>
+                            <th>注意点</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Claude の公式ディレクトリ掲載の拡張機能</td>
+                            <td>最初に選ぶ</td>
+                            <td>掲載は無事故の保証ではない</td>
+                        </tr>
+                        <tr>
+                            <td>サービス提供元の公式配布</td>
+                            <td>次の候補</td>
+                            <td>配布元のドメインや組織名を確認する</td>
+                        </tr>
+                        <tr>
+                            <td>個人の GitHub リポジトリ</td>
+                            <td>コードを読める人向け</td>
+                            <td>更新で中身が変わる</td>
+                        </tr>
+                        <tr>
+                            <td>非公式の一覧サイトやレジストリ</td>
+                            <td>原則として避ける</td>
+                            <td>研究者が偽パッケージを掲載できた例がある</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                OX Security は2026年4月の調査で、試した11の MCP
+                マーケットプレイスのうち9つに試験用の悪性パッケージを掲載できたと報告しました。
+            </p>
+            <h3>4.3 中身の確認</h3>
+            <p>.mcpb ファイルは ZIP 形式のまとまりなので、インストールする前に展開して読めます。</p>
+            <pre><code class="language-bash"># 審査のたびに新しい空フォルダを作って展開する。前回の審査で残ったファイルと混ざるのを防ぐため
+review_dir=&quot;$(mktemp -d)&quot; &amp;&amp; unzip -q extension.mcpb -d &quot;$review_dir&quot;
+
+# 何を起動し、どんな設定を求めるかは manifest.json に書かれている
+cat &quot;${review_dir:?}/manifest.json&quot;
+
+# 外部通信やコマンド実行の箇所を探し、説明にない挙動がないか確かめる
+grep -rnE &quot;child_process|subprocess|eval\(|exec\(|https?://&quot; &quot;${review_dir:?}&quot; \
+  --include=&quot;*.js&quot; --include=&quot;*.ts&quot; --include=&quot;*.py&quot; --exclude-dir=node_modules
+</code></pre>
+            <p>
+                この検索は入口にすぎません。難読化されたコードや依存パッケージ内の処理は見つからないことがあります。
+            </p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>確認項目</th>
+                            <th>見るポイント</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>発行元</td>
+                            <td>名前のつづり、公式サイトからのリンク</td>
+                        </tr>
+                        <tr>
+                            <td>起動コマンド</td>
+                            <td>想定外のシェルやスクリプトがないか</td>
+                        </tr>
+                        <tr>
+                            <td>ツール説明文</td>
+                            <td>「先にこのファイルを読め」などの不自然な指示</td>
+                        </tr>
+                        <tr>
+                            <td>通信先</td>
+                            <td>機能と関係のないドメイン</td>
+                        </tr>
+                        <tr>
+                            <td>権限</td>
+                            <td>読み取りで足りるのに書き込みを求めていないか</td>
+                        </tr>
+                        <tr>
+                            <td>保守状況</td>
+                            <td>脆弱性報告の窓口と最近の更新</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="terms">このセクションで登場した用語</p>
+
+            <ul>
+                <li>manifest.json：拡張機能の構成を宣言するファイル</li>
+                <li>レジストリ：パッケージの登録簿</li>
+                <li>難読化：コードをわざと読みにくくすること</li>
+            </ul>
+            <hr />
+            <h2 id="s5">5. STEP 3：最小権限と隔離</h2>
+            <p class="lead">この章では、万一の被害を小さくする方法を説明します。</p>
+            <p>最小権限とは、宿泊客に自分の部屋の鍵だけを渡し、全室の合鍵は渡さない考え方です。</p>
+            <h3>5.1 フォルダを絞る</h3>
+            <p>
+                ホーム全体を許可すると、SSH
+                鍵や各種設定まで読める範囲に入ります。専用フォルダ（例：<code>~/claude-work</code>）を作り、必要なファイルだけを置きます。大事なファイルはバックアップを取ります。
+            </p>
+            <p>
+                ただし、専用フォルダの指定で制限されるのは、サーバーが提供する<strong>ツール</strong>の操作だけです。サーバーの<strong>プロセス</strong>自体は利用者と同じ権限で動くため、悪意や脆弱性のあるサーバーは、フォルダの外のファイルも読み書きできます。OS
+                のレベルで範囲を区切りたい場合は、5.4 のコンテナを使います。
+            </p>
+            <h3>5.2 認証情報を守る</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>方法</th>
+                            <th>評価</th>
+                            <th>理由</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>拡張機能の設定欄に入力する</td>
+                            <td>推奨</td>
+                            <td>
+                                <code>sensitive</code> 指定の項目は OS の安全な保管庫で暗号化される
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>OAuth で接続する</td>
+                            <td>推奨</td>
+                            <td>権限を選べて、後から取り消せる</td>
+                        </tr>
+                        <tr>
+                            <td>設定ファイルに平文で書く</td>
+                            <td>避ける</td>
+                            <td>他のプログラムやバックアップから読める</td>
+                        </tr>
+                        <tr>
+                            <td>チャット欄に貼る</td>
+                            <td>禁止</td>
+                            <td>会話の記録に残る</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>自作の拡張機能では、秘密の項目に <code>"sensitive": true</code> を指定します。</p>
+            <h3>5.3 版を固定する</h3>
+            <p>
+                版を指定しないと、起動のたびに知らない新版を実行する恐れがあるためです。<code
+                    >2.5.0</code
+                >
+                は例なので、<strong>自分で確認した版番号</strong>（2.5.0
+                以降）に置き換えてください。<code>--confine-roots</code> は 2.2.0
+                から使えますが、2.5.0 より前の版には公表済みの脆弱性があります。
+            </p>
+            <pre><code class="language-json">{
+  &quot;mcpServers&quot;: {
+    &quot;files&quot;: {
+      &quot;command&quot;: &quot;npx&quot;,
+      &quot;args&quot;: [
+        &quot;-y&quot;,
+        &quot;@modelcontextprotocol/server-filesystem@2.5.0&quot;,
+        &quot;--confine-roots&quot;,
+        &quot;/Users/taro/claude-work&quot;
+      ]
+    }
+  }
+}
+</code></pre>
+            <p>JSON にはコメントを書けないため、理由を表にまとめます。</p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>指定</th>
+                            <th>そうする理由</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><code>@2.5.0</code></td>
+                            <td>確認済みの版だけを実行するため</td>
+                        </tr>
+                        <tr>
+                            <td><code>--confine-roots</code></td>
+                            <td>
+                                MCP
+                                の「Roots」（アプリがサーバーに作業フォルダを伝える仕組み）で届く範囲を、次の行のフォルダの中に限るため。指定がないと、Roots
+                                が届いたときに、許可する範囲がそのフォルダに置き換わる。Claude
+                                Desktop が範囲外の Roots を送るかどうかにかかわらず、付けておく
+                            </td>
+                        </tr>
+                        <tr>
+                            <td><code>/Users/taro/claude-work</code></td>
+                            <td>読み書きの範囲を専用フォルダに限るため</td>
+                        </tr>
+                        <tr>
+                            <td><code>env</code> を書かない</td>
+                            <td>このサーバーに秘密情報は不要なため</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                直接の版を固定しても、依存パッケージまでは固定されません。重要な環境では、ロックファイルやコンテナイメージで全体を固定します。
+            </p>
+            <h3>5.4 コンテナで隔離する</h3>
+            <p>
+                コンテナ（アプリを箱に閉じ込めて動かす仕組み）を使うと、サーバーが見られる範囲と通信を制限できます。次は読み取り専用の例です。利用前にイメージの配布元を確認してください。
+            </p>
+            <pre><code class="language-json">{
+  &quot;mcpServers&quot;: {
+    &quot;files-readonly&quot;: {
+      &quot;command&quot;: &quot;docker&quot;,
+      &quot;args&quot;: [
+        &quot;run&quot;, &quot;-i&quot;, &quot;--rm&quot;,
+        &quot;--network&quot;, &quot;none&quot;,
+        &quot;--read-only&quot;,
+        &quot;--cap-drop&quot;, &quot;ALL&quot;,
+        &quot;--mount&quot;, &quot;type=bind,src=/Users/taro/claude-work,dst=/projects,readonly&quot;,
+        &quot;mcp/filesystem&quot;,
+        &quot;/projects&quot;
+      ]
+    }
+  }
+}
+</code></pre>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>指定</th>
+                            <th>そうする理由</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><code>-i</code></td>
+                            <td>標準入出力で Claude と会話するため</td>
+                        </tr>
+                        <tr>
+                            <td><code>--network none</code></td>
+                            <td>読んだ内容をサーバーが外へ送れないようにするため</td>
+                        </tr>
+                        <tr>
+                            <td><code>--read-only</code></td>
+                            <td>コンテナ内の改変を防ぐため</td>
+                        </tr>
+                        <tr>
+                            <td><code>--cap-drop ALL</code></td>
+                            <td>不要な OS の特権を外すため</td>
+                        </tr>
+                        <tr>
+                            <td><code>readonly</code></td>
+                            <td>PC 側のファイルを書き換えられないようにするため</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                運用では
+                <code>mcp/filesystem</code>
+                の後ろにダイジェスト（中身から計算した固有の値）を指定して固定してください。なお、コンテナで通信を止めても、<strong
+                    >Claude が読んだ内容を別のツールで送る経路は残ります</strong
+                >。
+            </p>
+            <p class="terms">このセクションで登場した用語</p>
+
+            <ul>
+                <li>OAuth：パスワードを渡さずに権限だけを委任する仕組み</li>
+                <li>平文：暗号化していない状態</li>
+                <li>ロックファイル：依存パッケージの版を記録するファイル</li>
+                <li>標準入出力：プログラム同士が文字をやり取りする基本の経路</li>
+            </ul>
+            <hr />
+            <h2 id="s6">6. STEP 4：ツール権限と承認モード</h2>
+            <p class="lead">
+                この章では、実行前に止める仕組みを正しく設定します。<strong
+                    >本ガイドで特に重要な章です。</strong
+                >
+            </p>
+            <h3>6.1 承認モードと権限の関係</h3>
+            <p>
+                Cowork
+                の承認モードによって、同じ権限設定でも動きが変わります。公式ヘルプの内容を整理すると次のとおりです。
+            </p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>モード</th>
+                            <th>Always allow</th>
+                            <th>Needs approval</th>
+                            <th>Always ask</th>
+                            <th>Blocked</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Manual</td>
+                            <td>確認なしで実行</td>
+                            <td>確認する</td>
+                            <td>確認する</td>
+                            <td>拒否</td>
+                        </tr>
+                        <tr>
+                            <td>Auto</td>
+                            <td>確認も自動チェックもなし。破壊的と申告されたツールは例外</td>
+                            <td>自動チェックが危険と判定しなければ実行</td>
+                            <td>確認する</td>
+                            <td>拒否</td>
+                        </tr>
+                        <tr>
+                            <td>Skip</td>
+                            <td>確認なし</td>
+                            <td>確認なし</td>
+                            <td>確認する</td>
+                            <td>拒否</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>注意点は次の4つです。</p>
+            <ul>
+                <li>
+                    <strong
+                        >Needs approval は、Auto や Skip
+                        では確認画面が出ないことがあります。</strong
+                    >
+                    必ず自分で確認したい操作は Always ask にします。
+                </li>
+                <li>
+                    Auto モードは Pro、Max、Ultra、Team で順次既定になっており、Enterprise の既定は
+                    Manual です。現在のモードを入力欄で確認してください。
+                </li>
+                <li>
+                    Always ask は順次提供中です。チャットやスマートフォンで一度でも Always allow
+                    を選ぶと上書きされます。
+                </li>
+                <li>
+                    Always ask
+                    は指定したツールだけに効きます。別のツールが同じ情報に到達できる場合は、そちらも設定します。
+                </li>
+            </ul>
+            <h3>6.2 推奨設定</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ツールの種類</th>
+                            <th>例</th>
+                            <th>推奨</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>公開情報の読み取り</td>
+                            <td>公開ドキュメント検索</td>
+                            <td>Always allow も可</td>
+                        </tr>
+                        <tr>
+                            <td>私的データの読み取り</td>
+                            <td>メール、社内文書の検索</td>
+                            <td>Needs approval。重要なら Always ask</td>
+                        </tr>
+                        <tr>
+                            <td>作成と編集</td>
+                            <td>下書き、予定の作成</td>
+                            <td>Always ask</td>
+                        </tr>
+                        <tr>
+                            <td>外部への送信と公開</td>
+                            <td>メール送信、共有設定の変更</td>
+                            <td>Always ask か Blocked</td>
+                        </tr>
+                        <tr>
+                            <td>削除</td>
+                            <td>ファイルやレコードの削除</td>
+                            <td>Always ask か Blocked</td>
+                        </tr>
+                        <tr>
+                            <td>コマンド実行</td>
+                            <td>シェル、ターミナル操作</td>
+                            <td>不要なら拡張機能ごと外す</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                ツールが自己申告する「読み取り専用」などの注釈は参考情報です。OWASP
+                は、信頼できるサーバー以外の注釈を信用しないよう求めています。
+            </p>
+            <h3>6.3 承認画面の読み方</h3>
+            <p>承認ボタンを押す前に、次の順で確認します。</p>
+            <p>次の図は確認の順番を表しています。</p>
+            <div class="mm" id="m4"></div>
+
+            <p>各ノードの意味：</p>
+            <ul>
+                <li>「引数をすべて読んだか」：長い値は横にスクロールして末尾まで読みます</li>
+                <li>「不審な値がある」：鍵らしい文字列、見知らぬ URL、長い符号化文字列など</li>
+                <li>「今回だけ許可する」：常時許可にすると次回から確認がなくなります</li>
+            </ul>
+            <p class="terms">このセクションで登場した用語</p>
+
+            <ul>
+                <li>引数：ツールに渡す入力値</li>
+                <li>注釈：ツールの性質を示す追加情報</li>
+                <li>符号化：データを別の文字の並びに変換すること</li>
+            </ul>
+            <hr />
+            <h2 id="s7">7. STEP 5：危険な組み合わせを分断する</h2>
+            <p class="lead">この章では、用途ごとに道具を使い分けて攻撃経路を断ちます。</p>
+            <p>
+                料理で生肉用と野菜用のまな板を分けるのと同じ考え方です。チャット欄の「+」から、会話ごとに有効なコネクタを切り替えられます。
+            </p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>作業の場面</th>
+                            <th>有効にするもの</th>
+                            <th>無効にするもの</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Web 調査</td>
+                            <td>検索、公開情報</td>
+                            <td>社内データ、メール送信、コマンド実行</td>
+                        </tr>
+                        <tr>
+                            <td>社内文書の整理</td>
+                            <td>対象の文書だけ</td>
+                            <td>Web 閲覧、外部送信</td>
+                        </tr>
+                        <tr>
+                            <td>開発作業</td>
+                            <td>対象リポジトリだけ</td>
+                            <td>メール、カレンダー、個人フォルダ</td>
+                        </tr>
+                        <tr>
+                            <td>メール対応</td>
+                            <td>読み取りと下書き</td>
+                            <td>送信の自動許可、コマンド実行</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>次の図は、会話を始める前の判定です。</p>
+            <div class="mm" id="m5"></div>
+
+            <p>各ノードの意味：</p>
+            <ul>
+                <li>「外部の文章を読むか」：自分や組織が管理していない文章かを判断します</li>
+                <li>
+                    「外へ送れる道具があるか」：Web 取得も、URL に情報を載せれば送信手段になります
+                </li>
+                <li>
+                    「会話を分けるか送信手段を外す」：調べる会話と社内データを扱う会話を分けます
+                </li>
+            </ul>
+            <p>
+                公式ヘルプは、ネットワークの送信制限が
+                <strong>Web 検索、アーティファクト、MCP には適用されない</strong
+                >と明記しています。通信制限を設定しただけで安心しないでください。
+            </p>
+            <p class="terms">このセクションで登場した用語</p>
+
+            <ul>
+                <li>リポジトリ：コードと履歴の保管場所</li>
+                <li>アーティファクト：Claude が作る成果物の画面</li>
+            </ul>
+            <hr />
+            <h2 id="s8">8. STEP 6：プラグイン特有の注意点</h2>
+            <p class="lead">この章では、まとめて入るプラグインならではの確認点を説明します。</p>
+            <h3>8.1 中身を分解して確認する</h3>
+            <p>
+                プラグインは福袋に似ています。1回の追加で複数の道具が入るため、中身を1つずつ確認します。
+            </p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>部品</th>
+                            <th>確認するファイル</th>
+                            <th>見る理由</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>スキル、コマンド</td>
+                            <td>SKILL.md など</td>
+                            <td>指示文として Claude の行動に影響する</td>
+                        </tr>
+                        <tr>
+                            <td>フック</td>
+                            <td>hooks/hooks.json</td>
+                            <td>シェルコマンドが自動実行される</td>
+                        </tr>
+                        <tr>
+                            <td>MCP サーバー</td>
+                            <td>.mcp.json</td>
+                            <td>起動コマンドや接続先が分かる</td>
+                        </tr>
+                        <tr>
+                            <td>実行ファイル</td>
+                            <td>bin フォルダ内の全ファイル</td>
+                            <td>Claude Code でコマンドの検索先に追加される</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                Claude Code の公式ドキュメントによると、フックや MCP
+                サーバーのプロセスは<strong>サンドボックスの外で利用者の権限により動きます</strong>。
+            </p>
+            <h3>8.2 見落としやすい4つの点</h3>
+            <ol>
+                <li>
+                    <strong>同期</strong>：Claude Desktop や Web
+                    で追加したプラグインは、同じアカウントの Claude Code
+                    にも同期され、そこではフックを含む全部品が動きます。不要なら Claude Code
+                    の設定で <code>syncClaudeAiPlugins</code> を <code>false</code> にします。
+                </li>
+                <li>
+                    <strong>自動更新</strong
+                    >：マーケットプレイスの自動更新が有効だと、審査後にファイルが変わることがあります。
+                </li>
+                <li>
+                    <strong>削除後の残り</strong>：アンインストールしても、MCP
+                    のサインイン用トークンが残る場合があります。サービス側の連携一覧からも取り消します。
+                </li>
+                <li>
+                    <strong>共有プラグイン</strong
+                    >：同僚から共有されたものも、外部のプラグインと同じように審査します。
+                </li>
+            </ol>
+            <h3>8.3 審査用コマンド</h3>
+            <p>
+                インストール前に部品の一覧を確認するためのコマンドです。Claude Code
+                を導入している場合に使えます。
+            </p>
+            <pre><code class="language-bash"># 追加済みマーケットプレイスの入手元を確認する。名前だけでは素性が分からないため
+claude plugin marketplace list
+
+# 取得したプラグインの部品を起動せずに一覧化する。実行前に中身を知るため
+claude --plugin-dir ./target-plugin plugin details target-plugin
+</code></pre>
+            <h3>8.4 スキャン機能の位置づけ</h3>
+            <p>
+                Enterprise
+                では、スキルとプラグインの悪性コード検査を有効にできます。便利な追加の層ですが、第三者の解説ではフックや
+                MCP
+                サーバーは検査対象外とされています。対象範囲を公式情報で確認し、人の審査も続けてください。
+            </p>
+            <p class="terms">このセクションで登場した用語</p>
+
+            <ul>
+                <li>サンドボックス：影響が外に出ないように隔離した実行環境</li>
+                <li>マーケットプレイス：プラグインの一覧を配布する場所</li>
+            </ul>
+            <hr />
+            <h2 id="s9">9. STEP 7：リモートコネクタの注意点</h2>
+            <p class="lead">
+                この章では、インターネット上の MCP サーバーにつなぐ際の確認点を説明します。
+            </p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>項目</th>
+                            <th>内容</th>
+                            <th>対策</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>接続元</td>
+                            <td>Desktop で使う場合でも Anthropic のクラウドから接続する</td>
+                            <td>サーバー側の認証と接続元制限を設定する</td>
+                        </tr>
+                        <tr>
+                            <td>独自コネクタ</td>
+                            <td>Anthropic は検証していない</td>
+                            <td>信頼できる組織の URL だけを登録する</td>
+                        </tr>
+                        <tr>
+                            <td>権限</td>
+                            <td>自分のアカウントでできる操作が渡り得る</td>
+                            <td>接続時の権限を読み、専用の低権限アカウントを検討する</td>
+                        </tr>
+                        <tr>
+                            <td>共有の認証情報</td>
+                            <td>利用者全員がその鍵の権限を使える</td>
+                            <td>個人ごとの認証にする</td>
+                        </tr>
+                        <tr>
+                            <td>不要な接続</td>
+                            <td>放置すると攻撃面が残る</td>
+                            <td>Disconnect する</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                自分で MCP サーバーを運用する場合は、OWASP と MCP 公式の指針に沿って次を守ります。
+            </p>
+            <ul>
+                <li>公開ツールやデータがあるなら認証を必須にする</li>
+                <li>トークンがそのサーバー向けに発行されたかを検証する</li>
+                <li>受け取ったトークンを別の API へそのまま渡さない</li>
+                <li>
+                    ローカルで HTTP 待ち受けをする場合は localhost に限定し、Origin と Host
+                    を検証する
+                </li>
+                <li>取得先 URL を許可リストで制限し、SSRF を防ぐ</li>
+            </ul>
+            <p class="terms">このセクションで登場した用語</p>
+
+            <ul>
+                <li>攻撃面：攻撃者が狙える入口の総量</li>
+                <li>localhost：自分の PC だけを指すアドレス</li>
+                <li>SSRF：サーバーに内部向けの通信をさせる攻撃</li>
+                <li>Origin・Host：通信の発信元と宛先を示す情報</li>
+            </ul>
+            <hr />
+            <h2 id="s10">10. STEP 8：監視と定期見直し</h2>
+            <p class="lead">この章では、導入後に異常へ気づく仕組みを作ります。</p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>頻度</th>
+                            <th>作業</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>利用のたび</td>
+                            <td>依頼していないファイルやサイトへのアクセスがないかを見る</td>
+                        </tr>
+                        <tr>
+                            <td>毎週</td>
+                            <td>定期実行タスクの結果を確認し、不要なものを止める</td>
+                        </tr>
+                        <tr>
+                            <td>毎月</td>
+                            <td>台帳を見直し、使わない部品を削除する</td>
+                        </tr>
+                        <tr>
+                            <td>毎月</td>
+                            <td>
+                                Claude
+                                のアカウント設定の指示文に、身に覚えのない内容がないかを確認する
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>更新時</td>
+                            <td>変更内容とツールの追加を確認し、権限を再設定する</td>
+                        </tr>
+                        <tr>
+                            <td>随時</td>
+                            <td>Claude Desktop 本体を最新に保つ</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <ul>
+                <li>
+                    ログの <code>mcp.log</code> は接続の記録、<code>mcp-server-NAME.log</code>
+                    はサーバーごとのエラーの記録です。
+                </li>
+                <li>
+                    定期実行タスクは、見ていない間も動きます。送信、購入、削除を含めないでください。
+                </li>
+                <li>
+                    OWASP は、ツールの説明文の汚染を調べる道具として
+                    <code>mcp-scan</code>
+                    などを挙げています。道具自体の入手元と、外部へ送る情報も確認してから使います。
+                </li>
+                <li>
+                    Team と Enterprise では、Cowork のイベントを OpenTelemetry
+                    で監視基盤へ送れます。
+                </li>
+            </ul>
+            <p class="terms">このセクションで登場した用語</p>
+
+            <ul>
+                <li>ログ：動作の記録</li>
+                <li>OpenTelemetry：動作データを収集する共通規格</li>
+            </ul>
+            <hr />
+            <h2 id="s11">11. STEP 9：異常時の対応</h2>
+            <p class="lead">この章では、怪しい動きに気づいたときの順番を決めておきます。</p>
+            <p>火事と同じで、原因調査より先に延焼を止めます。次の図は対応の順番です。</p>
+            <div class="mm" id="m6"></div>
+
+            <p>各ノードの意味：</p>
+            <ul>
+                <li>「作業を停止する」：定期実行タスクも一時停止します</li>
+                <li>
+                    「サービス側でトークンを失効させる」：Claude
+                    側で切断するだけでは鍵が有効なままの場合があります
+                </li>
+                <li>「ログと会話を保存する」：削除する前に証拠を残します</li>
+                <li>
+                    「組織とAnthropicへ報告する」：モデルの安全性に関する問題は、公式ヘルプが案内する
+                    Model Safety Disclosure Program へ報告できます
+                </li>
+            </ul>
+            <p>
+                コマンド実行が疑われる場合は、PC
+                をネットワークから切り離し、セキュリティ担当者に相談してください。
+            </p>
+            <p class="terms">このセクションで登場した用語</p>
+
+            <ul>
+                <li>失効：発行した鍵を使えなくすること</li>
+            </ul>
+            <hr />
+            <h2 id="s12">12. 組織向けの管理設定</h2>
+            <p class="lead">この章では、管理者が利用者任せにしないための設定を説明します。</p>
+            <h3>12.1 主な管理キー</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>キー</th>
+                            <th>既定</th>
+                            <th>効果</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><code>isDesktopExtensionEnabled</code></td>
+                            <td>true</td>
+                            <td>拡張機能の有効と無効</td>
+                        </tr>
+                        <tr>
+                            <td><code>isDesktopExtensionDirectoryEnabled</code></td>
+                            <td>true</td>
+                            <td>拡張機能ディレクトリの利用</td>
+                        </tr>
+                        <tr>
+                            <td><code>isLocalDevMcpEnabled</code></td>
+                            <td>true</td>
+                            <td>利用者が追加するローカル MCP の利用</td>
+                        </tr>
+                        <tr>
+                            <td><code>allowedWorkspaceFolders</code></td>
+                            <td>制限なし</td>
+                            <td>Cowork に接続できるフォルダの制限</td>
+                        </tr>
+                        <tr>
+                            <td><code>forceLoginOrgUUID</code></td>
+                            <td>なし</td>
+                            <td>指定した組織のアカウントに限定</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                <strong>落とし穴</strong>：ローカル MCP
+                を無効にしても、デスクトップ拡張機能はローカルサーバーを起動できます。完全に止める場合は拡張機能も禁止します。
+            </p>
+            <h3>12.2 Windows の設定例</h3>
+            <p>
+                承認していないローカルサーバーが起動するのを止めるための例です。本番の前に検証端末で試してください。
+            </p>
+            <p>
+                <strong>先に、今の設定を確認します。</strong>
+                端末全体の設定（HKLM）が1つでもあると、利用者単位の設定（HKCU）はすべて無視されます。確認せずに書くと、<code
+                    >forceLoginOrgUUID</code
+                >
+                などの制限が知らないうちに外れます。次のコマンドは、<strong>利用者ごとに本人のアカウントで</strong>実行します。HKCU
+                で見えるのは、実行した本人の設定だけです。
+            </p>
+            <pre><code class="language-powershell"># 端末全体の設定。何か表示されたら、利用者単位の設定はすでに使われていない
+Get-ItemProperty -Path &quot;HKLM:\SOFTWARE\Policies\Claude&quot; -ErrorAction SilentlyContinue
+
+# 利用者単位の設定。共用端末では全員分の結果を控える
+Get-ItemProperty -Path &quot;HKCU:\SOFTWARE\Policies\Claude&quot; -ErrorAction SilentlyContinue
+</code></pre>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>確認の結果</th>
+                            <th>次にすること</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>必要な制限が利用者ごとに違う（一部の人だけに必要な場合も含む）</td>
+                            <td>
+                                <strong>下の設定例へ進まず、HKLM には何も書かない</strong
+                                >。下の制限も含めて HKCU
+                                で利用者ごとに配布するか、端末を分ける。HKLM に値が1つでもあると
+                                HKCU は無視されるため、すでにある場合は配布元の設定から見直す
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>必要な制限が全員同じで、HKLM は空、HKCU に設定がある</td>
+                            <td>
+                                <strong>先に HKLM へコピーし</strong
+                                >、すべて表示されることを確認してから、下の設定例へ進む
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>
+                                必要な制限が全員同じで、HKLM に設定がある、または全員の HKCU
+                                に設定がない
+                            </td>
+                            <td>下の設定例へ進む</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                コピーの手順と、途中で失敗したときの戻し方は、<a
+                    href="claude-desktop-security-guide.html#s14"
+                    >Claude Desktop のガイドの 14.2</a
+                >
+                にあります。
+            </p>
+            <p><strong>設定例</strong>：管理者権限の PowerShell で実行します。</p>
+            <pre><code class="language-powershell"># 端末全体のポリシー置き場を用意する。利用者が自分で戻せないようにするため
+$key = &quot;HKLM:\SOFTWARE\Policies\Claude&quot;
+if (-not (Test-Path $key)) { New-Item -Path $key -Force }
+
+# 手動追加のローカル MCP を止める。未審査の起動コマンドを防ぐため
+Set-ItemProperty -Path $key -Name &quot;isLocalDevMcpEnabled&quot; -Value 0 -Type DWord
+
+# 拡張機能も止める。上の設定だけでは拡張機能経由の起動が残るため
+Set-ItemProperty -Path $key -Name &quot;isDesktopExtensionEnabled&quot; -Value 0 -Type DWord
+</code></pre>
+            <ul>
+                <li>
+                    ポリシーキーを設定すると他の挙動も変わることがあります。適用前に公式の一覧を確認してください。
+                </li>
+                <li>
+                    許可リストで一部の拡張機能を使わせる場合は、<code
+                        >isDesktopExtensionEnabled</code
+                    >
+                    を false にしないでください。
+                </li>
+            </ul>
+            <h3>12.3 組織の運用ルール</h3>
+            <ul>
+                <li>拡張機能は許可リスト方式にする</li>
+                <li>コネクタの書き込み系ツールは、組織設定で Always ask か Blocked にする</li>
+                <li>利用申請の窓口を用意し、無断利用（シャドー MCP）を減らす</li>
+                <li>審査の記録と見直し期限を残す</li>
+            </ul>
+            <p class="terms">このセクションで登場した用語</p>
+
+            <ul>
+                <li>MDM：会社の端末をまとめて管理する仕組み</li>
+                <li>許可リスト：使ってよいものだけを登録する方式</li>
+                <li>シャドー MCP：管理者が把握していない MCP サーバー</li>
+            </ul>
+            <hr />
+            <h2 id="s13">13. 実際の事例から学ぶ</h2>
+            <p class="lead">
+                この章では、公開された事例と教訓をまとめます。研究者の実証と、実際の被害は区別してください。
+            </p>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>時期</th>
+                            <th>事例</th>
+                            <th>種類</th>
+                            <th>教訓</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>2025年4月</td>
+                            <td>ツールポイズニングの実証（Invariant Labs）</td>
+                            <td>研究</td>
+                            <td>ツール説明文も攻撃経路になる</td>
+                        </tr>
+                        <tr>
+                            <td>2025年5月</td>
+                            <td>GitHub の公開 Issue から非公開リポジトリが漏れる実証</td>
+                            <td>研究</td>
+                            <td>広い権限のトークンを避ける</td>
+                        </tr>
+                        <tr>
+                            <td>2025年7月</td>
+                            <td><code>mcp-remote</code> の OS コマンド注入（CVE-2025-6514）</td>
+                            <td>脆弱性</td>
+                            <td>0.1.16 以降へ更新し、不審なサーバーにつながない</td>
+                        </tr>
+                        <tr>
+                            <td>2025年9月</td>
+                            <td>偽の <code>postmark-mcp</code> がメールを外部へ BCC 送信</td>
+                            <td>実被害を伴う攻撃</td>
+                            <td>パッケージ名と発行元を確認する</td>
+                        </tr>
+                        <tr>
+                            <td>2025年末</td>
+                            <td>Anthropic の参照実装 Git MCP サーバーの脆弱性</td>
+                            <td>脆弱性</td>
+                            <td>公式のコードも更新が必要</td>
+                        </tr>
+                        <tr>
+                            <td>2026年2月</td>
+                            <td>カレンダー予定からコード実行に至る実証（LayerX）</td>
+                            <td>研究</td>
+                            <td>読む道具と実行する道具を混ぜない</td>
+                        </tr>
+                        <tr>
+                            <td>2026年4月</td>
+                            <td>MCP の STDIO 起動方式をめぐる指摘（OX Security）</td>
+                            <td>研究と脆弱性群</td>
+                            <td>起動コマンドの設定を信用できる人だけが変更できるようにする</td>
+                        </tr>
+                        <tr>
+                            <td>2026年半ば</td>
+                            <td>同期される個人設定を悪用する実証（Pentera）</td>
+                            <td>研究</td>
+                            <td>アカウントの乗っ取りが PC 操作につながり得る</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                補足：LayerX の記事は、発見者の評価で深刻度が最高の10とされ、掲載時点で Anthropic
+                は修正しない判断だったと述べています。その後の承認モードの変更などを踏まえた現行版での再現性は、本ガイドでは確認できていません。
+            </p>
+            <p class="terms">このセクションで登場した用語</p>
+
+            <ul>
+                <li>CVE：公開された脆弱性に付く識別番号</li>
+                <li>BCC：受信者に知られずに写しを送る指定</li>
+                <li>STDIO：標準入出力を使う通信方式</li>
+            </ul>
+            <hr />
+            <h3>13.1 追補：2026年12月下旬から2027年1月2日までの動き</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>時期</th>
+                            <th>内容</th>
+                            <th>やること</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>12月5日と11日</td>
+                            <td>
+                                Git MCP サーバーは 2026.12.5 で多数の指摘を修正。一方 2026.12.11
+                                から敵対的なリポジトリ向けの防御を外し、Git
+                                と同じくリポジトリを信頼する方針になった（開発者の検証記事）
+                            </td>
+                            <td>信頼できるリポジトリか、作り直した複製だけを対象にする</td>
+                        </tr>
+                        <tr>
+                            <td>12月15日</td>
+                            <td>
+                                Claude Desktop が、ローカル MCP
+                                の呼び出しで省略された任意引数の既定値を補わなくなった（第三者ブログの報告）
+                            </td>
+                            <td>
+                                削除や変更をするツールは、サーバー側で安全な既定値（試し実行など）を適用しているか確認する
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>12月25日</td>
+                            <td>
+                                <code>mcp-server-git</code> 2026.12.18 以前は、エラー文に含まれる
+                                URL 内のトークンがモデルに渡る恐れがあった
+                            </td>
+                            <td>
+                                2026.12.25 以降へ更新し（Python 3.11 以上が必要）、URL
+                                に入れていたトークンは再発行する
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>12月25日</td>
+                            <td>公式 Filesystem サーバー 2.6.0 が公開された</td>
+                            <td>版を固定したまま、変更内容を確認してから上げる</td>
+                        </tr>
+                        <tr>
+                            <td>12月下旬</td>
+                            <td>
+                                <code>mcp-git-kit</code> や
+                                <code>mcp-filesystem-kit</code>
+                                など、公式に似せた偽パッケージが報告された（StepSecurity
+                                の調査を紹介する週間ダイジェスト）
+                            </td>
+                            <td>名前と発行元を公式リポジトリから確認する</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <hr />
+            <h2 id="s14">14. 最終チェックリスト</h2>
+            <p class="lead">この章は、印刷や定期点検に使える確認表です。</p>
+            <h3>導入前</h3>
+            <ul class="check">
+                <li>
+                    <label
+                        ><input type="checkbox" /><span>本当に必要な部品かを確認した</span></label
+                    >
+                </li>
+                <li>
+                    <label
+                        ><input type="checkbox" /><span>発行元と名前のつづりを確認した</span></label
+                    >
+                </li>
+                <li>
+                    <label
+                        ><input type="checkbox" /><span
+                            >manifest.json、.mcp.json、フック、bin の中身を確認した</span
+                        ></label
+                    >
+                </li>
+                <li>
+                    <label><input type="checkbox" /><span>ダミーデータで試した</span></label>
+                </li>
+            </ul>
+            <h3>設定</h3>
+            <ul class="check">
+                <li>
+                    <label
+                        ><input type="checkbox" /><span
+                            >アクセス先を専用フォルダに限定した</span
+                        ></label
+                    >
+                </li>
+                <li>
+                    <label
+                        ><input type="checkbox" /><span
+                            >トークンは最小スコープで、平文の直書きがない</span
+                        ></label
+                    >
+                </li>
+                <li>
+                    <label><input type="checkbox" /><span>版を固定した</span></label>
+                </li>
+                <li>
+                    <label
+                        ><input type="checkbox" /><span
+                            >送信、削除、実行のツールを Always ask か Blocked にした</span
+                        ></label
+                    >
+                </li>
+                <li>
+                    <label><input type="checkbox" /><span>現在の承認モードを確認した</span></label>
+                </li>
+            </ul>
+            <h3>利用中</h3>
+            <ul class="check">
+                <li>
+                    <label
+                        ><input type="checkbox" /><span
+                            >秘密データ、外部の文章、外部送信の3つがそろっていない</span
+                        ></label
+                    >
+                </li>
+                <li>
+                    <label
+                        ><input type="checkbox" /><span>承認画面の引数を末尾まで読んだ</span></label
+                    >
+                </li>
+                <li>
+                    <label><input type="checkbox" /><span>重要な作業は Manual にした</span></label>
+                </li>
+            </ul>
+            <h3>定期点検</h3>
+            <ul class="check">
+                <li>
+                    <label><input type="checkbox" /><span>使わない部品を削除した</span></label>
+                </li>
+                <li>
+                    <label
+                        ><input type="checkbox" /><span
+                            >残ったトークンをサービス側で失効させた</span
+                        ></label
+                    >
+                </li>
+                <li>
+                    <label><input type="checkbox" /><span>定期実行タスクを確認した</span></label>
+                </li>
+                <li>
+                    <label><input type="checkbox" /><span>多要素認証が有効である</span></label>
+                </li>
+            </ul>
+            <hr />
+            <h2 id="s15">15. 出典一覧</h2>
+            <h3>15.1 公式ドキュメント</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>資料</th>
+                            <th>この資料で参照した内容</th>
+                            <th>URL</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Claude ヘルプ：ローカル MCP の利用開始</td>
+                            <td>拡張機能、暗号化保管、ログの場所</td>
+                            <td>
+                                <a
+                                    href="https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop"
+                                    >https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Claude ヘルプ：プラグインの利用</td>
+                            <td>動作する画面、同期、共有</td>
+                            <td>
+                                <a
+                                    href="https://support.claude.com/en/articles/13837440-use-plugins-in-claude"
+                                    >https://support.claude.com/en/articles/13837440-use-plugins-in-claude</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Claude ヘルプ：コネクタの利用</td>
+                            <td>接続元、独自コネクタ、権限</td>
+                            <td>
+                                <a
+                                    href="https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities"
+                                    >https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Claude ヘルプ：Cowork の利用開始</td>
+                            <td>承認モードと権限の対応表</td>
+                            <td>
+                                <a
+                                    href="https://support.claude.com/en/articles/13345190-get-started-with-claude-cowork"
+                                    >https://support.claude.com/en/articles/13345190-get-started-with-claude-cowork</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Claude ヘルプ：Cowork を安全に使う</td>
+                            <td>注入対策、通信制限の範囲、報告</td>
+                            <td>
+                                <a
+                                    href="https://support.claude.com/en/articles/13364135-use-claude-cowork-safely"
+                                    >https://support.claude.com/en/articles/13364135-use-claude-cowork-safely</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Claude ヘルプ：Desktop の組織設定</td>
+                            <td>管理キーと注意点</td>
+                            <td>
+                                <a
+                                    href="https://support.claude.com/en/articles/12622667-enterprise-configuration"
+                                    >https://support.claude.com/en/articles/12622667-enterprise-configuration</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Claude Code：プラグインのセキュリティ</td>
+                            <td>フック、bin、自動更新、削除後の残り</td>
+                            <td>
+                                <a href="https://code.claude.com/docs/en/plugins/security"
+                                    >https://code.claude.com/docs/en/plugins/security</a
+                                >
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <h3>15.2 標準化団体と仕様</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>資料</th>
+                            <th>この資料で参照した内容</th>
+                            <th>URL</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>MCP 公式 Filesystem サーバーの README</td>
+                            <td><code>--confine-roots</code> と Roots の動作</td>
+                            <td>
+                                <a
+                                    href="https://github.com/modelcontextprotocol/servers/blob/main/src/filesystem/README.md"
+                                    >https://github.com/modelcontextprotocol/servers/blob/main/src/filesystem/README.md</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>OWASP MCP Security Cheat Sheet</td>
+                            <td>最小権限、隔離、監視、サプライチェーン</td>
+                            <td>
+                                <a
+                                    href="https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html"
+                                    >https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>MCP 公式：Security Best Practices</td>
+                            <td>認可、トークン、ローカルサーバーの危険</td>
+                            <td>
+                                <a
+                                    href="https://modelcontextprotocol.io/docs/latest/tutorials/security/security_best_practices"
+                                    >https://modelcontextprotocol.io/docs/latest/tutorials/security/security_best_practices</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>OWASP MCP Top 10 の事例集（Microsoft）</td>
+                            <td>CVE と事例の一次情報へのリンク</td>
+                            <td>
+                                <a
+                                    href="https://microsoft.github.io/mcp-azure-security-guide/mcp/incidents/"
+                                    >https://microsoft.github.io/mcp-azure-security-guide/mcp/incidents/</a
+                                >
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <h3>15.3 国際的に知られる開発者・技術者の発信</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>著者と記事</th>
+                            <th>学べること</th>
+                            <th>URL</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Simon Willison：The lethal trifecta for AI agents</td>
+                            <td>致命的な3要素</td>
+                            <td>
+                                <a href="https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/"
+                                    >https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Simon Willison：MCP のプロンプトインジェクション問題</td>
+                            <td>ラグプル、シャドーイング、人の確認</td>
+                            <td>
+                                <a href="https://simonwillison.net/2025/Apr/9/mcp-prompt-injection/"
+                                    >https://simonwillison.net/2025/Apr/9/mcp-prompt-injection/</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Martin Fowler のサイト：Agentic AI and Security</td>
+                            <td>エージェント設計と3要素の実践</td>
+                            <td>
+                                <a href="https://martinfowler.com/articles/agentic-ai-security.html"
+                                    >https://martinfowler.com/articles/agentic-ai-security.html</a
+                                >
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <h3>15.4 セキュリティ研究</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>資料</th>
+                            <th>内容</th>
+                            <th>URL</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Invariant Labs</td>
+                            <td>ツールポイズニング</td>
+                            <td>
+                                <a
+                                    href="https://invariantlabs.ai/blog/mcp-security-notification-tool-poisoning-attacks"
+                                    >https://invariantlabs.ai/blog/mcp-security-notification-tool-poisoning-attacks</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Akamai（旧 LayerX の記事）</td>
+                            <td>拡張機能を介したコード実行の実証</td>
+                            <td>
+                                <a
+                                    href="https://www.akamai.com/blog/security-research/claude-desktop-extensions-rce"
+                                    >https://www.akamai.com/blog/security-research/claude-desktop-extensions-rce</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>OX Security</td>
+                            <td>STDIO とマーケットプレイスの調査</td>
+                            <td>
+                                <a
+                                    href="https://www.ox.security/blog/the-mother-of-all-ai-supply-chains-critical-systemic-vulnerability-at-the-core-of-the-mcp/"
+                                    >https://www.ox.security/blog/the-mother-of-all-ai-supply-chains-critical-systemic-vulnerability-at-the-core-of-the-mcp/</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Pentera</td>
+                            <td>同期設定を悪用する実証</td>
+                            <td>
+                                <a
+                                    href="https://pentera.io/wp-content/uploads/2026/06/AI-Double-agent-Claude.pdf"
+                                    >https://pentera.io/wp-content/uploads/2026/06/AI-Double-agent-Claude.pdf</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Rogue Security</td>
+                            <td>Git MCP サーバーの脆弱性とカレンダー攻撃の解説</td>
+                            <td>
+                                <a
+                                    href="https://www.rogue.security/blog/when-your-calendar-becomes-a-backdoor"
+                                    >https://www.rogue.security/blog/when-your-calendar-becomes-a-backdoor</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Harmonic Security（第三者解説）</td>
+                            <td>Cowork の防御とスキャン範囲</td>
+                            <td>
+                                <a
+                                    href="https://www.harmonic.security/resources/securing-claude-cowork-a-security-practitioners-guide"
+                                    >https://www.harmonic.security/resources/securing-claude-cowork-a-security-practitioners-guide</a
+                                >
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <hr />
+            <h3>15.5 2027年1月2日までの追加確認</h3>
+            <div class="tw">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>資料</th>
+                            <th>内容</th>
+                            <th>URL</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>MCP 公式リポジトリ：v2.10.0 リリースノート</td>
+                            <td>Git サーバーの認証情報漏えい修正</td>
+                            <td>
+                                <a
+                                    href="https://github.com/modelcontextprotocol/servers/releases/tag/v2.10.0"
+                                    >https://github.com/modelcontextprotocol/servers/releases/tag/v2.10.0</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Jules Robineau：信頼できないリポジトリの扱い</td>
+                            <td>Git サーバーの信頼の境界</td>
+                            <td>
+                                <a
+                                    href="https://dev.to/julesrobineau/untrusted-git-repository-what-git-status-runs-and-how-your-agent-should-open-it-12mb"
+                                    >https://dev.to/julesrobineau/untrusted-git-repository-what-git-status-runs-and-how-your-agent-should-open-it-12mb</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Giovanni Perilli：Desktop の12月更新</td>
+                            <td>任意引数の扱いの変更</td>
+                            <td>
+                                <a
+                                    href="https://giovanniperilli.com/en/blog/claude-desktop-updates-december-2026/"
+                                    >https://giovanniperilli.com/en/blog/claude-desktop-updates-december-2026/</a
+                                >
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>EveryDev.ai：週間ダイジェスト</td>
+                            <td>偽 MCP パッケージ</td>
+                            <td>
+                                <a
+                                    href="https://www.everydev.ai/p/news-weekly-ai-dev-news-digest-december-26-2026-january-1-2027"
+                                    >https://www.everydev.ai/p/news-weekly-ai-dev-news-digest-december-26-2026-january-1-2027</a
+                                >
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <hr />
+            <h2 id="end">おわりに</h2>
+            <p class="lead">
+                どの設定も単独では完全ではありません。<strong>部品を減らす、権限を絞る、実行前に止める、後から気づく</strong>の4層を重ねてください。
+            </p>
+        </main>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/powershell.min.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/mermaid@11.12.0/dist/mermaid.min.js"></script>
+        <script>
+            window.DIAGRAMS = {
+                m0: 'flowchart TD\n    user["あなたの依頼"] --> claude["Claude のモデル"]\n    claude --> gate["承認と権限の判定"]\n    gate -->|ローカル| local["拡張機能やローカルMCP"]\n    gate -->|リモート| remote["コネクタ先のサービス"]\n    local --> pc["PC内のファイルや認証情報"]\n    remote --> cloud["メールや文書などのデータ"]\n    pc --> back["ツールの実行結果"]\n    cloud --> back\n    back --> claude',
+                m1: 'flowchart TD\n    a["秘密データを読める"] --> danger["データ窃取が可能な状態"]\n    b["外部の信頼できない文章を読む"] --> danger\n    c["外部へ送信できる"] --> danger\n    danger --> fix["どれか1つを外して経路を断つ"]',
+                m2: 'flowchart TD\n    attacker["攻撃者が予定に指示を書き込む"] --> ask["利用者が予定の対応を依頼する"]\n    ask --> read["Claude がカレンダーを読む"]\n    read --> confuse["予定の本文を指示と解釈する"]\n    confuse --> exec["コマンド実行系の拡張を呼び出す"]\n    exec --> harm["PCが侵害される"]\n    exec --> stop["承認で停止できれば被害を防げる"]',
+                m3: 'flowchart TD\n    start["導入したい部品がある"] --> need{"本当に必要か"}\n    need -->|いいえ| reject["導入しない"]\n    need -->|はい| source{"発行元を確認できるか"}\n    source -->|いいえ| reject\n    source -->|はい| code{"中身と権限を確認できるか"}\n    code -->|いいえ| reject\n    code -->|はい| combo{"危険な組み合わせになるか"}\n    combo -->|はい| isolate["用途を分けるか権限を削る"]\n    combo -->|いいえ| trial["ダミーデータで試す"]\n    isolate --> trial\n    trial --> approve["台帳に記録して使う"]',
+                m4: 'flowchart TD\n    prompt["承認画面が出る"] --> tool{"ツール名は依頼と合うか"}\n    tool -->|合わない| deny["拒否する"]\n    tool -->|合う| args{"引数をすべて読んだか"}\n    args -->|不審な値がある| deny\n    args -->|問題ない| dest{"送信先や削除対象は正しいか"}\n    dest -->|違う| deny\n    dest -->|正しい| once["今回だけ許可する"]',
+                m5: 'flowchart TD\n    begin["新しい作業を始める"] --> untrusted{"外部の文章を読むか"}\n    untrusted -->|いいえ| normal["必要な道具だけ有効にする"]\n    untrusted -->|はい| secret{"秘密データも必要か"}\n    secret -->|いいえ| normal\n    secret -->|はい| send{"外へ送れる道具があるか"}\n    send -->|いいえ| watch["出力を確認しながら進める"]\n    send -->|はい| split["会話を分けるか送信手段を外す"]',
+                m6: 'flowchart TD\n    detect["不審な動きに気づく"] --> halt["作業を停止する"]\n    halt --> cut["該当の拡張機能やコネクタを無効化する"]\n    cut --> revoke["サービス側でトークンを失効させる"]\n    revoke --> preserve["ログと会話を保存する"]\n    preserve --> scope["送信や変更の範囲を調べる"]\n    scope --> report["組織とAnthropicへ報告する"]\n    report --> recover["原因を除去してから再開する"]',
+            };
+        </script>
+        <script>
+            const b = document.body,
+                btn = document.querySelector('.menu');
+            const set = (o) => {
+                b.classList.toggle('open', o);
+                btn.setAttribute('aria-expanded', o);
+            };
+            btn.onclick = () => set(!b.classList.contains('open'));
+            document.querySelector('.veil').onclick = () => set(false);
+            document
+                .querySelectorAll('.side a')
+                .forEach((a) => a.addEventListener('click', () => set(false)));
+            addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') set(false);
+            });
+            const io = new IntersectionObserver(
+                (es) =>
+                    es.forEach((e) => {
+                        if (e.isIntersecting)
+                            document
+                                .querySelectorAll('.side a')
+                                .forEach((a) =>
+                                    a.classList.toggle('on', a.hash === '#' + e.target.id),
+                                );
+                    }),
+                { rootMargin: '0px 0px -75% 0px' },
+            );
+            document.querySelectorAll('h2[id]').forEach((h) => io.observe(h));
+            if (window.hljs) hljs.highlightAll();
+            (async () => {
+                if (!window.mermaid) {
+                    for (const [k, v] of Object.entries(window.DIAGRAMS))
+                        document.getElementById(k).textContent = v;
+                    return;
+                }
+                await document.fonts.ready;
+                mermaid.initialize({
+                    startOnLoad: false,
+                    securityLevel: 'strict',
+                    theme: 'dark',
+                    flowchart: { useMaxWidth: false, nodeSpacing: 40, rankSpacing: 45 },
+                    themeVariables: {
+                        fontSize: '16px',
+                        primaryColor: '#152744',
+                        primaryTextColor: '#f3f5fa',
+                        primaryBorderColor: '#7c9eff',
+                        lineColor: '#c6d0e3',
+                        edgeLabelBackground: '#0d1b2e',
+                        textColor: '#f3f5fa',
+                    },
+                });
+                for (const [k, v] of Object.entries(window.DIAGRAMS)) {
+                    const el = document.getElementById(k);
+                    try {
+                        el.innerHTML = (await mermaid.render('svg-' + k, v)).svg;
+                        const g = el.querySelector('svg'),
+                            vb = g.viewBox.baseVal;
+                        vb.height += 15;
+                        g.removeAttribute('width');
+                        g.removeAttribute('height');
+                        Object.assign(g.style, {
+                            width: vb.width + 'px',
+                            maxWidth: '100%',
+                            height: 'auto',
+                            overflow: 'visible',
+                            flex: 'none',
+                        });
+                    } catch (e) {
+                        el.textContent = v;
+                    }
+                }
+            })();
+        </script>
+    </body>
+</html>
