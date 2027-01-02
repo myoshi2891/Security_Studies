@@ -179,6 +179,10 @@
             .dg svg {
                 height: auto;
             }
+            .dg pre {
+                white-space: pre-wrap;
+                overflow-wrap: anywhere;
+            }
             #mb {
                 display: none;
                 position: fixed;
@@ -546,8 +550,13 @@ cat ~/.ssh/id_ed25519.pub
                 >（例：<code>secretservice</code>）の設定も必要です。
             </p>
             <pre><code class="language-bash"># Git Credential Manager を別途導入しておくと、OSの保管庫にトークンを保存できる
-# 今のヘルパーを調べ、manager がない場合だけ追加する。--add は、cache などの既存のヘルパーを残すために付ける
-git config --get-all credential.helper | grep -q manager || git config --global --add credential.helper manager
+# ヘルパーの設定が1つもない場合だけ、manager を追加する
+git config --get-regexp '^credential\.(https://github\.com\.)?helper$' || git config --global --add credential.helper manager
+
+# 値が空のヘルパーは、それより前に読まれたヘルパーをすべて取り消す
+# github.com で使われるヘルパーを読み込み順に調べ、最後の空の値より後ろに1つもない場合だけ、このリポジトリの設定に manager を追加する
+# 空の値の後ろに gh や cache などがあれば、それが使われるため、何も追加しない
+git config --get-regexp '^credential\.(https://github\.com\.)?helper$' | awk 'NF==1 {ok=0; next} {ok=1} END {exit !ok}' || git config --local --add credential.https://github.com.helper manager
 
 # 次の設定は使わない。トークンが平文のファイルに残るため
 # git config --global credential.helper store
@@ -1435,7 +1444,10 @@ jobs:
                         </tr>
                         <tr>
                             <td>ロックファイル</td>
-                            <td>間接的な依存も含む</td>
+                            <td>
+                                間接的な依存も含む。ただし、再利用可能ワークフローの呼び出しは対象外
+                                <a href="#S23">[S23]</a>
+                            </td>
                             <td>2026年10月28日に一般提供 <a href="#S21">[S21]</a></td>
                         </tr>
                     </tbody>
@@ -1450,8 +1462,12 @@ gh actions-lock
 # CIで、ロックファイルとワークフローのずれを検出する
 gh actions-lock --verify
 </code></pre>
-            <p>重要な注意点は次の3つです。</p>
+            <p>重要な注意点は次の4つです。</p>
             <ul>
+                <li>
+                    再利用可能ワークフロー（別のワークフローを部品として呼び出す仕組み）の呼び出し（<code>jobs.&lt;job_id&gt;.uses</code>）は、ロックファイルでは固定されません。タグではなく、完全なコミットSHAで指定してください。呼び出し先が使うActionは、呼び出し先のリポジトリのロックファイルで固定されるため、そちらに導入されているかも確認します
+                    <a href="#S23">[S23]</a>
+                </li>
                 <li>
                     ロックは「中身が変わらないこと」を保証し、「安全であること」は判断しません
                     <a href="#S22">[S22]</a>
@@ -2461,7 +2477,7 @@ gh attestation verify ./app.tar.gz --repo OWNER/REPO
             ];
         </script>
         <script>
-            hljs.highlightAll();
+            if (window.hljs) hljs.highlightAll();
             const B = document.body,
                 t = (o) => B.classList.toggle('open', o);
             mb.onclick = () => t();
@@ -2480,7 +2496,27 @@ gh attestation verify ./app.tar.gz --repo OWNER/REPO
                 { rootMargin: '0px 0px -80% 0px' },
             );
             document.querySelectorAll('h2').forEach((h) => io.observe(h));
+            // 図を描けないときは、理由と図の元の文を表示する
+            const showSource = (el, src, msg) => {
+                const box = document.createElement('div'),
+                    p = document.createElement('p'),
+                    pre = document.createElement('pre');
+                p.textContent = msg;
+                pre.textContent = src;
+                box.append(p, pre);
+                el.replaceChildren(box);
+            };
             (async () => {
+                if (!window.mermaid) {
+                    window.DIAGRAMS.forEach((src, i) =>
+                        showSource(
+                            document.getElementById('d' + i),
+                            src,
+                            '図の部品を読み込めませんでした。接続を確認して再読み込みしてください。',
+                        ),
+                    );
+                    return;
+                }
                 mermaid.initialize({
                     startOnLoad: false,
                     theme: 'base',
@@ -2500,11 +2536,18 @@ gh attestation verify ./app.tar.gz --repo OWNER/REPO
                 await document.fonts.ready;
                 for (const [i, src] of window.DIAGRAMS.entries()) {
                     const el = document.getElementById('d' + i);
-                    el.innerHTML = (await mermaid.render('m' + i, src)).svg;
-                    const v = el.firstElementChild;
-                    v.removeAttribute('height');
-                    v.setAttribute('width', v.viewBox.baseVal.width);
-                    v.style.maxWidth = '100%';
+                    try {
+                        el.innerHTML = (await mermaid.render('m' + i, src)).svg;
+                        const v = el.firstElementChild;
+                        v.removeAttribute('height');
+                        v.setAttribute('width', v.viewBox.baseVal.width);
+                        v.style.maxWidth = '100%';
+                    } catch (e) {
+                        console.error('mermaid render failed', i, e);
+                        // 失敗時に mermaid が body へ残す一時要素を取り除く
+                        document.getElementById('dm' + i)?.remove();
+                        showSource(el, src, '図を描画できませんでした。');
+                    }
                 }
             })();
         </script>
