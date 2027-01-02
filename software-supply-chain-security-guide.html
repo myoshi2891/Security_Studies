@@ -3086,10 +3086,13 @@ npm<span class="w"> </span>ci
                                     設定の事前確認」を行う）初回は厳格モードを無効（既定）のまま
                                     <code
                                         >npm install --ignore-scripts --dry-run=false
-                                        --package-lock-only=false</code
+                                        --package-lock-only=false
+                                        --package-lock=true --save=true</code
                                     >（<code>dry-run=true</code> や
                                     <code>package-lock-only=true</code>
                                     が設定に残っていると、何も展開しないまま終了コード 0
+                                    で終わり、<code>package-lock=false</code> や
+                                    <code>save=false</code> が残っていると、lockfile が保存されないまま終了コード 0
                                     で終わるため、必ず上書きする）でスクリプト実行を抑止して展開し、いずれのスクリプトも実行する前に保留中の依存スクリプトに加えてルートプロジェクトと全
                                     workspace の <code>scripts</code>、既存の
                                     <code>allowScripts</code>
@@ -3180,19 +3183,19 @@ npm<span class="w"> </span>ci
                                 <code>omit-lockfile-registry-resolved</code>
                                 が残っていても上書きされ、さらに
                                 <code>package-lock=false</code
-                                >、<code>package-lock-only=true</code>、または
+                                >、<code>save=false</code>、<code>package-lock-only=true</code>、または
                                 <code>dry-run=true</code> が有効な環境でも新しい
                                 <code>package-lock.json</code> と削除した
                                 <code>node_modules</code> が確実に再作成されるよう
                                 <code
-                                    >--omit-lockfile-registry-resolved=false --package-lock=true
+                                    >--omit-lockfile-registry-resolved=false --package-lock=true --save=true
                                     --package-lock-only=false --dry-run=false</code
                                 >
                                 を明示した
                                 <code
                                     >rm -rf node_modules package-lock.json &amp;&amp; npm install
                                     --ignore-scripts --omit-lockfile-registry-resolved=false
-                                    --package-lock=true --package-lock-only=false
+                                    --package-lock=true --save=true --package-lock-only=false
                                     --dry-run=false</code
                                 >（Git アクセスが必要な場合は前述の
                                 <code>--allow-git=&lt;root|all&gt;</code>、レビュー済みの HTTPS
@@ -3349,15 +3352,18 @@ npm<span class="w"> </span>ci
                                 >
                                 は復元しない）。ルートに
                                 <code>binding.gyp</code> があり、<code>preinstall</code> と <code>install</code>
-                                が未定義の場合は、<code>npm ci</code> が <code>node-gyp rebuild</code>
+                                がどちらも未定義または空文字の場合は、<code>npm ci</code> が <code>node-gyp rebuild</code>
                                 を暗黙に実行する（npm 12.2.3 で確認）。ただし、ルートの
                                 <code>package.json</code> に <code>&quot;gypfile&quot;: false</code>
                                 があると、<code>npm ci</code>
                                 でも実行されないため、ビルド出力が必要なら、プロジェクト自身のビルドコマンドを実行する。<code
                                     >npm rebuild</code
                                 >
-                                はルートの暗黙ビルドを実行せず、<code>npm run install</code> も「Missing
-                                script」で失敗するため、ルートの <code>binding.gyp</code>
+                                はルートの暗黙ビルドを実行せず、<code>npm run install</code>
+                                も、<code>install</code> が未定義なら「Missing script」で失敗する（空文字で定義されている場合に限り、<code
+                                    >npm run install</code
+                                >
+                                はこの暗黙ビルドを実行する）。そのため、ルートの <code>binding.gyp</code>
                                 の有無と内容もレビューし、このビルドが必要なら <code>npm rebuild</code>
                                 の経路ではなくクリーンインストールを選ぶ。必要なルート側ライフサイクルスクリプトまたはルートの
                                 <code>binding.gyp</code> の暗黙ビルドがあり、かつ上記で
@@ -3387,7 +3393,8 @@ npm<span class="w"> </span>ci
                                 <code>npm run &lt;script&gt;</code> で明示実行する（ルートに
                                 <code>prepare</code> のみある場合に限り
                                 <code>npm run prepare</code> で足りる。ルートの <code>binding.gyp</code>
-                                の暗黙ビルドが必要な場合は、この方法では復元できない）。
+                                の暗黙ビルドが必要な場合は、<code>install</code> が空文字で定義されている場合の
+                                <code>npm run install</code> を除き、この方法では復元できない）。
                                 <ul>
                                     <li>
                                         <strong
@@ -3484,7 +3491,7 @@ npm<span class="w"> </span>ci
                                             >binding.gyp</code
                                         >
                                         がある workspace では、<code>preinstall</code> と
-                                        <code>install</code> が未定義でも、<code>npm ci</code> と
+                                        <code>install</code> が未定義または空文字でも、<code>npm ci</code> と
                                         <code>npm rebuild</code> が
                                         <code>node-gyp rebuild</code>
                                         を暗黙に実行する場合がある（<code>package.json</code> の
@@ -3510,7 +3517,8 @@ npm<span class="w"> </span>ci
                                         では、別名に変えた後に
                                         <code
                                             >npm install --ignore-scripts --dry-run=false
-                                            --package-lock-only=false</code
+                                            --package-lock-only=false
+                                            --package-lock=true --save=true</code
                                         >
                                         を再実行する。省くと復元コマンドが厳格モードのエラーで止まる場合がある）。<code
                                             >&quot;gypfile&quot;: false</code
@@ -3554,15 +3562,21 @@ npm<span class="w"> </span>ci
                                 <code
                                     >npm install &lt;package&gt;@&lt;version&gt;
                                     --strict-allow-scripts=false --ignore-scripts
-                                    --dry-run=false --package-lock-only=false</code
+                                    --dry-run=false --package-lock-only=false
+                                    --package-lock=true --save=true</code
                                 >、既存依存の更新は先に
                                 <code>package.json</code> のバージョン指定を編集して
                                 <code
                                     >npm install --strict-allow-scripts=false --ignore-scripts
-                                    --dry-run=false --package-lock-only=false</code
+                                    --dry-run=false --package-lock-only=false
+                                    --package-lock=true --save=true</code
                                 >
-                                を実行。<code>--dry-run=false --package-lock-only=false</code>
-                                を付ける理由と、Git 依存や HTTPS tarball 依存が必要な場合の
+                                を実行。<code
+                                    >--dry-run=false --package-lock-only=false --package-lock=true
+                                    --save=true</code
+                                >
+                                を付ける理由（<code>save=false</code> が残っていると、追加した依存が
+                                <code>package.json</code> にも記録されない）と、Git 依存や HTTPS tarball 依存が必要な場合の
                                 <code>--allow-git=&lt;root|all&gt;</code>・<code
                                     >--allow-remote=&lt;root|all&gt;</code
                                 >
@@ -3704,7 +3718,8 @@ npm<span class="w"> </span>ci
                                 の後に必要なレビュー済みルートスクリプトを個別に明示実行する（ルートに
                                 <code>prepare</code> のみある場合に限り
                                 <code>npm run prepare</code> で足りる。ルートの <code>binding.gyp</code>
-                                の暗黙ビルドが必要な場合は、この方法では復元できない）。なお、プロジェクトが Git
+                                の暗黙ビルドが必要な場合は、<code>install</code> が空文字で定義されている場合の
+                                <code>npm run install</code> を除き、この方法では復元できない）。なお、プロジェクトが Git
                                 依存の取得を許可している環境でルートスクリプト復元のため
                                 <code
                                     >npm ci --ignore-scripts=false --dry-run=false
@@ -3728,10 +3743,10 @@ npm<span class="w"> </span>ci
 npm<span class="w"> </span>config<span class="w"> </span>get<span class="w"> </span>workspaces<span class="w">   </span><span class="c1"># プロジェクトルートで実行し、null（既定）ならそのまま進む。ENOWORKSPACES エラーの対処は、上の手順 4「`workspaces` 設定の事前確認」を参照</span>
 <span class="c1"># workspace の復元が必要なのに `false` の場合だけ、次を実行する（以降の全コマンドに効く。作業後に `unset npm_config_workspaces`）:</span>
 <span class="c1">#   export npm_config_workspaces=null</span>
-<span class="c1"># `dry-run=true` や `package-lock-only=true` が設定に残っていると、何も展開しないまま終了コード 0 で終わるため、必ず上書きする</span>
+<span class="c1"># `dry-run=true` や `package-lock-only=true` が設定に残っていると、何も展開しないまま終了コード 0 で終わり、`package-lock=false` や `save=false` が残っていると、lockfile が保存されないまま終了コード 0 で終わるため、必ず上書きする</span>
 <span class="c1"># Git 依存や HTTPS tarball 依存がある場合は、取得元を package.json と lockfile でレビューしてから、必要最小限の `--allow-git=&lt;root|all&gt;`・`--allow-remote=&lt;root|all&gt;` を付ける</span>
 <span class="c1"># （直接依存のみなら `root`、推移的依存にも必要な場合に限り `all`。不要なら付けず、既定の `none` のままにする。`--ignore-scripts` は、どの場合も外さない）</span>
-npm<span class="w"> </span>install<span class="w"> </span>--ignore-scripts<span class="w"> </span>--dry-run<span class="o">=</span><span class="nb">false</span><span class="w"> </span>--package-lock-only<span class="o">=</span><span class="nb">false</span>
+npm<span class="w"> </span>install<span class="w"> </span>--ignore-scripts<span class="w"> </span>--dry-run<span class="o">=</span><span class="nb">false</span><span class="w"> </span>--package-lock-only<span class="o">=</span><span class="nb">false</span><span class="w"> </span>--package-lock<span class="o">=</span><span class="nb">true</span><span class="w"> </span>--save<span class="o">=</span><span class="nb">true</span>
 npm<span class="w"> </span>approve-scripts<span class="w"> </span>--allow-scripts-pending<span class="w">   </span><span class="c1"># 保留中の一覧を確認するのみ（package.json は更新されない）</span>
 <span class="c1"># いずれのスクリプトも実行する前に、保留中の依存スクリプトに加えて</span>
 <span class="c1"># ルートと全 workspace の package.json の scripts、既存の allowScripts 承認（バージョン未固定の許可など）もレビューする。</span>
@@ -3755,14 +3770,14 @@ npm<span class="w"> </span>approve-scripts<span class="w"> </span>&lt;package&gt
 <span class="c1"># （いずれかが存在する場合は上書きせずに中止し、前回の退避ファイルを確認・処理する）事前に `package.json` と `package-lock.json` のコピーをセットで退避し、</span>
 <span class="c1"># 既存の `node_modules` と `package-lock.json` を削除してから lockfile を再生成する（既存の lockfile や `node_modules/.package-lock.json` を残したまま `npm install --ignore-scripts` を再実行しても欠落した resolved URL は復元されない）。</span>
 <span class="c1"># グローバル npmrc など他の設定に `omit-lockfile-registry-resolved` が残っていても上書きされ、</span>
-<span class="c1"># さらに `package-lock=false`、`package-lock-only=true`、または `dry-run=true` が有効な環境でも新しい `package-lock.json` と削除した `node_modules` が確実に再作成されるよう、</span>
-<span class="c1"># `npm install` には `--omit-lockfile-registry-resolved=false --package-lock=true --package-lock-only=false --dry-run=false` を明示する。</span>
+<span class="c1"># さらに `package-lock=false`、`save=false`、`package-lock-only=true`、または `dry-run=true` が有効な環境でも新しい `package-lock.json` と削除した `node_modules` が確実に再作成されるよう、</span>
+<span class="c1"># `npm install` には `--omit-lockfile-registry-resolved=false --package-lock=true --save=true --package-lock-only=false --dry-run=false` を明示する。</span>
 <span class="c1"># `node_modules` を削除する前に、冒頭の事前確認どおり `npm config get workspaces` が意図した値であることを確かめ、再生成で Git アクセスやリモート HTTPS tarball の取得が必要か</span>
 <span class="c1"># （package.json と lockfile に git+ / git: / github: 等の Git 依存や、レジストリ外の直接 https:// tarball 依存があるか）を確認する。</span>
 <span class="c1"># npm 12 は `--allow-git` と `--allow-remote` がいずれも既定で `none` のため、</span>
 <span class="c1"># 削除前にレビュー済み依存に応じてそれぞれ必要最小限の範囲を決めてから進む</span>
 <span class="c1"># （Git 依存が必要な場合は `--allow-git`、レビュー済みの HTTPS tarball 依存がある場合は `--allow-remote` を、いずれも直接依存のみなら `root`、推移的依存にも必要な場合に限り `all`）:</span>
-<span class="c1">#   unset npm_config_omit_lockfile_registry_resolved &amp;&amp; test ! -e package.json.bak &amp;&amp; test ! -e package-lock.json.bak &amp;&amp; cp package.json package.json.bak &amp;&amp; cp package-lock.json package-lock.json.bak &amp;&amp; rm -rf node_modules package-lock.json &amp;&amp; npm install --ignore-scripts --omit-lockfile-registry-resolved=false --package-lock=true --package-lock-only=false --dry-run=false [--allow-git=&lt;root|all&gt;] [--allow-remote=&lt;root|all&gt;]</span>
+<span class="c1">#   unset npm_config_omit_lockfile_registry_resolved &amp;&amp; test ! -e package.json.bak &amp;&amp; test ! -e package-lock.json.bak &amp;&amp; cp package.json package.json.bak &amp;&amp; cp package-lock.json package-lock.json.bak &amp;&amp; rm -rf node_modules package-lock.json &amp;&amp; npm install --ignore-scripts --omit-lockfile-registry-resolved=false --package-lock=true --save=true --package-lock-only=false --dry-run=false [--allow-git=&lt;root|all&gt;] [--allow-remote=&lt;root|all&gt;]</span>
 <span class="c1"># 再生成や後続の復元手順に失敗した場合は `cp package.json.bak package.json &amp;&amp; cp package-lock.json.bak package-lock.json` で元の `package.json`（旧バージョン向けの承認状態を含む）と lockfile を一緒に復元し、</span>
 <span class="c1"># 元の `package.json`・lockfile とツリーの復旧が検証完了するまで両退避ファイル（`package.json.bak` と `package-lock.json.bak`）を削除せず保持する（検証完了後に削除する）。</span>
 <span class="c1"># なお、これにより戻るのは `package.json` と lockfile のみであり、削除済みの元のインストール済みツリー（`node_modules`）自体は復元されない（元のツリーに戻すには復元した `package.json`・lockfile と元の設定から別途再構築するか、削除前に退避したツリーから復元する必要がある）。</span>
@@ -3787,7 +3802,7 @@ npm<span class="w"> </span>deny-scripts<span class="w"> </span>&lt;package&gt;<s
 <span class="c1"># 経路 B（準備処理を隔離環境へ移してビルド済み出力を先に復元してから `npm rebuild --ignore-scripts=false` を実行）のいずれかを選ぶ。</span>
 <span class="c1"># 復元経路の分岐（`npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` 成功時は承認済み依存パッケージとレビュー済みルートスクリプトも既に実行済みのため、重複実行を避けて `npm rebuild --ignore-scripts=false` を省く）:</span>
 <span class="c1"># - 経路 A（`RUN_CLEAN_INSTALL=1`）: レビュー済み Git 依存の `prepare` 出力、ルートライフサイクルスクリプト、またはルートの `binding.gyp` の暗黙ビルドを `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` で復元する場合</span>
-<span class="c1">#   （ルートに `binding.gyp` があり `preinstall` と `install` が未定義で、このビルドが必要なら、内容をレビューしたうえで必ずこちらを選ぶ。`npm rebuild` も `npm run &lt;script&gt;` もこのビルドを実行しない）</span>
+<span class="c1">#   （ルートに `binding.gyp` があり `preinstall` と `install` がどちらも未定義または空文字で、このビルドが必要なら、内容をレビューしたうえで必ずこちらを選ぶ。`npm rebuild` も `npm run &lt;script&gt;` もこのビルドを実行しない。例外は、`install` が空文字で定義されている場合の `npm run install` だけ）</span>
 <span class="c1">#   （例外：ルートの package.json に `"gypfile": false` があると、`npm ci` でもこのビルドは実行されない。ビルド出力が必要なら、プロジェクト自身のビルドコマンドを実行する）</span>
 <span class="c1">#   （上記レビューと拒否済み Git 依存の削除・隔離を終え、`package.json` と `package-lock.json` が整合した状態で実行する）</span>
 <span class="c1">#   （`dry-run=true` や `package-lock-only=true` が設定に残っていると、`npm ci` は依存を展開せず Git 依存の `prepare` と依存スクリプトも実行しないまま</span>
@@ -3829,12 +3844,12 @@ npm<span class="w"> </span>deny-scripts<span class="w"> </span>&lt;package&gt;<s
 <span class="c1"># 事前確認: 手順 1) と同じく、有効な workspaces 設定を展開前に確かめる</span>
 npm<span class="w"> </span>config<span class="w"> </span>get<span class="w"> </span>workspaces<span class="w">   </span><span class="c1"># workspace の復元が必要なのに `false` の場合だけ `export npm_config_workspaces=null` を実行する（作業後に unset）</span>
 <span class="c1"># 追加する例: --ignore-scripts を併用し、スクリプト実行を抑止した状態で展開する</span>
-<span class="c1"># 既存依存を更新する場合は、先に package.json のバージョン指定を編集してから `npm install --strict-allow-scripts=false --ignore-scripts --dry-run=false --package-lock-only=false` を実行する</span>
+<span class="c1"># 既存依存を更新する場合は、先に package.json のバージョン指定を編集してから `npm install --strict-allow-scripts=false --ignore-scripts --dry-run=false --package-lock-only=false --package-lock=true --save=true` を実行する</span>
 <span class="c1"># （展開された Git 依存の取得・パック時 `prepare` や、ルートプロジェクトの `preinstall`・`install`・`postinstall`・`prepare` も `--ignore-scripts` で抑止され、</span>
 <span class="c1">#  後続の `npm rebuild` では復元されず、`npm run prepare` でもルートの `preinstall`・`install`・`postinstall` は復元されない点に注意）</span>
 <span class="c1"># Git 依存や HTTPS tarball 依存がある場合は、取得元を package.json と lockfile でレビューしてから、必要最小限の `--allow-git=&lt;root|all&gt;`・`--allow-remote=&lt;root|all&gt;` を付ける</span>
 <span class="c1"># （直接依存のみなら `root`、推移的依存にも必要な場合に限り `all`。不要なら付けず、既定の `none` のままにする。`--ignore-scripts` は、どの場合も外さない）</span>
-npm<span class="w"> </span>install<span class="w"> </span>&lt;package&gt;@&lt;version&gt;<span class="w"> </span>--strict-allow-scripts<span class="o">=</span><span class="nb">false</span><span class="w"> </span>--ignore-scripts<span class="w"> </span>--dry-run<span class="o">=</span><span class="nb">false</span><span class="w"> </span>--package-lock-only<span class="o">=</span><span class="nb">false</span>
+npm<span class="w"> </span>install<span class="w"> </span>&lt;package&gt;@&lt;version&gt;<span class="w"> </span>--strict-allow-scripts<span class="o">=</span><span class="nb">false</span><span class="w"> </span>--ignore-scripts<span class="w"> </span>--dry-run<span class="o">=</span><span class="nb">false</span><span class="w"> </span>--package-lock-only<span class="o">=</span><span class="nb">false</span><span class="w"> </span>--package-lock<span class="o">=</span><span class="nb">true</span><span class="w"> </span>--save<span class="o">=</span><span class="nb">true</span>
 npm<span class="w"> </span>approve-scripts<span class="w"> </span>--allow-scripts-pending<span class="w">   </span><span class="c1"># --ignore-scripts 後の保留中スクリプトを一覧表示する</span>
 <span class="c1"># 一覧に出たすべての保留中パッケージ（推移的依存を含む）、展開した更新版のインストールスクリプト、展開された Git 依存の `prepare`、およびルートと全 workspace の scripts を実行前にレビューする</span>
 npm<span class="w"> </span>query<span class="w"> </span>.workspace<span class="w">                          </span><span class="c1"># 上の一覧に出ない workspace の scripts を確認する（ルートと各 workspace の binding.gyp の有無も別途確認。手順 1 と同様）</span>
@@ -3854,7 +3869,7 @@ npm<span class="w"> </span>deny-scripts<span class="w"> </span>&lt;unneeded-pack
 <span class="c1"># 経路 B（準備処理を隔離環境へ移してビルド済み出力を先に復元してから `npm rebuild --ignore-scripts=false` を実行）のいずれかを選ぶ。</span>
 <span class="c1"># 復元経路の分岐（`npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` 成功時は承認済み依存・利用側パッケージとレビュー済みルートスクリプトも既に反映されているため、重複実行を避けて `npm rebuild --ignore-scripts=false` を省く）:</span>
 <span class="c1"># - 経路 A（`RUN_CLEAN_INSTALL=1`）: レビュー済み Git 依存の `prepare` 出力、ルートライフサイクルスクリプト、またはルートの `binding.gyp` の暗黙ビルドを `npm ci --ignore-scripts=false --dry-run=false --package-lock-only=false` で復元する場合</span>
-<span class="c1">#   （ルートに `binding.gyp` があり `preinstall` と `install` が未定義で、このビルドが必要なら、内容をレビューしたうえで必ずこちらを選ぶ。`npm rebuild` も `npm run &lt;script&gt;` もこのビルドを実行しない）</span>
+<span class="c1">#   （ルートに `binding.gyp` があり `preinstall` と `install` がどちらも未定義または空文字で、このビルドが必要なら、内容をレビューしたうえで必ずこちらを選ぶ。`npm rebuild` も `npm run &lt;script&gt;` もこのビルドを実行しない。例外は、`install` が空文字で定義されている場合の `npm run install` だけ）</span>
 <span class="c1">#   （例外：ルートの package.json に `"gypfile": false` があると、`npm ci` でもこのビルドは実行されない。ビルド出力が必要なら、プロジェクト自身のビルドコマンドを実行する）</span>
 <span class="c1">#   （上記レビューと拒否済み Git 依存の削除・隔離を完了し、`package.json` と `package-lock.json` が整合し `.npmrc` の `strict-allow-scripts=true` が有効な状態で、`--strict-allow-scripts=false` や `--ignore-scripts` は付けずに実行する）</span>
 <span class="c1">#   （`dry-run=true` や `package-lock-only=true` が設定に残っていると、`npm ci` は依存を展開せず Git 依存の `prepare` と依存スクリプトも実行しないまま</span>
